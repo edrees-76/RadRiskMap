@@ -1,0 +1,7 @@
+SAMPLE register in a RAIS-like export layout - fictional data for training
+Licensee,City,Radionuclide,Activity (GBq),Activity Date,Source Serial Number,Source Status,Physical Form
+Oil Services Co (SAMPLE),Brega,Am-241/Be,740,15/03/2012,AB-1001,In Use,Sealed
+Oil Services Co (SAMPLE),Brega,Cs137,74,15/03/2012,CS-77,In Storage,Sealed source
+City Hospital (SAMPLE),Tripoli,Cobalt 60,222000,01/03/2021,TH-9,In Use,Sealed
+Steel Plant (SAMPLE),Misrata,Cs-137,3.7,10/06/2016,LG-12,In Use,Sealed
+Industrial Radiography (SAMPLE),Benghazi,Ir-192,2500,01/07/2026,IR-5,In Use,Sealed

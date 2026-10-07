@@ -1,0 +1,777 @@
+"""Offline vector map of Libya with risk-coloured facilities and cordon circles.
+
+Scene units are metres on an equirectangular projection centred on 27°N, so a
+cordon radius in metres can be drawn directly (with a cos(lat) correction).
+"""
+from __future__ import annotations
+
+import math
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap, QPolygonF, QTransform)
+from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
+                               QGraphicsRectItem,
+                               QGraphicsPolygonItem,
+                               QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView)
+
+from .. import geo
+from ..core.model import Facility
+from ..core.risk import LEVEL_COLORS, LEVELS, FacilityRisk
+from . import theme
+from .i18n import language, level, tr
+
+M_PER_DEG = 111_320.0
+LAT0 = 27.0
+COS0 = math.cos(math.radians(LAT0))
+
+MARKER_PX = 14
+LAYERS = ("cities", "grid", "roads", "population", "sites", "mobile")
+# road classes (geo/roads.CLASSES order): colour, width, smallest scale (scene px per metre) shown
+ROAD_STYLE = (("#e8590c", 2.2, 0), ("#f08c00", 1.8, 0), ("#f59f00", 1.4, 0),
+              ("#fab005", 1.1, 0.0004), ("#adb5bd", 0.9, 0.002), ("#adb5bd", 0.8, 0.002))
+ROAD_STYLE_DARK = (("#ff922b", 2.2, 0), ("#ffa94d", 1.8, 0), ("#ffc078", 1.4, 0),
+                   ("#ffd8a8", 1.1, 0.0004), ("#868e96", 0.9, 0.002), ("#868e96", 0.8, 0.002))
+SITE_COLORS = {"school": "#1c7ed6", "kindergarten": "#1c7ed6", "university": "#1864ab", "college": "#1864ab",
+               "hospital": "#9c36b5", "clinic": "#cc5de8", "police": "#343a40", "fire_station": "#c2255c"}
+SITE_LEGEND = (("site_school", "#1c7ed6"), ("site_university", "#1864ab"), ("site_hospital", "#9c36b5"),
+               ("site_clinic", "#cc5de8"), ("site_police", "#343a40"), ("site_fire_station", "#c2255c"))
+def site_color(kind: str) -> QColor:
+    if kind == "police" and theme.is_dark():
+        return QColor("#ced4da")  # the near-black police colour disappears on the dark map
+    return QColor(SITE_COLORS[kind])
+
+
+SITE_MIN_SCALE = 0.002  # scene px per metre: sites appear from ~500 m per pixel
+POP_BLOCK = 20  # WorldPop cells (100 m) per density pixel, ~2 km
+GRID_PX = 90  # minimum spacing between graticule lines, in pixels
+GRID_STEPS = (10, 5, 2, 1, 0.5, 0.25, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001,
+              0.0005, 0.0002, 0.0001)
+
+
+def project(lat: float, lon: float) -> QPointF:
+    return QPointF(lon * M_PER_DEG * COS0, -lat * M_PER_DEG)
+
+
+def unproject(p: QPointF) -> tuple[float, float]:
+    return -p.y() / M_PER_DEG, p.x() / (M_PER_DEG * COS0)
+
+
+def _decimals(step: float) -> int:
+    t = f"{step:g}"
+    return len(t.split(".")[1]) if "." in t else 0
+
+
+def dms(v: float) -> str:
+    v = abs(v)
+    d = int(v)
+    m = int((v - d) * 60)
+    sec = ((v - d) * 60 - m) * 60
+    return f"{d}°{m:02d}′{sec:04.1f}″"
+
+
+class _Marker(QGraphicsEllipseItem):
+    def __init__(self, fac: Facility, risk: FacilityRisk):
+        h = MARKER_PX / 2
+        super().__init__(-h, -h, MARKER_PX, MARKER_PX)
+        self.facility_id = fac.id
+        self.setPos(project(fac.lat, fac.lon))
+        self.setBrush(QColor(LEVEL_COLORS[risk.level]))
+        self.setPen(QPen(theme.color("marker_pen"), 1.2))
+        self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+        self.setZValue(10 + LEVELS.index(risk.level))
+        self.setCursor(Qt.PointingHandCursor)
+        cat = risk.category if risk.category else tr("category_none")
+        self.setToolTip(f"<b>{fac.name}</b><br>{fac.city}<br>{tr('col_cat')}: {cat}<br>"
+                        f"{tr('col_level')}: {level(risk.level)}")
+
+    def set_selected(self, on: bool) -> None:
+        self.setPen(QPen(theme.color("marker_sel"), 3.0) if on else QPen(theme.color("marker_pen"), 1.2))
+
+
+class RiskMapView(QGraphicsView):
+    facilityClicked = Signal(int)
+    locationPicked = Signal(float, float)
+    cursorMoved = Signal(float, float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setScene(QGraphicsScene(self))
+        self.setRenderHint(QPainter.Antialiasing)
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setBackgroundBrush(theme.color("sea"))
+        self.setMouseTracking(True)
+        # the legend / scale bar are drawn in viewport pixels; partial blits would smear them
+        self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
+        self._markers: dict[int, _Marker] = {}
+        self._cordons: list[QGraphicsItem] = []
+        self._selected: int | None = None
+        self._picking = False
+        self._labels: list[QGraphicsSimpleTextItem] = []
+        self._declutter_scale: float | None = None
+        self._cursor: QPointF | None = None
+        self._grid_lats: list[float] = []
+        self._grid_lons: list[float] = []
+        self._grid_step = 1.0
+        self._layers = {k: True for k in LAYERS}
+        self._city_dots: list[QGraphicsEllipseItem] = []
+        self._land_rect = QRectF()
+        self._draw_base()
+        self.setSceneRect(self.scene().itemsBoundingRect().adjusted(-300_000, -300_000, 300_000, 300_000))
+
+    # ---------------------------------------------------------------- base map
+    def _draw_base(self) -> None:
+        sc = self.scene()
+        pen = QPen(theme.color("border"), 0.8)
+        pen.setCosmetic(True)
+        for ring in geo.outline():
+            item = QGraphicsPolygonItem(QPolygonF([project(lat, lon) for lon, lat in ring]))
+            item.setPen(pen)
+            item.setBrush(theme.color("land"))
+            item.setZValue(0)
+            sc.addItem(item)
+            self._land_rect = self._land_rect.united(item.boundingRect())
+        # labels are placed in list order, so main cities win over towns
+        main_font, town_font = QFont(), QFont()
+        main_font.setPointSize(9)
+        main_font.setBold(True)
+        town_font.setPointSize(8)
+        for pl in geo.places():
+            main = pl.rank == 1
+            r = 3.0 if main else 2.0
+            dot = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r)
+            dot.setBrush(theme.color("city_dot" if main else "town_dot"))
+            dot.setPen(Qt.NoPen)
+            dot.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            dot.setPos(project(pl.lat, pl.lon))
+            dot.setZValue(2)
+            sc.addItem(dot)
+            self._city_dots.append(dot)
+            t = QGraphicsSimpleTextItem(pl.name(language()))
+            t.setFont(main_font if main else town_font)
+            t.setBrush(theme.color("city" if main else "town"))
+            t.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            t.setPos(project(pl.lat, pl.lon))
+            t.setZValue(3)
+            sc.addItem(t)
+            self._labels.append(t)
+        # graticule: above the land fill, below every label and marker
+        self._grid = QGraphicsPathItem()
+        gpen = QPen(theme.color("grid"), 0.8)
+        gpen.setCosmetic(True)
+        self._grid.setPen(gpen)
+        self._grid.setZValue(0.5)
+        sc.addItem(self._grid)
+        self._pop_item: QGraphicsPixmapItem | None = None  # built on first use
+        self._site_items: list[QGraphicsRectItem] | None = None
+        self._overlay_items: list[QGraphicsItem] = []
+        self._mobile_items: list[QGraphicsItem] = []
+        self._road_items: list[QGraphicsPathItem] | None = None
+        self._plan_items: list[QGraphicsItem] = []
+
+    def set_overlays(self, overlays) -> None:
+        """Imported layers (HotSpot contours ...): translucent areas, lines and points, with labels."""
+        for it in self._overlay_items:
+            self.scene().removeItem(it)
+        self._overlay_items = []
+        label_font = QFont()
+        label_font.setPointSize(8)
+        label_font.setBold(True)
+        for ov in overlays:
+            if not ov.visible:
+                continue
+            for s in ov.shapes:
+                color = QColor(s.color or "#e03131")
+                pen = QPen(color, 2)
+                pen.setCosmetic(True)
+                if s.kind == "point":
+                    lon, lat = s.parts[0][0]
+                    it = QGraphicsEllipseItem(-5, -5, 10, 10)
+                    it.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+                    it.setPos(project(lat, lon))
+                    it.setBrush(color)
+                    it.setPen(QPen(QColor("#ffffff"), 1))
+                    anchor = project(lat, lon)
+                else:
+                    path = QPainterPath()
+                    for part in s.parts:
+                        pts = [project(lat, lon) for lon, lat in part]
+                        path.moveTo(pts[0])
+                        for p in pts[1:]:
+                            path.lineTo(p)
+                        if s.is_area:
+                            path.closeSubpath()
+                    it = QGraphicsPathItem(path)
+                    it.setPen(pen)
+                    fill = QColor(color)
+                    fill.setAlpha(45 if s.is_area else 0)
+                    it.setBrush(fill if s.is_area else Qt.NoBrush)
+                    top = min((p for part in s.parts for p in part), key=lambda p: -p[1])
+                    anchor = project(top[1], top[0])
+                it.setZValue(0.7)
+                it.setToolTip(f"<b>{s.name or ov.name}</b><br>{ov.name}")
+                self.scene().addItem(it)
+                self._overlay_items.append(it)
+                if s.name:
+                    t = QGraphicsSimpleTextItem(s.name)
+                    t.setFont(label_font)
+                    t.setBrush(color.lighter(130) if theme.is_dark() else color.darker(130))
+                    t.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+                    t.setPos(anchor)
+                    br = t.boundingRect()
+                    t.setTransform(QTransform.fromTranslate(-br.width() / 2, -br.height() - 2))
+                    t.setZValue(6)
+                    self.scene().addItem(t)
+                    self._overlay_items.append(t)
+
+    def set_mobile_locations(self, rows) -> None:
+        """Latest field location of each mobile source (triangles), from the source history."""
+        for it in self._mobile_items:
+            self.scene().removeItem(it)
+        self._mobile_items = []
+        tri = QPolygonF([QPointF(0, -7), QPointF(6.5, 5), QPointF(-6.5, 5)])
+        for r in rows:
+            if r["lat"] is None:
+                continue
+            it = QGraphicsPolygonItem(tri)
+            it.setBrush(QColor("#e8590c"))
+            it.setPen(QPen(theme.color("marker_pen"), 1))
+            it.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            it.setPos(project(r["lat"], r["lon"]))
+            it.setZValue(9)
+            it.setToolTip(f"<b>{r['nuclide']} {r['serial']}</b><br>{r['facility']}<br>{r['ts'][:16].replace('T', ' ')}"
+                          + (f"<br>{r['note']}" if r["note"] else ""))
+            it.setVisible(self._layers["mobile"])
+            self.scene().addItem(it)
+            self._mobile_items.append(it)
+
+    def fit_overlay(self, ov) -> None:
+        b = ov.bounds()
+        if not b:
+            return
+        lo_lon, lo_lat, hi_lon, hi_lat = b
+        r = QRectF(project(hi_lat, lo_lon), project(lo_lat, hi_lon)).normalized()
+        pad = max(r.width(), r.height()) * 0.25 + 500
+        self.fitInView(r.adjusted(-pad, -pad, pad, pad), Qt.KeepAspectRatio)
+        self._view_changed()
+
+    def _sites_items(self) -> list[QGraphicsRectItem]:
+        """Small squares for the OpenStreetMap sites, coloured by type (built on first use)."""
+        if self._site_items is None:
+            from ..geo.sites import index
+            idx = index()
+            pen = QPen(QColor("#ffffff"), 1)
+            self._site_items = []
+            for i in range(len(idx)):
+                s = idx.site(i)
+                it = QGraphicsRectItem(-3.5, -3.5, 7, 7)
+                it.setBrush(site_color(s.type))
+                it.setPen(pen)
+                it.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+                it.setPos(project(s.lat, s.lon))
+                it.setZValue(4)
+                it.setToolTip(f"<b>{s.name(language()) or tr('unnamed')}</b><br>{tr('site_' + s.type)}")
+                self.scene().addItem(it)
+                self._site_items.append(it)
+        return self._site_items
+
+    def _roads_items(self) -> list[QGraphicsPathItem]:
+        """One path per road class (built on first use)."""
+        if self._road_items is None:
+            from ..geo.roads import network
+            net = network()
+            x = net.lon.astype(float) * (M_PER_DEG * COS0)
+            y = -net.lat.astype(float) * M_PER_DEG
+            ends = list(net.edge_start[1:]) + [len(x)]
+            paths = [QPainterPath() for _ in net.classes]
+            for i, (s0, e0) in enumerate(zip(net.edge_start, ends)):
+                path = paths[net.edge_class[i]]
+                path.moveTo(x[s0], y[s0])
+                for k in range(s0 + 1, e0):
+                    path.lineTo(x[k], y[k])
+            style = ROAD_STYLE_DARK if theme.is_dark() else ROAD_STYLE
+            self._road_items = []
+            for c, path in enumerate(paths):
+                it = QGraphicsPathItem(path)
+                pen = QPen(QColor(style[c][0]), style[c][1])
+                pen.setCosmetic(True)
+                pen.setCapStyle(Qt.RoundCap)
+                pen.setJoinStyle(Qt.RoundJoin)
+                it.setPen(pen)
+                it.setZValue(0.4 - c * 0.01)  # main roads over minor ones
+                it.setData(0, style[c][2])
+                self.scene().addItem(it)
+                self._road_items.append(it)
+        return self._road_items
+
+    def _update_roads(self) -> None:
+        if not self._layers["roads"] and self._road_items is None:
+            return
+        scale = self.transform().m11()
+        for it in self._roads_items():
+            it.setVisible(self._layers["roads"] and scale >= it.data(0))
+
+    def clear_plan(self) -> None:
+        for it in self._plan_items:
+            self.scene().removeItem(it)
+        self._plan_items = []
+
+    def show_plan(self, routes, points, fit: bool = True) -> None:
+        """Response plan: routes [(path [(lat, lon)], colour, dashed)] and points [(lat, lon, label, colour)]."""
+        self.clear_plan()
+        rect = QRectF()
+        for path_pts, color, dashed in routes:
+            path = QPainterPath()
+            pts = [project(la, lo) for la, lo in path_pts]
+            path.moveTo(pts[0])
+            for p in pts[1:]:
+                path.lineTo(p)
+            halo = QGraphicsPathItem(path)
+            hp = QPen(theme.color("panel_bg"), 6)
+            hp.setCosmetic(True)
+            halo.setPen(hp)
+            halo.setZValue(7)
+            it = QGraphicsPathItem(path)
+            pen = QPen(QColor(color), 3, Qt.DashLine if dashed else Qt.SolidLine)
+            pen.setCosmetic(True)
+            it.setPen(pen)
+            it.setZValue(7.1)
+            for x in (halo, it):
+                self.scene().addItem(x)
+                self._plan_items.append(x)
+            rect = rect.united(path.boundingRect())
+        font = QFont()
+        font.setPointSize(9)
+        font.setBold(True)
+        for lat, lon, label, color in points:
+            dot = QGraphicsEllipseItem(-7, -7, 14, 14)
+            dot.setBrush(QColor(color))
+            dot.setPen(QPen(QColor("#ffffff"), 2))
+            dot.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            dot.setPos(project(lat, lon))
+            dot.setZValue(11)
+            dot.setToolTip(label)
+            t = QGraphicsSimpleTextItem(label)
+            t.setFont(font)
+            t.setBrush(theme.color("legend_fg"))
+            t.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            t.setPos(project(lat, lon))
+            t.setTransform(QTransform.fromTranslate(9, -8))
+            t.setZValue(11)
+            for x in (dot, t):
+                self.scene().addItem(x)
+                self._plan_items.append(x)
+            p = project(lat, lon)
+            rect = rect.united(QRectF(p.x() - 1, p.y() - 1, 2, 2))
+        if fit and not rect.isNull():
+            pad = max(rect.width(), rect.height()) * 0.15 + 300
+            self.fitInView(rect.adjusted(-pad, -pad, pad, pad), Qt.KeepAspectRatio)
+            self._view_changed()
+
+    def _update_sites(self) -> None:
+        if not self._layers["sites"] and self._site_items is None:
+            return
+        show = self._layers["sites"] and self.transform().m11() >= SITE_MIN_SCALE
+        if show or self._site_items is not None:
+            for it in self._sites_items():
+                it.setVisible(show)
+
+    def _population_item(self) -> QGraphicsPixmapItem:
+        """Density overlay: people per km², log colour scale, transparent where empty."""
+        if self._pop_item is None:
+            import numpy as np
+            from ..geo.population import grid
+            g, x0, y0, res = grid().density_grid(POP_BLOCK)
+            km2 = (res * M_PER_DEG / 1000) ** 2 * math.cos(math.radians(27))
+            dens = g / km2
+            t = np.clip(np.log10(np.maximum(dens, 1e-9)) / 4.0, 0, 1)  # 1 .. 10 000 people/km²
+            rgba = np.zeros(g.shape + (4,), np.uint8)
+            rgba[..., 0] = (120 + 120 * t).astype(np.uint8)
+            rgba[..., 1] = (60 * (1 - t)).astype(np.uint8)
+            rgba[..., 2] = (200 - 120 * t).astype(np.uint8)
+            rgba[..., 3] = np.where(dens >= 1, (90 + 140 * t), 0).astype(np.uint8)
+            h, w = g.shape
+            img = QImage(rgba.tobytes(), w, h, 4 * w, QImage.Format_RGBA8888).copy()
+            item = QGraphicsPixmapItem(QPixmap.fromImage(img))
+            item.setTransformationMode(Qt.FastTransformation)
+            item.setPos(project(y0, x0))
+            item.setTransform(QTransform.fromScale(res * M_PER_DEG * COS0, res * M_PER_DEG))
+            item.setZValue(0.3)
+            self.scene().addItem(item)
+            self._pop_item = item
+        return self._pop_item
+
+    def set_layer(self, name: str, on: bool) -> None:
+        self._layers[name] = on
+        for d in self._city_dots:
+            d.setVisible(self._layers["cities"])
+        self._grid.setVisible(self._layers["grid"])
+        for it in self._mobile_items:
+            it.setVisible(self._layers["mobile"])
+        if self._layers["population"] or self._pop_item is not None:
+            self._population_item().setVisible(self._layers["population"])
+        self._update_sites()
+        self._update_roads()
+        self._declutter_scale = None
+        self._declutter()
+        self.viewport().update()
+
+    def layer(self, name: str) -> bool:
+        return self._layers[name]
+
+    def _view_changed(self) -> None:
+        self._declutter()
+        self._update_grid()
+        self._update_sites()
+        self._update_roads()
+
+    def _update_grid(self) -> None:
+        """Rebuild the latitude / longitude lines for the visible area."""
+        deg_per_px = 1.0 / (self.transform().m11() * M_PER_DEG)
+        step = next((s for s in reversed(GRID_STEPS) if s / deg_per_px >= GRID_PX), GRID_STEPS[0])
+        r = self.mapToScene(self.viewport().rect()).boundingRect()
+        lat_top, lon_left = unproject(r.topLeft())
+        lat_bot, lon_right = unproject(r.bottomRight())
+        lats = [i * step for i in range(math.ceil(lat_bot / step), math.floor(lat_top / step) + 1)]
+        lons = [i * step for i in range(math.ceil(lon_left / step), math.floor(lon_right / step) + 1)]
+        path = QPainterPath()
+        for lon in lons:
+            path.moveTo(project(lat_top, lon))
+            path.lineTo(project(lat_bot, lon))
+        for lat in lats:
+            path.moveTo(project(lat, lon_left))
+            path.lineTo(project(lat, lon_right))
+        self._grid.setPath(path)
+        self._grid_lats, self._grid_lons, self._grid_step = lats, lons, step
+
+    def _declutter(self) -> None:
+        """Hide labels that collide with a more important label or a facility marker.
+
+        Labels ignore the view transform, so collisions depend only on the zoom
+        level, not on panning: rerun only when the scale changes.
+        """
+        scale = self.transform().m11()
+        if scale == self._declutter_scale:
+            return
+        self._declutter_scale = scale
+        h = MARKER_PX / 2 + 1
+        placed = []
+        for m in self._markers.values():
+            c = self.mapFromScene(m.pos())
+            placed.append(QRectF(c.x() - h, c.y() - h, 2 * h, 2 * h))
+        placed += self._overlay_rects()
+        for t in self._labels:
+            c = self.mapFromScene(t.pos())
+            br = t.boundingRect()
+            w, ht = br.width(), br.height()
+            t.setVisible(False)
+            if not self._layers["cities"]:
+                continue
+            # beside the dot: right, left, above, below; then further out, clear of
+            # a facility marker drawn on top of the city
+            offsets = [(5, -ht / 2), (-w - 5, -ht / 2), (-w / 2, -ht - 3), (-w / 2, 3),
+                       (MARKER_PX - 2, -ht / 2), (-w - MARKER_PX + 2, -ht / 2),
+                       (-w / 2, -ht - MARKER_PX / 2 - 2), (-w / 2, MARKER_PX / 2 + 2)]
+            for dx, dy in offsets:
+                r = QRectF(c.x() + dx - 3, c.y() + dy - 2, w + 6, ht + 4)
+                if not any(r.intersects(p) for p in placed):
+                    t.setTransform(QTransform.fromTranslate(dx, dy))
+                    t.setVisible(True)
+                    placed.append(r)
+                    break
+
+    def _legend_rect(self) -> QRectF:
+        w, h, pad = 170, 22 + 20 * len(LEVELS), 10
+        if self._layers["population"]:
+            h += 52
+        if self._layers["sites"]:
+            h += 22 + 18 * len(SITE_LEGEND)
+        x = pad if language() != "ar" else self.viewport().width() - w - pad
+        return QRectF(x, self.viewport().height() - h - pad, w, h)
+
+    def _overlay_rects(self) -> list[QRectF]:
+        """Viewport areas covered by the legend and the scale bar."""
+        vw, vh = self.viewport().width(), self.viewport().height()
+        bar = QRectF(vw - 280, vh - 50, 280, 50) if language() != "ar" else QRectF(0, vh - 50, 280, 50)
+        return [self._legend_rect(), bar]
+
+    def resizeEvent(self, ev):  # noqa: N802
+        super().resizeEvent(ev)
+        self._declutter_scale = None
+        self._view_changed()
+
+    def scrollContentsBy(self, dx, dy):  # noqa: N802
+        super().scrollContentsBy(dx, dy)
+        self._update_grid()
+
+    # ---------------------------------------------------------------- data
+    def set_facilities(self, items: list[tuple[Facility, FacilityRisk]]) -> None:
+        for m in self._markers.values():
+            self.scene().removeItem(m)
+        self._markers.clear()
+        for fac, risk in items:
+            m = _Marker(fac, risk)
+            self.scene().addItem(m)
+            self._markers[fac.id] = m
+        self._declutter_scale = None
+        self._declutter()
+        if self._selected not in self._markers:
+            self._selected = None
+        elif self._selected is not None:
+            self._markers[self._selected].set_selected(True)
+
+    def select(self, facility_id: int | None) -> None:
+        if self._selected in self._markers:
+            self._markers[self._selected].set_selected(False)
+        self._selected = facility_id
+        if facility_id in self._markers:
+            self._markers[facility_id].set_selected(True)
+
+    def show_cordon(self, fac: Facility | None, radius_m: float | None, zoom: bool = True) -> None:
+        for it in self._cordons:
+            self.scene().removeItem(it)
+        self._cordons.clear()
+        if fac is None or not radius_m:
+            return
+        c = project(fac.lat, fac.lon)
+        rx = radius_m * COS0 / math.cos(math.radians(fac.lat))
+        ry = radius_m
+        pen = QPen(QColor("#c92a2a"), 2, Qt.DashLine)
+        pen.setCosmetic(True)
+        circle = QGraphicsEllipseItem(QRectF(c.x() - rx, c.y() - ry, 2 * rx, 2 * ry))
+        circle.setPen(pen)
+        circle.setBrush(QColor(224, 49, 49, 45))
+        circle.setZValue(5)
+        self.scene().addItem(circle)
+        self._cordons.append(circle)
+        lbl = QGraphicsSimpleTextItem(f"{int(radius_m)} m")
+        lbl.setBrush(QColor("#c92a2a"))
+        lbl.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+        lbl.setPos(QPointF(c.x(), c.y() - ry))
+        lbl.setZValue(6)
+        self.scene().addItem(lbl)
+        self._cordons.append(lbl)
+        if zoom:
+            self.fitInView(circle.rect().adjusted(-3 * rx, -3 * ry, 3 * rx, 3 * ry), Qt.KeepAspectRatio)
+            self._view_changed()
+
+    def center_on(self, fac: Facility) -> None:
+        self.centerOn(project(fac.lat, fac.lon))
+
+    def fit_country(self) -> None:
+        # the national outline only: the graticule path grows with the view
+        r = self._land_rect.adjusted(-40_000, -40_000, 40_000, 40_000)
+        self.fitInView(r, Qt.KeepAspectRatio)
+        self._view_changed()
+
+    def set_picking(self, on: bool) -> None:
+        self._picking = on
+        self.setDragMode(QGraphicsView.NoDrag if on else QGraphicsView.ScrollHandDrag)
+        self.viewport().setCursor(Qt.CrossCursor if on else Qt.OpenHandCursor)
+
+    # ---------------------------------------------------------------- events
+    def wheelEvent(self, ev):  # noqa: N802
+        f = 1.25 if ev.angleDelta().y() > 0 else 0.8
+        scale = self.transform().m11() * f
+        if 1e-5 < scale < 5.0:  # whole country ... ~0.2 m per pixel
+            self.scale(f, f)
+            self._view_changed()
+
+    def mousePressEvent(self, ev):  # noqa: N802
+        if ev.button() == Qt.LeftButton:
+            if self._picking:
+                lat, lon = unproject(self.mapToScene(ev.position().toPoint()))
+                self.set_picking(False)
+                self.locationPicked.emit(lat, lon)
+                return
+            item = self.itemAt(ev.position().toPoint())
+            if isinstance(item, _Marker):
+                self.facilityClicked.emit(item.facility_id)
+                return
+        super().mousePressEvent(ev)
+
+    def mouseMoveEvent(self, ev):  # noqa: N802
+        lat, lon = unproject(self.mapToScene(ev.position().toPoint()))
+        self.cursorMoved.emit(lat, lon)
+        self._cursor = ev.position()
+        self.viewport().update()
+        super().mouseMoveEvent(ev)
+
+    def leaveEvent(self, ev):  # noqa: N802
+        self._cursor = None
+        self.viewport().update()
+        super().leaveEvent(ev)
+
+    def keyPressEvent(self, ev):  # noqa: N802
+        if ev.key() == Qt.Key_Escape and self._picking:
+            self.set_picking(False)
+            return
+        super().keyPressEvent(ev)
+
+    def drawForeground(self, painter: QPainter, rect) -> None:  # noqa: N802
+        """Legend in the bottom corner, in viewport pixels."""
+        painter.save()
+        painter.resetTransform()
+        rtl = language() == "ar"
+        lr = self._legend_rect()
+        x, y, w, h, row = lr.x(), lr.y(), lr.width(), lr.height(), 20
+        painter.setPen(QPen(theme.color("legend_border")))
+        painter.setBrush(theme.color("legend_bg"))
+        painter.drawRoundedRect(QRectF(x, y, w, h), 6, 6)
+        painter.setPen(theme.color("legend_fg"))
+        f = painter.font()
+        f.setBold(True)
+        painter.setFont(f)
+        flags = Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft)
+        painter.drawText(QRectF(x + 8, y + 4, w - 16, 18), flags, tr("legend_title"))
+        f.setBold(False)
+        painter.setFont(f)
+        for i, lv in enumerate(reversed(LEVELS)):
+            yy = y + 24 + i * row
+            sx = x + 10 if not rtl else x + w - 24
+            painter.setBrush(QColor(LEVEL_COLORS[lv]))
+            painter.setPen(QPen(theme.color("legend_border")))
+            painter.drawEllipse(QRectF(sx, yy + 2, 13, 13))
+            painter.setPen(theme.color("legend_fg"))
+            tx = QRectF(x + 30, yy, w - 40, 18) if not rtl else QRectF(x + 8, yy, w - 40, 18)
+            painter.drawText(tx, flags, level(lv))
+        if self._layers["population"]:
+            yy = y + 24 + len(LEVELS) * row + 4
+            f.setBold(True)
+            painter.setFont(f)
+            painter.drawText(QRectF(x + 8, yy, w - 16, 16), flags, tr("pop_legend"))
+            f.setBold(False)
+            painter.setFont(f)
+            bar = QRectF(x + 10, yy + 18, w - 20, 9)
+            grad = QLinearGradient(bar.topLeft(), bar.topRight())
+            lo, hi = QColor(120, 60, 200, 90), QColor(240, 0, 80, 230)
+            grad.setColorAt(0, lo)
+            grad.setColorAt(1, hi)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(grad)
+            painter.drawRect(bar)
+            painter.setPen(theme.color("legend_fg"))
+            small = QFont(f)
+            small.setPointSize(7)
+            painter.setFont(small)
+            # AlignAbsolute: the bar is not mirrored in RTL, so neither are its end labels
+            lab = QRectF(bar.left(), bar.bottom() + 1, bar.width(), 12)
+            painter.drawText(lab, Qt.AlignLeft | Qt.AlignAbsolute, "1")
+            painter.drawText(lab, Qt.AlignRight | Qt.AlignAbsolute, "10,000")
+            painter.setFont(f)
+        if self._layers["sites"]:
+            yy = y + 24 + len(LEVELS) * row + (56 if self._layers["population"] else 0)
+            f.setBold(True)
+            painter.setFont(f)
+            title = tr("sites_legend")
+            if self.transform().m11() < SITE_MIN_SCALE:
+                title += " — " + tr("sites_zoom_hint")
+            small = QFont(f)
+            small.setPointSize(8)
+            painter.setFont(small)
+            painter.setPen(theme.color("legend_fg"))
+            painter.drawText(QRectF(x + 8, yy, w - 16, 16), flags, title)
+            for i, (key, color) in enumerate(SITE_LEGEND):
+                ry = yy + 18 + i * 18
+                sx = x + 12 if not rtl else x + w - 22
+                painter.setPen(QPen(QColor("#ffffff")))
+                painter.setBrush(site_color(key[5:]))
+                painter.drawRect(QRectF(sx, ry + 4, 9, 9))
+                painter.setPen(theme.color("legend_fg"))
+                tx = QRectF(x + 30, ry, w - 40, 16) if not rtl else QRectF(x + 8, ry, w - 40, 16)
+                painter.drawText(tx, flags, tr(key))
+            painter.setFont(f)
+        self._draw_scale_bar(painter, rtl)
+        if self._layers["grid"]:
+            self._draw_grid_labels(painter, rtl)
+        self._draw_cursor(painter, rtl)
+        painter.restore()
+
+    def _tag(self, painter: QPainter, x: float, y: float, text: str, align: str) -> None:
+        """Small white tag; ``x`` is its left edge, centre or right edge per ``align``."""
+        fm = QFontMetricsF(painter.font())
+        w, h = fm.horizontalAdvance(text) + 8, fm.height() + 2
+        if align == "center":
+            x -= w / 2
+        elif align == "right":
+            x -= w
+        r = QRectF(x, y, w, h)
+        if any(r.intersects(o) for o in self._overlay_rects()):
+            return
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(theme.color("tag_bg"))
+        painter.drawRoundedRect(r, 3, 3)
+        painter.setPen(theme.color("tag_fg"))
+        painter.drawText(r, Qt.AlignCenter, text)
+
+    def _draw_grid_labels(self, painter: QPainter, rtl: bool) -> None:
+        f = painter.font()
+        f.setPointSize(8)
+        painter.setFont(f)
+        dec = _decimals(self._grid_step)
+        mid_lat, _ = unproject(self.mapToScene(self.viewport().rect().center()))
+        for lon in self._grid_lons:
+            x = self.mapFromScene(project(mid_lat, lon)).x()
+            self._tag(painter, x, 2, f"{lon:.{dec}f}°E", "center")
+        vw = self.viewport().width()
+        for lat in self._grid_lats:
+            y = self.mapFromScene(project(lat, 0)).y()
+            if rtl:
+                self._tag(painter, vw - 2, y - 8, f"{lat:.{dec}f}°N", "right")
+            else:
+                self._tag(painter, 2, y - 8, f"{lat:.{dec}f}°N", "left")
+
+    def _draw_cursor(self, painter: QPainter, rtl: bool) -> None:
+        """Crosshair and coordinate read-out under the mouse."""
+        if self._cursor is None:
+            return
+        c = self._cursor
+        vw, vh = self.viewport().width(), self.viewport().height()
+        painter.setPen(QPen(theme.color("cross"), 1, Qt.DashLine))
+        painter.drawLine(QPointF(0, c.y()), QPointF(vw, c.y()))
+        painter.drawLine(QPointF(c.x(), 0), QPointF(c.x(), vh))
+
+        scene_pt = self.mapToScene(c.toPoint())
+        lat, lon = unproject(scene_pt)
+        # LRI ... PDI keeps the Latin DMS run intact inside Arabic text
+        lines = [f"{tr('cur_lat')}: {lat:.5f}° {tr('hemi_n')}   (⁦{dms(lat)}⁩)",
+                 f"{tr('cur_lon')}: {lon:.5f}° {tr('hemi_e')}   (⁦{dms(lon)}⁩)"]
+        place, dist = geo.nearest_place(lat, lon)
+        km = f"{dist / 1000:.1f}" if dist < 10_000 else f"{dist / 1000:.0f}"
+        lines.append(tr("cur_nearest", name=place.name(language()), km=km))
+        f = painter.font()
+        f.setPointSize(9)
+        painter.setFont(f)
+        fm = QFontMetricsF(f)
+        w = max(fm.horizontalAdvance(t) for t in lines) + 16
+        h = fm.height() * len(lines) + 10
+        x = c.x() + 16 if c.x() + 16 + w < vw else c.x() - 16 - w
+        y = c.y() + 16 if c.y() + 16 + h < vh else c.y() - 16 - h
+        painter.setPen(QPen(theme.color("badge_border")))
+        painter.setBrush(theme.color("badge_bg"))
+        painter.drawRoundedRect(QRectF(x, y, w, h), 5, 5)
+        painter.setPen(theme.color("badge_fg"))
+        flags = Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft)
+        for i, t in enumerate(lines):
+            painter.drawText(QRectF(x + 8, y + 5 + i * fm.height(), w - 16, fm.height()), flags, t)
+
+    def _draw_scale_bar(self, painter: QPainter, rtl: bool) -> None:
+        # scene metres per pixel; true ground scale at the view centre's latitude
+        lat, _ = unproject(self.mapToScene(self.viewport().rect().center()))
+        m_per_px = math.cos(math.radians(lat)) / COS0 / self.transform().m11()
+        target = 120 * m_per_px
+        nice = 10 ** math.floor(math.log10(target))
+        for k in (5, 2, 1):
+            if k * nice <= target:
+                nice *= k
+                break
+        px = nice / m_per_px
+        text = f"{nice / 1000:g} km" if nice >= 1000 else f"{nice:g} m"
+        x0 = self.viewport().width() - px - 20 if not rtl else 20
+        y0 = self.viewport().height() - 20
+        painter.setPen(QPen(theme.color("scale"), 2))
+        painter.drawLine(QPointF(x0, y0), QPointF(x0 + px, y0))
+        painter.drawLine(QPointF(x0, y0 - 5), QPointF(x0, y0 + 2))
+        painter.drawLine(QPointF(x0 + px, y0 - 5), QPointF(x0 + px, y0 + 2))
+        painter.drawText(QRectF(x0, y0 - 22, px, 18), Qt.AlignCenter, text)

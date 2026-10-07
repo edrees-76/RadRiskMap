@@ -1,0 +1,490 @@
+"""Secure-database sessions: create / convert / log in, user management, audit log."""
+from __future__ import annotations
+
+import csv
+from dataclasses import dataclass
+from pathlib import Path
+
+import hashlib
+
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+                               QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
+                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+
+from .. import secure
+from ..db import Database
+from ..lock import FileLock
+from ..secure import ROLES, AuthError, FileFormatError, SecureStore
+from . import theme
+from .i18n import tr
+
+MAX_ATTEMPTS = 5
+
+
+def _path_key(path: Path) -> str:
+    """Settings key for one database file (remembered user names are per database)."""
+    return hashlib.sha1(str(Path(path).resolve()).lower().encode("utf-8")).hexdigest()[:16]
+
+
+@dataclass
+class Session:
+    store: SecureStore
+    db: Database
+    user: secure.User
+    lock: FileLock | None = None
+    read_only: bool = False   # another user holds the file for editing
+
+    @property
+    def path(self) -> Path:
+        return self.store.path
+
+    def can(self, permission: str) -> bool:
+        if self.read_only and permission not in ("view", "report"):
+            return False
+        return self.user.can(permission)
+
+    def close(self) -> None:
+        if self.lock:
+            self.lock.release()
+        self.db.close()
+
+
+def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | None, bool] | None:
+    """(lock, read_only), or None if the user gives up.  A fresh lock held by someone else gives
+    read-only access; a stale one (left by a crash) may be taken over."""
+    lk = FileLock(path, user.username, user.display)
+    holder = lk.acquire()
+    if holder is None:
+        return lk, False
+    who = tr("lock_holder", name=holder.display or holder.user, host=holder.host,
+             since=holder.since.replace("T", " "))
+    if holder.stale:
+        ans = QMessageBox.question(parent, tr("lock_title"), tr("lock_stale", who=who),
+                                   QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
+        if ans == QMessageBox.Cancel:
+            return None
+        if ans == QMessageBox.Yes and lk.acquire(force=True) is None:
+            return lk, False
+        return None, True
+    box = QMessageBox(QMessageBox.Information, tr("lock_title"), tr("lock_busy", who=who), parent=parent)
+    ro = box.addButton(tr("btn_read_only"), QMessageBox.AcceptRole)
+    box.addButton(QMessageBox.Cancel)
+    box.exec()
+    return (None, True) if box.clickedButton() is ro else None
+
+
+def role_name(role: str) -> str:
+    return tr(f"role_{role}")
+
+
+def _password_error(e: ValueError) -> str:
+    return tr(f"err_{e}") if str(e) in ("short_password", "exists", "last_admin", "username") else str(e)
+
+
+# ---------------------------------------------------------------------- dialogs
+class NewAccountDialog(QDialog):
+    """User name, display name and a confirmed password (first admin, or a new user)."""
+
+    def __init__(self, title: str, intro: str, parent=None, with_role: bool = False):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        if intro:
+            lbl = QLabel(intro)
+            lbl.setWordWrap(True)
+            lay.addWidget(lbl)
+        form = QFormLayout()
+        self.username = QLineEdit()
+        self.display = QLineEdit()
+        self.pw1 = QLineEdit()
+        self.pw2 = QLineEdit()
+        for w in (self.pw1, self.pw2):
+            w.setEchoMode(QLineEdit.Password)
+        form.addRow(tr("f_username"), self.username)
+        form.addRow(tr("f_display"), self.display)
+        if not with_role:
+            # first administrator: suggest the conventional name, never a default password
+            self.username.setText("admin")
+            self.username.selectAll()
+        self.role = None
+        if with_role:
+            self.role = QComboBox()
+            for r in ROLES:
+                self.role.addItem(role_name(r), r)
+            self.role.setCurrentIndex(ROLES.index("analyst"))
+            form.addRow(tr("f_role"), self.role)
+        form.addRow(tr("f_password"), self.pw1)
+        form.addRow(tr("f_password2"), self.pw2)
+        lay.addLayout(form)
+        hint = QLabel(tr("password_hint", n=secure.MIN_PASSWORD))
+        hint.setStyleSheet(f"color:{theme.css('muted')};")
+        lay.addWidget(hint)
+        self.error = QLabel()
+        self.error.setStyleSheet(f"color:{theme.css('error')};")
+        lay.addWidget(self.error)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _ok(self) -> None:
+        if not self.username.text().strip():
+            self.error.setText(tr("err_username"))
+        elif self.pw1.text() != self.pw2.text():
+            self.error.setText(tr("err_mismatch"))
+        elif len(self.pw1.text()) < secure.MIN_PASSWORD:
+            self.error.setText(tr("err_short_password"))
+        else:
+            self.accept()
+
+    def values(self) -> tuple[str, str, str, str]:
+        role = self.role.currentData() if self.role else "admin"
+        return self.username.text().strip(), self.display.text().strip(), role, self.pw1.text()
+
+
+class LoginDialog(QDialog):
+    def __init__(self, store: SecureStore, parent=None):
+        super().__init__(parent)
+        self.store = store
+        self.result_session: tuple | None = None
+        self.attempts = 0
+        self.setWindowTitle(tr("login_title"))
+        self.setMinimumWidth(420)
+        lay = QVBoxLayout(self)
+        head = QLabel(f"<b>{tr('app_name')}</b><br>{tr('app_subtitle')}<br>"
+                      f"<span style='color:{theme.css("muted")}'>{store.path.name}</span>")
+        lay.addWidget(head)
+        form = QFormLayout()
+        # active accounts of this database (the header is readable before decryption)
+        self.username = QComboBox()
+        for u in store.users:
+            if u.active:
+                label = u.username if u.display == u.username else f"{u.display} ({u.username})"
+                self.username.addItem(label, u.username)
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        form.addRow(tr("f_username"), self.username)
+        form.addRow(tr("f_password"), self.password)
+        lay.addLayout(form)
+        # "remember me" keeps only the user name, never the password (it is the decryption key)
+        self.remember = QCheckBox(tr("remember_me"))
+        self.remember.setToolTip(tr("remember_me_tip"))
+        lay.addWidget(self.remember)
+        self._settings = QSettings("RadRiskMap", "RadRiskMap")
+        self._key = f"login/last_user/{_path_key(store.path)}"
+        last = self._settings.value(self._key, "")
+        if last:
+            i = self.username.findData(last)
+            if i >= 0:
+                self.username.setCurrentIndex(i)
+                self.remember.setChecked(True)
+        self.error = QLabel()
+        self.error.setStyleSheet(f"color:{theme.css('error')};")
+        lay.addWidget(self.error)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText(tr("btn_login"))
+        bb.accepted.connect(self._login)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        (self.password if self.remember.isChecked() else self.username).setFocus()
+
+    def _login(self) -> None:
+        username = self.username.currentData() or ""
+        try:
+            self.result_session = self.store.login(username, self.password.text())
+        except AuthError:
+            self.attempts += 1
+            self.password.clear()
+            if self.attempts >= MAX_ATTEMPTS:
+                QMessageBox.critical(self, self.windowTitle(), tr("err_too_many"))
+                self.reject()
+                return
+            self.error.setText(tr("err_login_pw", left=MAX_ATTEMPTS - self.attempts))
+            return
+        except FileFormatError:
+            QMessageBox.critical(self, self.windowTitle(), tr("err_damaged"))
+            self.reject()
+            return
+        if self.remember.isChecked():
+            self._settings.setValue(self._key, username)
+        else:
+            self._settings.remove(self._key)
+        self.accept()
+
+
+def _create(path: Path, parent, intro_key: str, con=None) -> Session | None:
+    dlg = NewAccountDialog(tr("create_title"), tr(intro_key, path=path), parent)
+    if not dlg.exec():
+        return None
+    username, display, _, pw = dlg.values()
+    store, con, user = SecureStore.create(path, username, display, pw, con=con)
+    db = Database(con=con, on_change=store.save, user=user.username, label=path)
+    db.log("db_create" if intro_key == "create_intro" else "db_convert")
+    lk = FileLock(path, user.username, user.display)
+    lk.acquire(force=True)
+    return Session(store, db, user, lk)
+
+
+def open_session(path: Path, parent=None) -> Session | None:
+    """Log in to ``path``; create it, or convert an old unencrypted database, as needed."""
+    kind = secure.kind(path)
+    if kind == "missing":
+        return _create(path, parent, "create_intro")
+    if kind == "plain":
+        target = path.with_suffix(".rrm")
+        if target.exists():
+            QMessageBox.warning(parent, tr("create_title"), tr("err_target_exists", path=target))
+            return None
+        session = _create(target, parent, "convert_intro", con=secure.import_plain(path))
+        if session and QMessageBox.question(
+                parent, tr("create_title"), tr("convert_done", old=path, new=target),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
+            path.unlink()
+            session.db.log("db_plain_deleted", path.name)
+        return session
+    if kind == "unknown":
+        QMessageBox.critical(parent, tr("login_title"), tr("err_not_rrm", path=path))
+        return None
+    try:
+        store = SecureStore.read(path)
+    except FileFormatError:
+        QMessageBox.critical(parent, tr("login_title"), tr("err_damaged"))
+        return None
+    dlg = LoginDialog(store, parent)
+    if not dlg.exec() or not dlg.result_session:
+        return None
+    con, user = dlg.result_session
+    got = _acquire_lock(path, user, parent)
+    if got is None:
+        return None
+    lk, read_only = got
+    # read-only: changes stay in memory and are never written over the other user's file
+    db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path)
+    if not read_only:
+        if dlg.attempts:
+            db.log("login_failed", user.username, str(dlg.attempts))
+        db.log("login")
+    return Session(store, db, user, lk, read_only)
+
+
+class ChangePasswordDialog(QDialog):
+    def __init__(self, session: Session, parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.setWindowTitle(tr("act_password").replace("&", "").rstrip("."))
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        self.old, self.pw1, self.pw2 = QLineEdit(), QLineEdit(), QLineEdit()
+        for w in (self.old, self.pw1, self.pw2):
+            w.setEchoMode(QLineEdit.Password)
+        form.addRow(tr("f_password_old"), self.old)
+        form.addRow(tr("f_password"), self.pw1)
+        form.addRow(tr("f_password2"), self.pw2)
+        lay.addLayout(form)
+        self.error = QLabel()
+        self.error.setStyleSheet(f"color:{theme.css('error')};")
+        lay.addWidget(self.error)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _ok(self) -> None:
+        s = self.session
+        try:
+            s.store.login(s.user.username, self.old.text())
+        except (AuthError, FileFormatError):
+            self.error.setText(tr("err_old_password"))
+            return
+        if self.pw1.text() != self.pw2.text():
+            self.error.setText(tr("err_mismatch"))
+            return
+        try:
+            s.store.set_password(s.user.username, self.pw1.text())
+        except ValueError as e:
+            self.error.setText(_password_error(e))
+            return
+        s.db.log("password_change", s.user.username)
+        self.accept()
+
+
+class UsersDialog(QDialog):
+    COLS = ("f_username", "f_display", "f_role", "col_status")
+
+    def __init__(self, session: Session, parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.setWindowTitle(tr("act_users").replace("&", "").rstrip("."))
+        self.resize(720, 420)
+        lay = QVBoxLayout(self)
+        self.table = QTableWidget(0, len(self.COLS))
+        self.table.setHorizontalHeaderLabels([tr(c).rstrip(":") for c in self.COLS])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        lay.addWidget(self.table)
+        row = QHBoxLayout()
+        for key, slot in (("btn_user_add", self._add), ("btn_user_role", self._role),
+                          ("btn_user_password", self._password), ("btn_user_toggle", self._toggle),
+                          ("btn_user_remove", self._remove)):
+            b = QPushButton(tr(key))
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        row.addStretch()
+        lay.addLayout(row)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(self.accept)
+        lay.addWidget(bb)
+        self._fill()
+
+    def _fill(self) -> None:
+        users = self.session.store.users
+        self.table.setRowCount(len(users))
+        for r, u in enumerate(users):
+            vals = (u.username, u.display, role_name(u.role), tr("user_active") if u.active else tr("user_disabled"))
+            for c, v in enumerate(vals):
+                it = QTableWidgetItem(v)
+                it.setData(Qt.UserRole, u.username)
+                self.table.setItem(r, c, it)
+
+    def _selected(self) -> secure.User | None:
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            QMessageBox.information(self, self.windowTitle(), tr("err_select_user"))
+            return None
+        return self.session.store.user(self.table.item(rows[0].row(), 0).data(Qt.UserRole))
+
+    def _commit(self, action: str, target: str, details: str = "") -> None:
+        self.session.db.log(action, target, details)   # the save also writes the new header
+        self._fill()
+
+    def _guard(self, fn) -> bool:
+        try:
+            self._lost = fn() or []
+            return True
+        except ValueError as e:
+            QMessageBox.warning(self, self.windowTitle(), _password_error(e))
+            return False
+
+    def _rotated(self, target: str) -> None:
+        """After a disable / removal the file has a new data key: say so and log it."""
+        self.session.db.log("key_rotate", target)
+        msg = tr("key_rotated", name=target)
+        lost = [x for x in self._lost if x != target]
+        if lost:
+            msg += "\n\n" + tr("users_need_password", names=", ".join(lost))
+        QMessageBox.information(self, self.windowTitle(), msg)
+
+    def _add(self) -> None:
+        dlg = NewAccountDialog(tr("btn_user_add"), "", self, with_role=True)
+        if dlg.exec():
+            username, display, role, pw = dlg.values()
+            if self._guard(lambda: self.session.store.add_user(username, display, role, pw)):
+                self._commit("user_add", username, role)
+
+    def _role(self) -> None:
+        u = self._selected()
+        if not u:
+            return
+        names = [role_name(r) for r in ROLES]
+        name, ok = QInputDialog.getItem(self, tr("btn_user_role"), tr("f_role"), names,
+                                        ROLES.index(u.role), False)
+        if ok and self._guard(lambda: self.session.store.update_user(u.username, role=ROLES[names.index(name)])):
+            self._commit("user_role", u.username, u.role)
+
+    def _password(self) -> None:
+        u = self._selected()
+        if not u:
+            return
+        pw, ok = QInputDialog.getText(self, tr("btn_user_password"), tr("f_password"), QLineEdit.Password)
+        if ok and self._guard(lambda: self.session.store.set_password(u.username, pw)):
+            self._commit("user_password_reset", u.username)
+
+    def _toggle(self) -> None:
+        u = self._selected()
+        if u and self._guard(lambda: self.session.store.update_user(u.username, active=not u.active)):
+            self._commit("user_enable" if u.active else "user_disable", u.username)
+            if not u.active:
+                self._rotated(u.username)
+            elif self._lost:
+                QMessageBox.information(self, self.windowTitle(),
+                                        tr("users_need_password", names=", ".join(self._lost)))
+
+    def _remove(self) -> None:
+        u = self._selected()
+        if not u:
+            return
+        if u.username == self.session.user.username:
+            QMessageBox.warning(self, self.windowTitle(), tr("err_remove_self"))
+            return
+        if QMessageBox.question(self, self.windowTitle(), tr("confirm_user_remove", name=u.username)) \
+                == QMessageBox.Yes and self._guard(lambda: self.session.store.remove_user(u.username)):
+            self._commit("user_remove", u.username)
+            self._rotated(u.username)
+
+
+class AuditDialog(QDialog):
+    COLS = ("col_time", "f_username", "col_action", "col_target", "col_details")
+
+    def __init__(self, session: Session, parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.setWindowTitle(tr("act_audit").replace("&", "").rstrip("."))
+        self.resize(980, 560)
+        lay = QVBoxLayout(self)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText(tr("filter_placeholder_audit"))
+        self.filter.textChanged.connect(self._apply)
+        lay.addWidget(self.filter)
+        self.rows = session.db.audit()
+        self.table = QTableWidget(len(self.rows), len(self.COLS))
+        self.table.setHorizontalHeaderLabels([tr(c).rstrip(":") for c in self.COLS])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        for r, row in enumerate(self.rows):
+            vals = (row["ts"].replace("T", " "), row["user"], action_name(row["action"]), row["target"],
+                    row["details"])
+            for c, v in enumerate(vals):
+                self.table.setItem(r, c, QTableWidgetItem(v))
+        lay.addWidget(self.table)
+        row = QHBoxLayout()
+        exp = QPushButton(tr("btn_audit_export"))
+        exp.clicked.connect(self._export)
+        row.addWidget(exp)
+        row.addStretch()
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(self.accept)
+        row.addWidget(bb)
+        lay.addLayout(row)
+
+    def _apply(self, text: str) -> None:
+        t = text.strip().lower()
+        for r in range(self.table.rowCount()):
+            hay = " ".join(self.table.item(r, c).text().lower() for c in range(len(self.COLS)))
+            self.table.setRowHidden(r, bool(t) and t not in hay)
+
+    def _export(self) -> None:
+        p, _ = QFileDialog.getSaveFileName(self, tr("btn_audit_export"),
+                                           str(self.session.path.with_name("radriskmap_audit.csv")),
+                                           "CSV (*.csv)")
+        if not p:
+            return
+        with open(p, "w", newline="", encoding="utf-8-sig") as fh:
+            from ..safe_cells import csv_row
+            w = csv.writer(fh)
+            w.writerow(["ts", "user", "action", "target", "details"])
+            for row in self.rows:
+                w.writerow(csv_row([row["ts"], row["user"], row["action"], row["target"], row["details"]]))
+        self.session.db.log("audit_export", Path(p).name)
+
+
+def action_name(action: str) -> str:
+    key = f"audit_{action}"
+    text = tr(key)
+    return action if text == key else text

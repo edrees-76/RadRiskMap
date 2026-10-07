@@ -1,0 +1,402 @@
+<h2 id="intro">1. Introduction</h2>
+<p><b>RadRiskMap</b> is a national system for preparing the radiological risk map of Libya. It keeps a register of
+facilities and radioactive sources, categorizes every source according to the IAEA standard, assesses and ranks the risk
+of each facility, and shows the results on a map of Libya together with first-responder cordons and population estimates.</p>
+<p>It supports the <b>risk-informed approach</b> to nuclear security (IAEA NSS No. 24-G) and helps the competent
+authorities plan, prepare for and respond to events involving radioactive sources.</p>
+<h3>Main features</h3>
+<ul>
+  <li>Register of facilities and sources, with activity decay-corrected to today.</li>
+  <li>Source categories 1–5 (IAEA RS-G-1.9) from A/D, and the aggregate A/D of each facility.</li>
+  <li>Risk assessment on a Farmer-curve basis (consequence × likelihood), four colour-coded levels.</li>
+  <li>Offline map of Libya: cities and towns, latitude / longitude grid, cursor coordinates, population density.</li>
+  <li>Suggested cordons (30 / 100 / 300 / 400 m) and the population inside them.</li>
+  <li>Main roads, road distance to the nearest hospital, fire and police station, and a response plan with staging points.</li>
+  <li>Dashboard with follow-up alerts, inspection log, source history and what-if analysis.</li>
+  <li>Assessment weights editable on screen, with the record of the committee approval.</li>
+  <li>Excel import / export, PDF reports, export to ArcGIS Pro, QGIS and Google Earth.</li>
+  <li>Encrypted database, users with roles, audit log, scheduled backups, safe use by several people, automatic lock.</li>
+  <li>Complete Arabic and English interface, light and dark mode.</li>
+</ul>
+<div class="warn"><b>Caution:</b> the results support, and do not replace, expert judgement. A technical committee
+should review the scoring weights and thresholds and record its approval before official use (see <a href="#weights">7.5</a>).</div>
+
+<h2 id="install">2. Installation and first start</h2>
+<h3>Installation</h3>
+<ol class="steps">
+  <li>Run <code>RadRiskMap_Setup_{{VERSION}}.exe</code> (administrator rights on the computer are needed).</li>
+  <li>Choose the setup language and accept the license agreement.</li>
+  <li>Choose the folder and the installation type: <b>full</b> (program and samples) or <b>compact</b> (program only).</li>
+  <li>Choose the additional tasks: desktop shortcut, and opening <code>.rrm</code> files with RadRiskMap.</li>
+</ol>
+<p>A <b>portable</b> one-file <code>RadRiskMap.exe</code> that needs no installation is also available.</p>
+<h3>First start: the administrator account</h3>
+<p>On first start the program creates a new encrypted database in
+<span class="path">%APPDATA%\RadRiskMap\radriskmap.rrm</span> and asks you to create the <b>administrator account</b>:</p>
+{{IMG:create_admin}}
+<ul>
+  <li>The user name is pre-filled (<code>admin</code>) and can be changed.</li>
+  <li>The password needs at least 8 characters and is typed twice.</li>
+</ul>
+<div class="warn"><b>Very important:</b> passwords cannot be recovered — the password is the decryption key itself.
+If every administrator forgets their password the data cannot be opened. Create <b>at least two administrators</b>
+and enable backups.</div>
+<h3>Converting an old database</h3>
+<p>If an old unencrypted database (<code>.db</code>) from an earlier test version is found, the program converts it into
+an encrypted <code>.rrm</code> file and then asks whether to delete the old unencrypted copy. Deleting it is recommended:
+it holds the same data without protection.</p>
+
+<h2 id="login">3. Logging in and users</h2>
+{{IMG:login}}
+<ul>
+  <li>Select your name in the <b>drop-down list</b> (only active accounts are listed) and type your password.</li>
+  <li><b>Remember me</b> keeps only the user name, selected next time on this computer. The password is never saved.</li>
+  <li>Five attempts are allowed each time; failed attempts are written to the audit log.</li>
+</ul>
+<h3>Roles</h3>
+<table>
+  <tr><th>Role</th><th>Permissions</th></tr>
+  <tr><td>Administrator</td><td>Everything, plus users, audit log and backups</td></tr>
+  <tr><td>Analyst</td><td>View, add / edit / delete, import, export, reports</td></tr>
+  <tr><td>Viewer</td><td>View and reports only (the other commands are disabled)</td></tr>
+</table>
+<p>The <span class="menu">File</span> menu has <b>Change Password</b> and <b>Log Out</b> (<kbd>Ctrl</kbd>+<kbd>L</kbd>).</p>
+
+<h2 id="main">4. The main window</h2>
+{{IMG:main}}
+<table class="kv">
+  <tr><td>Table</td><td>Facilities ranked by priority: aggregate A/D, category, likelihood and consequence scores, colour-coded risk level. The filter box searches by name or city.</td></tr>
+  <tr><td>Assessment panel</td><td>Details of the selected facility: sources, A/D, category, scores, risk level, the estimated population around it, the last inspection, the sensitive sites nearby and the nearest response facilities by road.</td></tr>
+  <tr><td>Cordon scenario</td><td>Draws the cordon around the selected facility on the map.</td></tr>
+  <tr><td>Risk Map / Farmer Curve / Dashboard tabs</td><td>The facilities on the map, on the Farmer chart, or the summary and alerts (<a href="#followup">chapter 10</a>).</td></tr>
+  <tr><td>Status bar</td><td>Facilities per level, cursor coordinates, current user and role.</td></tr>
+</table>
+<p>Selecting a facility in the table selects it on the map and the chart, and the other way round. Double-click a row to edit it.</p>
+<h3>Light and dark mode</h3>
+<p><span class="menu">View › Appearance</span>: <b>Light</b>, <b>Dark</b>, or <b>As Windows</b>. The choice is kept for each
+computer user. PDF reports are always printed light.</p>
+{{IMG:main_dark}}
+
+<h2 id="facility">5. Entering facilities and sources</h2>
+<p>Use <span class="menu">Data › Add Facility</span> (<kbd>Ctrl</kbd>+<kbd>N</kbd>), or <span class="menu">Add on Map</span>
+(<kbd>Ctrl</kbd>+<kbd>M</kbd>) and click the facility's location: the coordinates and the nearest city are filled in.</p>
+{{IMG:facility_dialog}}
+<h3>Facility</h3>
+<ul>
+  <li><b>Name, type, operator, city</b>.</li>
+  <li><b>Latitude and longitude</b> in decimal degrees (the location must be inside Libya).</li>
+  <li>Below them the <b>population within 1 km</b> and the <b>suggested surroundings</b> are shown, with an <b>Apply</b> button.</li>
+</ul>
+<h3>Security and threat</h3>
+<ul>
+  <li><b>Surroundings</b>: urban / suburban / rural / remote.</li>
+  <li><b>Security measures</b> compared with the level required by IAEA NSS 11-G: adequate / partial / inadequate.</li>
+  <li><b>Threat level in the area</b>: low / medium / high.</li>
+  <li><b>Previous incidents / loss of control</b>.</li>
+</ul>
+<h3>Radioactive sources</h3>
+<p>For each source: radionuclide, activity and unit (TBq, GBq, MBq, Ci, mCi), reference date (date of the activity value),
+form (sealed or dispersible), mobile, serial number and status (in use / stored / disused). The program computes
+<b>A/D now</b> for each source, and the <b>assessment preview</b> updates while you type.</p>
+<div class="note"><b>Note:</b> disused sources stay in the assessment: disused and orphan sources are a prime nuclear-security concern.</div>
+
+<h2 id="excel">6. Excel import and export</h2>
+<ol class="steps">
+  <li><span class="menu">Data › Save Excel Template</span> saves the template (headers in the interface language, with drop-down lists).</li>
+  <li>Fill in <b>one row per source</b>. Rows with the same facility name and location form one facility.</li>
+  <li><span class="menu">Data › Import from Excel</span> (<kbd>Ctrl</kbd>+<kbd>I</kbd>): the program shows the number of facilities and
+      sources, the rows with errors (row number and reason), and asks for confirmation.</li>
+</ol>
+<ul>
+  <li>Required columns: facility name, latitude, longitude, radionuclide, activity.</li>
+  <li>Values are accepted in English or Arabic; coordinates as decimal degrees or degrees-minutes-seconds (e.g. <code>32°53'14"</code>).</li>
+  <li>Facilities whose name already exists are <b>not overwritten</b>; they are skipped and listed in the summary.</li>
+  <li><span class="menu">Export Register to Excel</span> writes the same layout, so a register can be edited and imported elsewhere.</li>
+</ul>
+
+<h3>Importing an external register (RAIS+ or any table)</h3>
+<p>The IAEA's <b>RAIS+</b> is customized for every country, so the column names of its exports differ between installations.
+RadRiskMap therefore reads any source register in Excel or CSV and matches its columns automatically:</p>
+<ol class="steps">
+  <li><span class="menu">Data › Import External Register (RAIS+ / Excel / CSV)</span> (<kbd>Ctrl</kbd>+<kbd>R</kbd>), then <b>Choose File</b>.</li>
+  <li>The columns are matched by their English or Arabic names (Licensee, Radionuclide, Activity Date, Serial Number ...).
+      Check the <b>Column in the file</b> list and correct it if needed; the first value of each column is shown.</li>
+  <li>If the activity header contains the unit, e.g. <code>Activity (GBq)</code>, it is used; otherwise choose the unit.</li>
+  <li>The preview gives the facilities, sources and rows with errors; <b>Continue</b> shows the summary and asks for confirmation.</li>
+</ol>
+{{IMG:register_import}}
+<ul>
+  <li>Radionuclide spellings such as <code>Cs-137</code>, <code>Cs137</code>, <code>137Cs</code>, <code>Cesium 137</code> and
+      <code>Am-Be</code> are recognised.</li>
+  <li>Many registers have no coordinates. With the option on, such a facility is placed at the <b>centre of its city</b> and its
+      notes say the location is approximate. Open each one and correct the coordinates: population and nearby-site figures depend on them.</li>
+  <li>The samples folder holds <code>RAIS_export_SAMPLE.csv</code> (fictional data) for training.</li>
+</ul>
+
+<h2 id="method">7. Risk methodology</h2>
+<h3>7.1 Source category (IAEA RS-G-1.9)</h3>
+<p>For each source: <b>A/D = activity today (TBq) ÷ the radionuclide's D-value</b>. D is the "dangerous quantity" that could
+cause severe deterministic effects if the source were out of control. A facility's aggregate A/D is the sum over its sources.</p>
+<table>
+  <tr><th>A/D</th><th>Category</th><th>Description</th></tr>
+  <tr><td class="c">≥ 1000</td><td class="c">1</td><td>Extremely dangerous</td></tr>
+  <tr><td class="c">10 – 1000</td><td class="c">2</td><td>Very dangerous</td></tr>
+  <tr><td class="c">1 – 10</td><td class="c">3</td><td>Dangerous</td></tr>
+  <tr><td class="c">0.01 – 1</td><td class="c">4</td><td>Unlikely to be dangerous</td></tr>
+  <tr><td class="c">&lt; 0.01</td><td class="c">5</td><td>Most unlikely to be dangerous</td></tr>
+</table>
+<p>The library holds {{NUCLIDES}} radionuclides. The D-values of the radionuclides used in industry and medicine match
+Table II-2 of RS-G-1.9 Annex II; the others come from EPR-D-VALUES 2006. Half-lives come from the SandiaDecay nuclear data.
+In the source list type a few letters (e.g. <code>cs</code> or <code>137</code>) to find a radionuclide.</p>
+<h3>7.2 Consequence score C (1–5)</h3>
+<ul>
+  <li>From the category: Cat 1 → 5, Cat 2 → 4, Cat 3 → 3, Cat 4 → 2, Cat 5 → 1.</li>
+  <li>+1 urban, −1 remote, +1 if any dispersible material is present.</li>
+</ul>
+<h3>7.3 Likelihood score L (1–5)</h3>
+<ul>
+  <li>Security measures: adequate 1, partial 3, inadequate 4.</li>
+  <li>+1 mobile source, threat +0 / +1 / +2, +1 previous incidents.</li>
+</ul>
+<h3>7.4 Risk level</h3>
+<table>
+  <tr><th>L + C</th><th>Level</th></tr>
+  <tr><td class="c">≤ 4</td><td>Low (green)</td></tr>
+  <tr><td class="c">5 – 6</td><td>Medium (yellow)</td></tr>
+  <tr><td class="c">7 – 8</td><td>High (orange)</td></tr>
+  <tr><td class="c">≥ 9</td><td>Very high (red)</td></tr>
+</table>
+<h3 id="weights">7.5 Weights and the methodology approval</h3>
+<p><span class="menu">Administration › Settings › Assessment Weights</span> (administrators) shows every weight and threshold
+of 7.2 – 7.4. While you change them, the <b>preview</b> shows how many facilities change level. Then record the
+<b>approval</b>: the committee or decision reference, who approved it and the date.</p>
+{{IMG:settings_weights}}
+<ul>
+  <li>The weights are kept <b>inside the encrypted database</b>, so every user of the database works with the same ones.</li>
+  <li>Every change and approval is written to the audit log; changing the weights after an approval clears the approval.</li>
+  <li>The PDF report prints the approval reference and date, or the statement that the weights are not yet approved; the
+      dashboard shows an alert until they are.</li>
+  <li><b>Restore Proposed Defaults</b> returns to the values of this manual.</li>
+</ul>
+
+<h2 id="map">8. The map</h2>
+<ul>
+  <li><b>Zoom</b> with the mouse wheel, <b>pan</b> by dragging; <span class="menu">Whole Country</span> shows all of Libya again.</li>
+  <li>Main cities in bold, towns smaller. More names appear as you zoom in; no name is drawn over a facility.</li>
+  <li>The <b>latitude / longitude grid</b> gets finer as you zoom in.</li>
+  <li>Under the mouse the <b>coordinates</b> (decimal and degrees-minutes-seconds) and the <b>nearest city</b> with its distance are shown.</li>
+</ul>
+{{IMG:map_cursor}}
+<h3>Population density layer</h3>
+<p><span class="menu">View › Population Density</span>. Source: WorldPop 2025 at 100 m (Global2 release R2025A, Libya total 7.42 million);
+the colour scale (people / km²) appears in the legend.</p>
+{{IMG:map_population}}
+<p>The <span class="menu">View</span> menu also hides the cities and towns or the grid.</p>
+<h3>Sensitive sites and response facilities</h3>
+<p><span class="menu">View › Sensitive Sites &amp; Responders</span>. Shown when the map is zoomed in: schools, kindergartens,
+universities and colleges (blue), hospitals and clinics (purple), police stations (black), fire and civil-defence stations
+(dark red). Hover a square for its name and type.</p>
+<p>For every facility the assessment panel and the report give the number of sensitive sites within 1 and 5 km and the
+<b>nearest hospital, fire station and police station by road</b>, with the road distance and the straight-line distance;
+the figures are also added to the CSV and GeoJSON exports.</p>
+{{IMG:sites}}
+<div class="note"><b>Note:</b> the source is OpenStreetMap (5,923 sites, 2026-09 export) and its coverage is incomplete: a
+missing site is not proof of absence. Compare the results with the lists of the competent authorities.</div>
+<h3>Cordons</h3>
+<p>Select a facility, then a scenario in <b>Cordon scenario</b>: the circle is drawn and the map zooms to it. The assessment
+panel gives the estimated population within 30, 100, 300 and 400 m and 1 and 5 km.</p>
+<table>
+  <tr><th>Scenario (IAEA EPR-First Responders)</th><th>Radius</th></tr>
+  <tr><td>Unshielded or damaged source</td><td class="c">30 m</td></tr>
+  <tr><td>Major spill</td><td class="c">100 m</td></tr>
+  <tr><td>Fire, explosion or fumes</td><td class="c">300 m</td></tr>
+  <tr><td>Suspected RDD (dirty bomb)</td><td class="c">400 m or more</td></tr>
+</table>
+{{IMG:cordon}}
+<h3>Main roads</h3>
+<p><span class="menu">View › Main Roads</span>: motorways and trunk, primary and secondary roads in shades of orange; the
+smaller roads (grey) appear as you zoom in. Source: OpenStreetMap (31,700 roads, 2026-10 export).</p>
+{{IMG:map_roads}}
+<h3 id="response">Response plan and staging points</h3>
+<p>Select a facility, then <span class="menu">Data › Response Plan</span> (<kbd>Ctrl</kbd>+<kbd>G</kbd>). Choose the cordon
+scenario and, if known, the direction the <b>wind blows from</b>. The window gives:</p>
+<ul>
+  <li>The <b>nearest hospital, fire station and police station by road</b>, with the road and straight-line distances.</li>
+  <li>Up to three candidate <b>staging points</b> (S1, S2, S3) for the responders: on a main road, 1.5 to 3 times the cordon
+      radius away, in different directions so the responders can come from several sides. With a wind direction, points
+      downwind are left out and points upwind come first.</li>
+</ul>
+{{IMG:response_dialog}}
+<p><b>Show on Map</b> draws the cordon, the routes of the responders (in the colours of the sites) and the staging points
+with their access roads (green dashes). <b>Copy as Text</b> copies the plan for a message or a report. The plan stays on the
+map until another facility is selected or <span class="menu">View › Clear Response Plan from Map</span>.</p>
+{{IMG:response_map}}
+<div class="warn"><b>Caution:</b> this is a planning aid. OpenStreetMap does not know closures, check points or the state of
+the roads, and the stretch from a site to the nearest main road is counted as a straight line (marked ≈ when it is long).
+The incident commander chooses the actual staging points on site.</div>
+<h3>HotSpot contours and imported layers</h3>
+<p><b>HotSpot</b> (Lawrence Livermore National Laboratory) models the atmospheric dispersion of radioactive material and saves
+its dose (TEDE) and deposition contours as KML for Google Earth. RadRiskMap reads these files, draws them and counts what
+lies inside:</p>
+<ol class="steps">
+  <li>In HotSpot, in the <b>Contour Plots</b> window choose <b>Mapping files</b> and save the dose or deposition contour file (<code>.KML</code>).</li>
+  <li>In RadRiskMap: <span class="menu">Data › Import Layer (HotSpot / KML / GeoJSON)</span> (<kbd>Ctrl</kbd>+<kbd>H</kbd>) and pick the file.</li>
+  <li>The contours are drawn with their colours and labels, the map zooms to them and the <b>Imported Layers</b> window opens.</li>
+</ol>
+{{IMG:overlay_map}}
+<p>For every closed contour the window gives the <b>estimated people inside</b>, the <b>sensitive sites</b> inside and the
+<b>registered facilities</b> inside. The same window shows / hides a layer, zooms to it, exports the table to CSV and deletes it.</p>
+{{IMG:overlay_dialog}}
+<ul>
+  <li>Other KML / KMZ and GeoJSON files are accepted too, for example municipality boundaries once an official file is available.</li>
+  <li>Layers are kept <b>inside the encrypted database</b> and appear in the PDF report under "Imported Layers and Contours".</li>
+  <li>The samples folder holds <code>HotSpot_TEDE_SAMPLE_synthetic.kml</code>: <b>synthetic</b> contours for training, not a HotSpot result.</li>
+</ul>
+<div class="warn"><b>Caution:</b> the contour values, units and validity are those of the HotSpot calculation and its inputs
+(source term, meteorology, exposure time). RadRiskMap does not recompute doses.</div>
+
+
+<h2 id="farmer">9. The Farmer curve</h2>
+<p>Every facility is a point on a log-log plane: consequence severity (10<sup>C−1</sup>) horizontally and likelihood
+(10<sup>L−6</sup> events per year) vertically. The coloured regions are the risk levels; their edges are iso-risk lines.
+Click a point to select the facility.</p>
+{{IMG:farmer}}
+
+<h2 id="followup">10. Follow-up: dashboard, inspections and source history</h2>
+<h3>Dashboard</h3>
+<p>The <b>Dashboard</b> tab gives the number of facilities per risk level, the number of sources, Category 1–2, disused and
+mobile sources, and a list of what <b>needs attention</b>. Click an item to select the facility on the map.</p>
+{{IMG:dashboard}}
+<table class="kv">
+  <tr><td>Very high risk</td><td>Facilities at the very-high level</td></tr>
+  <tr><td>Inspection actions overdue</td><td>Required actions not closed by their due date</td></tr>
+  <tr><td>Disused sources</td><td>Facilities still holding disused sources</td></tr>
+  <tr><td>Mobile sources</td><td>Mobile sources in use without a field location in the last 30 days</td></tr>
+  <tr><td>Never inspected / over 12 months</td><td>Facilities with no inspection, or none for more than a year</td></tr>
+  <tr><td>Approximate locations</td><td>Facilities placed at the centre of their city by an import</td></tr>
+  <tr><td>Methodology</td><td>The weights are not yet approved (<a href="#weights">7.5</a>)</td></tr>
+</table>
+<h3>Inspection log</h3>
+<p>Select a facility, then <span class="menu">Data › Inspections of the Facility</span> (<kbd>Ctrl</kbd>+<kbd>J</kbd>). For each
+visit: date, inspector, security level found, findings, required actions with a due date, and whether they are closed.
+The security level found can be applied to the facility, which updates its assessment.</p>
+{{IMG:inspections}}
+<h3>Source history</h3>
+<p><span class="menu">Data › Source History</span> (<kbd>Ctrl</kbd>+<kbd>Y</kbd>) lists, for each source (by serial number), when it
+was added, moved between facilities, changed status or activity, and removed: the program records these automatically when
+facilities are saved. For a <b>mobile source</b> (for example industrial radiography) add the <b>field location</b> where it is
+being used; the latest location of each mobile source is drawn on the map as an orange triangle
+(<span class="menu">View › Mobile Sources</span>).</p>
+{{IMG:history}}
+
+<h2 id="whatif">11. What-if analysis</h2>
+<p><span class="menu">Data › What-if Analysis</span> (<kbd>Ctrl</kbd>+<kbd>W</kbd>). In the first tab, change the security
+measures, threat, surroundings or incidents of a facility, or remove its disused sources, and compare the risk before and
+after. Nothing is saved.</p>
+{{IMG:whatif}}
+<p>The second tab ranks every facility by the gain of the two standard improvements (security brought to the required
+level, and disused sources removed) to help decide where effort reduces the national risk most.</p>
+{{IMG:whatif_ranking}}
+
+<h2 id="reports">12. Reports and export</h2>
+<h3>PDF report</h3>
+<p><span class="menu">File › PDF Report</span> (<kbd>Ctrl</kbd>+<kbd>P</kbd>), in the interface language: summary, ranked list,
+risk map, Farmer chart, details of every facility (sources, activity today, D, A/D, category, population, cordons),
+methodology with the approval of the weights, and the marking <b>"For official use only"</b>.</p>
+<h3>Export to GIS</h3>
+<table class="kv">
+  <tr><td>CSV</td><td>The ranked list (opens in Excel)</td></tr>
+  <tr><td>GeoJSON</td><td>A point layer for ArcGIS Pro and QGIS, with category, scores, risk level, population and colour</td></tr>
+  <tr><td>KML</td><td>For Google Earth, coloured by risk level</td></tr>
+</table>
+<div class="warn"><b>Reminder:</b> exported files and reports are <b>not encrypted</b>. Store and share them according to your
+organization's information-security procedures.</div>
+
+<h2 id="backup">13. Backup and restore</h2>
+<p><span class="menu">Administration › Backups</span> (administrators):</p>
+{{IMG:backup}}
+<ul>
+  <li><b>Automatic backup</b>: daily / weekly / monthly / off. Checked at log-in and then every hour.</li>
+  <li><b>Backup folder</b>: preferably another drive or a removable disk. <b>Backups to keep</b>: older ones are deleted.</li>
+  <li><b>Back Up Now</b>, <b>Restore</b>, <b>Open Folder</b>.</li>
+</ul>
+<p>A backup is an exact copy of the encrypted file, verified after copying. Before any restore the current state is kept
+(a file ending in <code>_prerestore</code>, never deleted automatically); you then log in again.</p>
+<div class="note"><b>Note:</b> each backup opens with the passwords that were valid when it was made.</div>
+
+<h2 id="admin">14. Administration: users and audit log</h2>
+<h3>Users</h3>
+{{IMG:users}}
+<p>Add a user, change a role, reset a password, enable / disable, remove. You cannot remove your own account or disable
+the last active administrator.</p>
+<h3>Audit log</h3>
+{{IMG:audit}}
+<p>Recorded inside the encrypted file: log-in and log-out, failed attempts, facilities added / edited / deleted, imports,
+exports and reports, user management, backups and restores. It can be filtered and exported to CSV.</p>
+
+<h2 id="security">15. Security and data protection</h2>
+<ul>
+  <li>The database is fully encrypted (AES-256-GCM); data reaches the disk only encrypted.</li>
+  <li>The data key is stored for each user locked with their password (scrypt); no password is stored.</li>
+  <li>Any manual change to the file (for example raising a role) makes it impossible to open.</li>
+  <li>The program never connects to the Internet.</li>
+</ul>
+<h3>Several users on one database</h3>
+<p>A database on a shared network folder can be used from several computers, but <b>only one person edits at a time</b>.
+Whoever opens it first holds it; the next person sees who holds it (name, computer, since when) and can open it
+<b>read-only</b>: everything can be viewed and printed, nothing is saved, and the title bar says "read-only". If the holder's
+computer stopped without closing the program, the hold expires after two minutes. In addition, before every save the
+program checks that nobody else has saved the file in the meantime; if someone has, it does not overwrite their work and
+switches to read-only.</p>
+<h3>Automatic lock</h3>
+<p>After a period without keyboard or mouse use (15 minutes by default) the program hides the data and asks for the
+password again. <span class="menu">File › Lock Now</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>) locks it at once.
+Administrators set the period (or turn the lock off) in <span class="menu">Administration › Settings › Security</span>.</p>
+{{IMG:settings_security}}
+<h3>Recommendations</h3>
+<ul>
+  <li>Use strong passwords and never share an account between people.</li>
+  <li>Keep at least two administrators and back up to another drive.</li>
+  <li>Give each person the smallest role they need (viewer for read-only access).</li>
+  <li>Disable the account of a person who leaves instead of sharing their password.</li>
+  <li>Use the program on access-controlled computers, preferably off the network.</li>
+</ul>
+
+<h2 id="keys">16. Keyboard shortcuts</h2>
+<table>
+  <tr><th>Keys / mouse</th><th>Action</th></tr>
+  {{SHORTCUTS}}
+</table>
+
+<h2 id="faq">17. Questions and troubleshooting</h2>
+<h4>I forgot my password.</h4>
+<p>Any other administrator can reset it in <span class="menu">Administration › Users</span>. If every administrator forgot
+their password the data cannot be opened; restore an older backup if you remember the password that was valid then.</p>
+<h4>"The database file was altered or is damaged".</h4>
+<p>The file was damaged or changed outside the program. Restore the latest good backup.</p>
+<h4>Why did a source's category change although I did not edit it?</h4>
+<p>Activity is decay-corrected to today, so a short-lived source's category can drop over time.</p>
+<h4>Some city names are missing.</h4>
+<p>Overlapping names are hidden at country scale and appear as you zoom in. The cities can also be hidden from <span class="menu">View</span>.</p>
+<h4>The population of a particular place looks wrong.</h4>
+<p>The figures are WorldPop 2025 model estimates: useful for planning, not a census.</p>
+<h4>"This database is open for editing by …".</h4>
+<p>Another person is editing it. Open it read-only, or ask them to close the program. If their computer was switched off
+the hold expires after two minutes.</p>
+<h4>The road distance looks wrong.</h4>
+<p>Only main roads are used and OpenStreetMap may be missing a road; when a site is far from a main road the result is
+marked ≈. Check the route with <b>Show on Map</b>.</p>
+
+<h2 id="refs">18. References and data sources</h2>
+<ol>
+  <li>IAEA RS-G-1.9 — Categorization of Radioactive Sources (2005).</li>
+  <li>IAEA EPR-D-VALUES 2006 — Dangerous Quantities of Radioactive Material.</li>
+  <li>IAEA NSS No. 24-G — Risk Informed Approach for Nuclear Security Measures.</li>
+  <li>IAEA NSS No. 11-G (Rev.1) — Security of Radioactive Material in Use and Storage.</li>
+  <li>IAEA EPR-First Responders (2006) — Manual for First Responders to a Radiological Emergency.</li>
+  <li>Farmer, F.R. (1967) — Reactor Safety and Siting: A Proposed Risk Criterion.</li>
+  <li>OCHA COD-AB Libya — national boundary, cities and towns (CC BY-IGO).</li>
+  <li>WorldPop 2025 (Global2 release R2025A) — population distribution at 100 m (CC BY 4.0).</li>
+  <li>OpenStreetMap — hospitals, schools, police and fire stations, and main roads, © OpenStreetMap contributors (ODbL).</li>
+  <li>SandiaDecay (Sandia National Laboratories) — half-lives (LGPL-2.1).</li>
+</ol>

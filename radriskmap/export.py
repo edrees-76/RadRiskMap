@@ -1,0 +1,90 @@
+"""Export assessed facilities for ArcGIS Pro / QGIS / Google Earth (CSV, GeoJSON, KML)."""
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from .core.model import Facility
+from .core.risk import CORDONS, LEVEL_COLORS, FacilityRisk
+from .geo import sites
+from .safe_cells import csv_row
+from .geo.population import population_within
+
+FIELDS = ("id", "name", "type", "operator", "city", "lat", "lon", "n_sources", "aggregate_ad",
+          "category", "consequence", "likelihood", "score", "level", "pop_400m", "pop_1km", "pop_5km",
+          "sensitive_1km", "sensitive_5km", "hospital_km", "fire_station_km", "police_km",
+          "hospital_road_km", "fire_station_road_km", "police_road_km")
+
+
+def _row(f: Facility, r: FacilityRisk) -> dict:
+    return {
+        "id": f.id, "name": f.name, "type": f.type, "operator": f.operator, "city": f.city,
+        "lat": f.lat, "lon": f.lon, "n_sources": len(f.sources),
+        "aggregate_ad": round(r.aggregate_ad, 4), "category": r.category,
+        "consequence": r.consequence, "likelihood": r.likelihood, "score": r.score, "level": r.level,
+        # WorldPop 2025 estimates around the facility
+        "pop_400m": round(population_within(f.lat, f.lon, 400)),
+        "pop_1km": round(population_within(f.lat, f.lon, 1000)),
+        "pop_5km": round(population_within(f.lat, f.lon, 5000)),
+        # OpenStreetMap sites around the facility
+        **_sites(f.lat, f.lon),
+    }
+
+
+def _sites(lat: float, lon: float) -> dict:
+    idx = sites.index()
+    out = {f"sensitive_{r // 1000}km": sum(idx.counts_within(lat, lon, r).values()) for r in (1000, 5000)}
+    for t in sites.RESPONDERS:
+        hit = idx.nearest(lat, lon, t)
+        out[f"{t}_km"] = round(hit[1] / 1000, 2) if hit else None
+    from .geo.roads import nearest_responders
+    by_road = nearest_responders(lat, lon)
+    for t in sites.RESPONDERS:
+        out[f"{t}_road_km"] = round(by_road[t][1].metres / 1000, 2) if t in by_road else None
+    return out
+
+
+def ranked(items: list[tuple[Facility, FacilityRisk]]) -> list[tuple[Facility, FacilityRisk]]:
+    return sorted(items, key=lambda it: (-it[1].score, -it[1].aggregate_ad))
+
+
+def to_csv(items, path: Path) -> None:
+    # utf-8-sig so Excel shows Arabic names correctly
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=FIELDS)
+        w.writeheader()
+        for f, r in ranked(items):
+            w.writerow(csv_row(_row(f, r)))
+
+
+def to_geojson(items, path: Path) -> None:
+    feats = [{
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [f.lon, f.lat]},
+        "properties": {**_row(f, r), "color": LEVEL_COLORS[r.level],
+                       **{f"cordon_{k}_m": v for k, v in CORDONS.items()}},
+    } for f, r in ranked(items)]
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": feats},
+                               ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _kml_color(hex_rgb: str) -> str:
+    r, g, b = hex_rgb[1:3], hex_rgb[3:5], hex_rgb[5:7]
+    return f"ff{b}{g}{r}"  # KML is aabbggrr
+
+
+def to_kml(items, path: Path) -> None:
+    styles = "".join(
+        f'<Style id="{lv}"><IconStyle><color>{_kml_color(c)}</color></IconStyle></Style>'
+        for lv, c in LEVEL_COLORS.items())
+    marks = "".join(
+        f"<Placemark><name>{escape(f.name)}</name><styleUrl>#{r.level}</styleUrl>"
+        f"<description>{escape(f'{r.level} | A/D={r.aggregate_ad:.3g} | cat {r.category}')}</description>"
+        f"<Point><coordinates>{f.lon},{f.lat},0</coordinates></Point></Placemark>"
+        for f, r in ranked(items))
+    path.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<kml xmlns="http://www.opengis.net/kml/2.2"><Document>{styles}{marks}</Document></kml>',
+        encoding="utf-8")

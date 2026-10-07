@@ -1,0 +1,176 @@
+"""Risk engine: source categorization (RS-G-1.9), consequence and likelihood
+scores, and Farmer-style risk classification.  See docs/DESIGN_ar.md §2.
+
+All weights and thresholds live in :class:`RiskConfig` so a technical
+committee can tune them (``risk_config.json``) without touching code.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Optional
+
+from .model import Facility, Source
+from .nuclides import decay_corrected, get_nuclide, to_tbq
+
+LEVELS = ("low", "medium", "high", "very_high")
+LEVEL_COLORS = {"low": "#3aa655", "medium": "#f2d024", "high": "#f28c28", "very_high": "#e03131"}
+
+# IAEA EPR-First Responders, suggested inner cordoned area radius (m)
+CORDONS = {
+    "unshielded": 30,
+    "spill": 100,
+    "fire": 300,
+    "rdd": 400,
+}
+
+
+@dataclass
+class RiskConfig:
+    category_consequence: dict[str, int] = field(
+        default_factory=lambda: {"1": 5, "2": 4, "3": 3, "4": 2, "5": 1})
+    setting_modifier: dict[str, int] = field(
+        default_factory=lambda: {"urban": 1, "suburban": 0, "rural": 0, "remote": -1})
+    dispersible_modifier: int = 1
+    security_base: dict[str, int] = field(
+        default_factory=lambda: {"adequate": 1, "partial": 3, "inadequate": 4})
+    threat_modifier: dict[str, int] = field(
+        default_factory=lambda: {"low": 0, "medium": 1, "high": 2})
+    mobile_modifier: int = 1
+    incident_modifier: int = 1
+    # lower bound of L + C for medium, high, very high
+    thresholds: list[int] = field(default_factory=lambda: [5, 7, 9])
+
+    @classmethod
+    def load(cls, path: Path) -> "RiskConfig":
+        if not path.exists():
+            return cls()
+        return cls(**json.loads(path.read_text(encoding="utf-8")))
+
+    def save(self, path: Path) -> None:
+        path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+
+
+def category_for(ad: float) -> int:
+    if ad >= 1000:
+        return 1
+    if ad >= 10:
+        return 2
+    if ad >= 1:
+        return 3
+    if ad >= 0.01:
+        return 4
+    return 5
+
+
+def source_activity_tbq(src: Source, on: Optional[date] = None) -> float:
+    nuc = get_nuclide(src.nuclide)
+    return decay_corrected(to_tbq(src.activity, src.unit), nuc, src.ref_date, on or date.today())
+
+
+def source_ad(src: Source, on: Optional[date] = None) -> float:
+    return source_activity_tbq(src, on) / get_nuclide(src.nuclide).d_value_tbq
+
+
+def _clamp(v: int) -> int:
+    return max(1, min(5, v))
+
+
+@dataclass
+class FacilityRisk:
+    aggregate_ad: float
+    category: Optional[int]  # None when the facility holds no active source
+    consequence: int
+    likelihood: int
+    level: str
+
+    @property
+    def score(self) -> int:
+        return self.consequence + self.likelihood
+
+    @property
+    def frequency(self) -> float:
+        """Annual frequency for the Farmer chart."""
+        return 10.0 ** (self.likelihood - 6)
+
+    @property
+    def severity(self) -> float:
+        """Relative consequence magnitude for the Farmer chart."""
+        return 10.0 ** (self.consequence - 1)
+
+
+def level_for(score: int, cfg: RiskConfig) -> str:
+    level = "low"
+    for name, lower in zip(LEVELS[1:], cfg.thresholds):
+        if score >= lower:
+            level = name
+    return level
+
+
+def assess(fac: Facility, cfg: Optional[RiskConfig] = None, on: Optional[date] = None) -> FacilityRisk:
+    cfg = cfg or RiskConfig()
+    # disused sources stay in: orphaned/disused material is a prime security concern
+    active = fac.sources
+    ad = sum(source_ad(s, on) for s in active)
+    category = category_for(ad) if active else None
+
+    c = cfg.category_consequence[str(category or 5)]
+    c += cfg.setting_modifier.get(fac.setting, 0)
+    if any(s.form == "dispersible" for s in active):
+        c += cfg.dispersible_modifier
+    c = _clamp(c)
+
+    lk = cfg.security_base.get(fac.security, 3)
+    lk += cfg.threat_modifier.get(fac.threat, 0)
+    if any(s.mobile for s in active):
+        lk += cfg.mobile_modifier
+    if fac.incidents:
+        lk += cfg.incident_modifier
+    lk = _clamp(lk)
+
+    return FacilityRisk(ad, category, c, lk, level_for(c + lk, cfg))
+
+
+# ---------------------------------------------------------------------- what-if
+def what_if(fac: Facility, cfg: Optional[RiskConfig] = None, on: Optional[date] = None, *,
+            security: Optional[str] = None, threat: Optional[str] = None, setting: Optional[str] = None,
+            incidents: Optional[bool] = None, remove: tuple[int, ...] = ()) -> FacilityRisk:
+    """Risk of ``fac`` after hypothetical changes; ``remove`` lists indexes of sources taken away
+    (for example disused sources sent to central storage).  ``fac`` itself is not modified."""
+    from dataclasses import replace
+    changed = replace(
+        fac,
+        security=fac.security if security is None else security,
+        threat=fac.threat if threat is None else threat,
+        setting=fac.setting if setting is None else setting,
+        incidents=fac.incidents if incidents is None else incidents,
+        sources=[s for i, s in enumerate(fac.sources) if i not in set(remove)])
+    return assess(changed, cfg, on)
+
+
+@dataclass
+class Improvement:
+    facility: Facility
+    now: FacilityRisk
+    secured: FacilityRisk          # security measures made adequate
+    disused_removed: FacilityRisk  # disused sources taken away
+    both: FacilityRisk
+
+    @property
+    def best_gain(self) -> int:
+        return self.now.score - self.both.score
+
+
+def improvements(items, cfg: Optional[RiskConfig] = None, on: Optional[date] = None) -> list[Improvement]:
+    """Gain of the two standard measures for every facility, largest gain (then highest risk) first."""
+    out = []
+    for fac, now in items:
+        disused = tuple(i for i, s in enumerate(fac.sources) if s.status == "disused")
+        out.append(Improvement(
+            fac, now,
+            what_if(fac, cfg, on, security="adequate"),
+            what_if(fac, cfg, on, remove=disused),
+            what_if(fac, cfg, on, security="adequate", remove=disused)))
+    return sorted(out, key=lambda m: (-m.best_gain, -m.now.score))

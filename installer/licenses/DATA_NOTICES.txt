@@ -1,0 +1,30 @@
+Bundled data
+============
+
+National boundary and populated places of Libya
+  OCHA Common Operational Dataset - Administrative Boundaries (COD-AB), Libya
+  https://data.humdata.org/dataset/cod-ab-lby
+  License: Creative Commons Attribution for Intergovernmental Organisations (CC BY-IGO 3.0)
+
+Population (2025, 100 m, constrained; WorldPop Global2 release R2025A)
+  WorldPop (www.worldpop.org - School of Geography and Environmental Science, University of
+  Southampton). Only the populated cells are kept, unchanged.
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Main roads of Libya
+  (c) OpenStreetMap contributors, extracted from the Humanitarian OpenStreetMap Team export
+  hotosm_lby_roads (HDX, 2026-10); motorway to tertiary and unclassified roads, split at
+  junctions and simplified to 15 m.
+  License: Open Database License (ODbL 1.0) - https://www.openstreetmap.org/copyright
+
+Hospitals, clinics, schools, universities, police and fire stations
+  (c) OpenStreetMap contributors, extracted from the Humanitarian OpenStreetMap Team export
+  hotosm_lby_points_of_interest (HDX, 2026-09-09); polygons reduced to their centre.
+  License: Open Database License (ODbL 1.0) - https://www.openstreetmap.org/copyright
+  The extracted file (radriskmap/geo/data/libya_sites.json) is itself available under the ODbL.
+
+Radionuclide D-values and half-lives
+  IAEA Safety Standards Series No. RS-G-1.9 (2005), Annex II, Table II-2, and
+  EPR-D-VALUES 2006 (International Atomic Energy Agency), quoted for reference.
+  Half-lives: SandiaDecay (Sandia National Laboratories), GNU LGPL 2.1 - see
+  SandiaDecay_data_LGPL-2.1.txt.

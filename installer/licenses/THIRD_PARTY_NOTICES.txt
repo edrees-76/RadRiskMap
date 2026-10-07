@@ -1,0 +1,24 @@
+RadRiskMap - third-party components
+====================================
+
+Each component keeps its own license; the full texts are in this folder.
+
+- Python runtime 3.14.0: PSF License 2.0  (Python_PSF-2.0.txt)
+- Qt 6 / Qt for Python (PySide6, Shiboken6) 6.11.1: GNU LGPL 3.0  (Qt6_PySide6_Shiboken6_LGPL-3.0.txt, GPL-3.0.txt)
+- NumPy (with OpenBLAS / LAPACK) 2.3.5: BSD 3-Clause  (numpy_BSD-3-Clause.txt)
+- cryptography (with OpenSSL 3) 46.0.7: Apache 2.0 / BSD 3-Clause  (cryptography_LICENSE.txt, cryptography_LICENSE_APACHE.txt, cryptography_LICENSE_BSD.txt)
+- cffi 2.0.0: MIT  (cffi_LICENSE.txt)
+- pycparser 3.0: BSD 3-Clause  (pycparser_LICENSE.txt)
+- openpyxl 3.1.5: MIT  (openpyxl_MIT.txt)
+- et_xmlfile 2.0.0: MIT  (et_xmlfile_MIT.txt)
+- pywin32 312: PSF License  (pywin32_PSF.txt)
+- SandiaDecay nuclear data (half-lives, extract) : GNU LGPL 2.1  (SandiaDecay_data_LGPL-2.1.txt)
+- PyInstaller bootloader 6.22.3: GPL 2.0 with bootloader exception  (PyInstaller_bootloader_GPL-2.0-with-exception.txt)
+- Microsoft Visual C++ runtime: Microsoft Distributable Code
+
+LGPL notice: Qt / PySide6 are installed as separate, unmodified library files in the
+program's _internal folder; you may replace them with modified or newer compatible
+versions. Their source code is available from download.qt.io or on request from the
+publisher.
+
+Bundled data: see DATA_NOTICES.txt.

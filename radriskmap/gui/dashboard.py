@@ -1,0 +1,151 @@
+"""Dashboard tab: summary cards and the list of follow-up alerts (click one to select the facility)."""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtWidgets import (QFrame, QGridLayout, QLabel, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget)
+
+from ..core.risk import LEVEL_COLORS, LEVELS
+from . import theme
+from .i18n import level, tr
+
+APPROX_MARK = "Approximate location"
+INSPECTION_DUE_DAYS = 365
+LOCATION_DUE_DAYS = 30
+
+
+def _card(title: str, value: str, color: str | None = None) -> QFrame:
+    f = QFrame()
+    f.setFrameShape(QFrame.StyledPanel)
+    bg = color or theme.css("panel_bg")
+    fg = "#111111" if color else theme.css("legend_fg")
+    f.setStyleSheet(f"QFrame{{background:{bg};border:1px solid {theme.css('panel_border')};border-radius:6px;}}"
+                    f"QLabel{{color:{fg};border:none;background:transparent;}}")
+    lay = QVBoxLayout(f)
+    v = QLabel(value)
+    font = v.font()
+    font.setPointSize(font.pointSize() + 9)
+    font.setBold(True)
+    v.setFont(font)
+    v.setAlignment(Qt.AlignCenter)
+    t = QLabel(title)
+    t.setAlignment(Qt.AlignCenter)
+    t.setWordWrap(True)
+    lay.addWidget(v)
+    lay.addWidget(t)
+    return f
+
+
+def alerts(window) -> list[tuple[str, int | None, str]]:
+    """(group key, facility id or None, text) for everything that needs attention."""
+    db = window.db
+    today = date.today()
+    out = []
+    last_insp = db.last_inspection_dates()
+    open_due = {}
+    for i in db.inspections():
+        if i["actions"] and not i["closed"] and i["due"] and i["due"] < today.isoformat():
+            open_due.setdefault(i["facility_id"], i["due"])
+    last_loc = {}
+    for r in db.last_locations():
+        last_loc[(r["serial"], r["nuclide"])] = r["ts"]
+    for f, r in window.items:
+        if r.level == "very_high":
+            out.append(("al_very_high", f.id, f.name))
+        disused = [s for s in f.sources if s.status == "disused"]
+        if disused:
+            out.append(("al_disused", f.id, tr("al_disused_n", name=f.name, n=len(disused))))
+        if APPROX_MARK in (f.notes or ""):
+            out.append(("al_approx", f.id, f.name))
+        d = last_insp.get(f.id)
+        if d is None:
+            out.append(("al_never_inspected", f.id, f.name))
+        elif d < (today - timedelta(days=INSPECTION_DUE_DAYS)).isoformat():
+            out.append(("al_old_inspection", f.id, tr("al_since", name=f.name, d=d)))
+        if f.id in open_due:
+            out.append(("al_overdue", f.id, tr("al_due", name=f.name, d=open_due[f.id])))
+        for s in f.sources:
+            if s.mobile and s.status == "in_use":
+                ts = last_loc.get((s.serial.strip(), s.nuclide))
+                if ts is None or datetime.fromisoformat(ts).date() < today - timedelta(days=LOCATION_DUE_DAYS):
+                    out.append(("al_mobile", f.id, tr("al_mobile_src", name=f.name, nuc=s.nuclide,
+                                                       sn=s.serial or "—", d=(ts or "")[:10] or tr("al_none"))))
+    from .settings_dialog import load_approval
+    if not load_approval(db).get("ref"):
+        out.append(("al_method", None, tr("rep_not_approved")))
+    return out
+
+
+class Dashboard(QWidget):
+    facilityClicked = Signal(int)
+    GROUPS = ("al_very_high", "al_overdue", "al_disused", "al_mobile", "al_never_inspected", "al_old_inspection",
+              "al_approx", "al_method")
+
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        lay = QVBoxLayout(self)
+        self.cards = QGridLayout()
+        lay.addLayout(self.cards)
+        title = QLabel(tr("dash_alerts"))
+        f = title.font()
+        f.setBold(True)
+        f.setPointSize(f.pointSize() + 2)
+        title.setFont(f)
+        lay.addWidget(title)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.itemActivated.connect(self._activated)
+        self.tree.itemClicked.connect(self._activated)
+        lay.addWidget(self.tree, 1)
+
+    def refresh(self) -> None:
+        while self.cards.count():
+            w = self.cards.takeAt(0).widget()
+            if w:
+                w.hide()            # deleteLater only runs once control is back in the event loop
+                w.setParent(None)
+                w.deleteLater()
+        items = self.window.items
+        for col, lv in enumerate(reversed(LEVELS)):
+            n = sum(1 for _, r in items if r.level == lv)
+            self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv]), 0, col)
+        srcs = [s for f, _ in items for s in f.sources]
+        from ..core.risk import category_for, source_ad
+        cats = [category_for(source_ad(s)) for s in srcs]
+        stats = [(tr("dash_facilities"), len(items)), (tr("dash_sources"), len(srcs)),
+                 (tr("dash_cat12"), sum(1 for c in cats if c <= 2)),
+                 (tr("dash_disused"), sum(1 for s in srcs if s.status == "disused")),
+                 (tr("dash_mobile"), sum(1 for s in srcs if s.mobile))]
+        for col, (t, v) in enumerate(stats):
+            self.cards.addWidget(_card(t, str(v)), 1, col)
+        self.tree.clear()
+        groups = {}
+        for key, fid, text in alerts(self.window):
+            groups.setdefault(key, []).append((fid, text))
+        for key in self.GROUPS:
+            rows = groups.get(key)
+            if not rows:
+                continue
+            g = QTreeWidgetItem([f"{tr(key)}  ({len(rows)})"])
+            font = QFont(g.font(0))
+            font.setBold(True)
+            g.setFont(0, font)
+            if key in ("al_very_high", "al_overdue"):
+                g.setForeground(0, QBrush(QColor(theme.css("error"))))
+            for fid, text in rows:
+                it = QTreeWidgetItem([text])
+                it.setData(0, Qt.UserRole, fid)
+                g.addChild(it)
+            self.tree.addTopLevelItem(g)
+            g.setExpanded(key in ("al_very_high", "al_overdue", "al_method"))
+        if not groups:
+            self.tree.addTopLevelItem(QTreeWidgetItem([tr("dash_all_clear")]))
+
+    def _activated(self, item, _col=0) -> None:
+        fid = item.data(0, Qt.UserRole)
+        if fid is not None:
+            self.facilityClicked.emit(fid)

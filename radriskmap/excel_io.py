@@ -1,0 +1,323 @@
+"""Excel import / export of the facility and source register.
+
+One row per radioactive source; the facility columns repeat on every row and
+rows with the same facility name and location are grouped into one facility.
+Headers and list values are accepted in English or Arabic (codes, English
+labels or Arabic labels), so a template filled in either language imports.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.datavalidation import DataValidation
+
+from .core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURCE_STATUS,
+                         THREAT_LEVELS, Facility, Source)
+from .core.nuclides import NUCLIDES, UNITS
+from .gui.i18n import ENUMS
+
+# key, English header, Arabic header, allowed values (None = free / numeric)
+COLUMNS = [
+    ("name", "Facility name", "اسم المنشأة", None),
+    ("type", "Facility type", "نوع المنشأة", FACILITY_TYPES),
+    ("operator", "Operator", "الجهة المشغلة", None),
+    ("city", "City", "المدينة", None),
+    ("lat", "Latitude (°N)", "خط العرض", None),
+    ("lon", "Longitude (°E)", "خط الطول", None),
+    ("setting", "Surroundings", "البيئة المحيطة", SETTINGS),
+    ("security", "Security measures", "إجراءات الأمن", SECURITY_STATUS),
+    ("threat", "Threat level", "مستوى التهديد", THREAT_LEVELS),
+    ("incidents", "Previous incidents", "حوادث سابقة", ("no", "yes")),
+    ("nuclide", "Radionuclide", "النظير", tuple(sorted(NUCLIDES))),
+    ("activity", "Activity", "النشاط", None),
+    ("unit", "Unit", "الوحدة", tuple(UNITS)),
+    ("ref_date", "Reference date", "تاريخ المرجع", None),
+    ("form", "Form", "الشكل", FORMS),
+    ("mobile", "Mobile", "متنقل", ("no", "yes")),
+    ("serial", "Serial No.", "الرقم التسلسلي", None),
+    ("status", "Status", "الحالة", SOURCE_STATUS),
+    ("notes", "Notes", "ملاحظات", None),
+]
+REQUIRED = ("name", "lat", "lon", "nuclide", "activity")
+_YES_NO = {"yes": ("Yes", "نعم"), "no": ("No", "لا")}
+_TRUE = {"yes", "y", "true", "1", "نعم", "x", "✓"}
+_FALSE = {"no", "n", "false", "0", "لا", ""}
+
+
+def _norm(s) -> str:
+    s = str(s or "").strip().lower()
+    s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    return re.sub(r"\s+", " ", s)
+
+
+_HEADER = {}
+for key, en, ar, _ in COLUMNS:
+    for h in (key, en, ar):
+        _HEADER[_norm(h)] = key
+
+
+def _label(value: str, lang: str) -> str:
+    pair = ENUMS.get(value) or _YES_NO.get(value)
+    if pair is None:
+        return value
+    return pair[1] if lang == "ar" else pair[0]
+
+
+def _enum(raw, allowed) -> str | None:
+    """Code for ``raw`` given as a code, English label or Arabic label."""
+    n = _norm(raw)
+    for code in allowed:
+        pair = ENUMS.get(code) or _YES_NO.get(code) or (code, code)
+        if n in (_norm(code), _norm(pair[0]), _norm(pair[1])):
+            return code
+    return None
+
+
+def _number(raw) -> float | None:
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    s = str(raw or "").strip().replace(",", ".")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*[°º]\s*(\d+(?:\.\d+)?)?\s*['′]?\s*(\d+(?:\.\d+)?)?\s*[\"″]?\s*[NEشق]?", s)
+    if m:  # degrees / minutes / seconds
+        d, mi, se = (float(x) if x else 0.0 for x in m.groups())
+        return d + mi / 60 + se / 3600
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _date(raw) -> date | None:
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    s = str(raw or "").strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+@dataclass
+class ImportResult:
+    facilities: list[Facility] = field(default_factory=list)
+    errors: list[tuple[int, str]] = field(default_factory=list)  # (row, message key + detail)
+    rows: int = 0
+    approximate: int = 0  # facilities placed at their city because coordinates were missing
+
+    @property
+    def n_sources(self) -> int:
+        return sum(len(f.sources) for f in self.facilities)
+
+
+# element names / spellings met in registers -> library symbol
+_ELEMENTS = {
+    "americium": "Am", "barium": "Ba", "cadmium": "Cd", "californium": "Cf", "carbon": "C", "cesium": "Cs",
+    "caesium": "Cs", "cobalt": "Co", "curium": "Cm", "gadolinium": "Gd", "germanium": "Ge", "gold": "Au",
+    "iodine": "I", "iridium": "Ir", "iron": "Fe", "krypton": "Kr", "molybdenum": "Mo", "nickel": "Ni",
+    "palladium": "Pd", "phosphorus": "P", "plutonium": "Pu", "polonium": "Po", "promethium": "Pm",
+    "radium": "Ra", "ruthenium": "Ru", "selenium": "Se", "strontium": "Sr", "technetium": "Tc",
+    "thallium": "Tl", "thulium": "Tm", "tritium": "H", "ytterbium": "Yb",
+    "سيزيوم": "Cs", "كوبالت": "Co", "إيريديوم": "Ir", "ايريديوم": "Ir", "أمريسيوم": "Am", "امريسيوم": "Am",
+    "راديوم": "Ra", "سترونشيوم": "Sr", "سيلينيوم": "Se", "يود": "I", "تكنيشيوم": "Tc",
+}
+
+
+def nuclide_code(raw) -> str | None:
+    """Library name for spellings such as 'Cs-137', 'Cs137', '137Cs', 'Cesium 137', 'Am-Be', 'Am-241/Be'."""
+    from .core.nuclides import NUCLIDES
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    direct = _enum(text, tuple(NUCLIDES))
+    if direct:
+        return direct
+    t = text.lower().replace("ـ", "")
+    be = bool(re.search(r"(/|-|\s)be\b|\bbe\b|beryllium|\b(am|pu)be\b", t))
+    m = re.search(r"([a-z\u0600-\u06ff]+)\s*-?\s*(\d{1,3})(m?)\b", t) or \
+        re.search(r"(\d{1,3})(m?)\s*-?\s*([a-z\u0600-\u06ff]+)", t)
+    if not m:
+        if be and t.startswith("am"):
+            return "Am-241/Be"
+        return None
+    if m.group(1).isdigit():
+        mass, meta, el = m.group(1), m.group(2), m.group(3)
+    else:
+        el, mass, meta = m.group(1), m.group(2), m.group(3)
+    if be and el.endswith("be") and len(el) > 2:  # "AmBe 241"
+        el = el[:-2]
+    sym = _ELEMENTS.get(el, el.capitalize() if len(el) <= 2 else None)
+    if not sym:
+        return None
+    name = f"{sym}-{mass}{meta}"
+    if be and f"{name}/Be" in NUCLIDES:
+        return f"{name}/Be"
+    return name if name in NUCLIDES else None
+
+
+_STATUS_ALIASES = {"in storage": "stored", "storage": "stored", "spent": "disused", "waste": "disused",
+                   "in service": "in_use", "active": "in_use", "used": "in_use"}
+
+
+def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportResult:
+    """Facilities from row records ``(row_number, {field: raw value})``.
+
+    ``locate(city) -> (lat, lon) | None`` places a row that has no coordinates at its city;
+    such facilities are marked in their notes so the location gets checked.
+    """
+    res = ImportResult()
+    allowed = {k: a for k, _, _, a in COLUMNS if a is not None and k != "nuclide"}
+    groups: dict[tuple, Facility] = {}
+    approx_note = "Approximate location (city centre) - check the coordinates."
+    for r, rec in records:
+        if all(v in (None, "") for v in rec.values()):
+            continue
+        res.rows += 1
+        errs = []
+        name = str(rec.get("name") or "").strip()
+        lat, lon = _number(rec.get("lat")), _number(rec.get("lon"))
+        approx = False
+        if (lat is None or lon is None) and locate and rec.get("city"):
+            hit = locate(str(rec.get("city")))
+            if hit:
+                lat, lon = hit
+                approx = True
+        act = _number(rec.get("activity"))
+        if not name:
+            errs.append("name")
+        if lat is None or lon is None or not (19 <= lat <= 34 and 9 <= lon <= 26):
+            errs.append("coords")
+        if act is None or act < 0:
+            errs.append("activity")
+        vals = {}
+        for k, opts in allowed.items():
+            raw = rec.get(k)
+            if raw in (None, ""):
+                continue
+            code = _enum(raw, opts)
+            if code is None and k == "status":
+                code = _STATUS_ALIASES.get(_norm(raw))
+            if code is None and k == "form" and "seal" in _norm(raw):
+                code = "sealed"
+            if code is None:
+                errs.append(f"value:{k}={raw}")
+            vals[k] = code
+        nuc = nuclide_code(rec.get("nuclide"))
+        if nuc is None:
+            errs.append("nuclide")
+        ref = _date(rec.get("ref_date")) if rec.get("ref_date") not in (None, "") else date.today()
+        if ref is None:
+            errs.append("date")
+        if errs:
+            res.errors.extend((r, e) for e in errs)
+            continue
+        key = (_norm(name), round(lat, 4), round(lon, 4))
+        fac = groups.get(key)
+        if fac is None:
+            notes = str(rec.get("notes") or "").strip()
+            if approx:
+                notes = (notes + "\n" if notes else "") + approx_note
+                res.approximate += 1
+            fac = Facility(
+                name=name, lat=lat, lon=lon, type=vals.get("type") or "other",
+                operator=str(rec.get("operator") or "").strip(),
+                city=str(rec.get("city") or "").strip(), setting=vals.get("setting") or "urban",
+                security=vals.get("security") or "partial", threat=vals.get("threat") or "low",
+                incidents=vals.get("incidents") == "yes", notes=notes)
+            groups[key] = fac
+        fac.sources.append(Source(
+            nuclide=nuc, activity=act, unit=vals.get("unit") or default_unit, ref_date=ref,
+            form=vals.get("form") or "sealed", mobile=vals.get("mobile") == "yes",
+            serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use"))
+    res.facilities = list(groups.values())
+    return res
+
+
+def read_workbook(path: Path) -> ImportResult:
+    """The program's own template / register layout (headers in English or Arabic)."""
+    wb = load_workbook(path, data_only=True, read_only=True)
+    rows = wb.active.iter_rows(values_only=True)
+    header = next(rows, None)
+    if not header:
+        res = ImportResult()
+        res.errors.append((1, "empty"))
+        return res
+    cols = {i: _HEADER.get(_norm(h)) for i, h in enumerate(header)}
+    missing = [k for k in REQUIRED if k not in cols.values()]
+    if missing:
+        res = ImportResult()
+        res.errors.append((1, "missing_columns:" + ",".join(missing)))
+        return res
+    records = ((r, {cols[i]: v for i, v in enumerate(values) if cols.get(i)})
+               for r, values in enumerate(rows, start=2))
+    return build_facilities(records)
+
+
+def _header_row(ws, lang: str) -> None:
+    ws.append([ar if lang == "ar" else en for _, en, ar, _ in COLUMNS])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="0B3D63")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.row_dimensions[1].height = 30
+    for i, (key, *_rest) in enumerate(COLUMNS, start=1):
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = 26 if key in ("name", "operator", "notes") else 15
+    ws.freeze_panes = "A2"
+    ws.sheet_view.rightToLeft = lang == "ar"
+
+
+def _rows(fac: Facility, lang: str):
+    for s in fac.sources:
+        yield {
+            "name": fac.name, "type": _label(fac.type, lang), "operator": fac.operator,
+            "city": fac.city, "lat": fac.lat, "lon": fac.lon,
+            "setting": _label(fac.setting, lang), "security": _label(fac.security, lang),
+            "threat": _label(fac.threat, lang), "incidents": _label("yes" if fac.incidents else "no", lang),
+            "nuclide": s.nuclide, "activity": s.activity, "unit": s.unit, "ref_date": s.ref_date,
+            "form": _label(s.form, lang), "mobile": _label("yes" if s.mobile else "no", lang),
+            "serial": s.serial, "status": _label(s.status, lang), "notes": fac.notes,
+        }
+
+
+def write_workbook(path: Path, facilities: list[Facility], lang: str, template: bool = False) -> None:
+    """The register (or, with ``template``, an empty sheet with drop-down lists)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Sources" if lang != "ar" else "المصادر"
+    _header_row(ws, lang)
+    for fac in facilities:
+        for row in _rows(fac, lang):
+            ws.append([row[k] for k, *_ in COLUMNS])
+    for row in ws.iter_rows(min_row=2):
+        row[[k for k, *_ in COLUMNS].index("ref_date")].number_format = "yyyy-mm-dd"
+    from .safe_cells import xlsx_as_text
+    xlsx_as_text(ws, min_row=2)
+
+    # drop-down lists from a separate sheet
+    lists = wb.create_sheet("Lists" if lang != "ar" else "القوائم")
+    last = max(ws.max_row, 500 if template else ws.max_row)
+    col = 1
+    for i, (key, en, ar, allowed) in enumerate(COLUMNS, start=1):
+        if allowed is None:
+            continue
+        labels = [_label(v, lang) for v in allowed]
+        lists.cell(1, col, ar if lang == "ar" else en).font = Font(bold=True)
+        for j, lab in enumerate(labels, start=2):
+            lists.cell(j, col, lab)
+        letter = lists.cell(1, col).column_letter
+        dv = DataValidation(type="list", formula1=f"'{lists.title}'!${letter}$2:${letter}${len(labels) + 1}",
+                            allow_blank=True)
+        ws.add_data_validation(dv)
+        target = ws.cell(2, i).column_letter
+        dv.add(f"{target}2:{target}{last}")
+        col += 1
+    lists.sheet_view.rightToLeft = lang == "ar"
+    wb.save(path)

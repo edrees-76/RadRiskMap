@@ -1,0 +1,39 @@
+RadRiskMap 0.2.0 - License Agreement
+====================================
+
+Copyright (c) 2026 Edrees F. Hery. All rights reserved.
+
+Please read this agreement before installing RadRiskMap. By installing or using the
+software you accept these terms.
+
+1. Permission to use
+   You may install and use RadRiskMap on any number of computers of your organization and
+   make backup copies. You may not sell, rent or sublicense the software, or remove or change
+   its copyright notices. All rights not expressly granted here are reserved by the author.
+
+2. Assessment results - no warranty
+   RadRiskMap categorizes radioactive sources (IAEA RS-G-1.9), scores and ranks facilities on a
+   Farmer-curve basis, suggests first-responder cordons and estimates population figures. These
+   results are produced automatically from the data and weights you provide, and the population
+   figures are model estimates. They MUST be reviewed by qualified experts before they are used
+   for any security, safety, emergency, regulatory or legal decision.
+
+   THE SOFTWARE AND ITS RESULTS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF ACCURACY, MERCHANTABILITY AND
+   FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM,
+   DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE OR ITS RESULTS.
+
+3. Security-sensitive data
+   Locations and inventories of radioactive sources are security-sensitive. The database is
+   encrypted, but you remain responsible for user accounts, passwords, backups and the
+   computers on which the software is used. Passwords cannot be recovered.
+
+4. Third-party components and data
+   RadRiskMap includes third-party components and data, each under its own license. The full
+   texts are installed in the "licenses" folder of the program directory (see
+   licenses\THIRD_PARTY_NOTICES.txt and licenses\DATA_NOTICES.txt): Python (PSF), Qt for Python /
+   PySide6 (GNU LGPL 3.0), NumPy (BSD), cryptography with OpenSSL (Apache 2.0 / BSD), cffi and
+   openpyxl (MIT), pywin32 (PSF), the PyInstaller bootloader (GPL 2.0 with exception), the
+   Microsoft Visual C++ runtime, OCHA COD-AB Libya (CC BY-IGO) and WorldPop 2025 (CC BY 4.0).
+
+5. Designer and publisher: Edrees F. Hery

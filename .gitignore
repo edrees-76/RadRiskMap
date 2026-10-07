@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# build output (rebuilt by build_exe/build.sh and build_installer.sh)
+build_exe/dist/
+build_exe/dist_onedir/
+build_exe/work/
+build_exe/work_onedir/
+build_exe/onedir_spec/
+build_exe/*.log
+installer/Output/
+
+# real data must never enter the repository
+*.rrm
+*.rrm.lock
+*.db
+*_prerestore*
+risk_config.json
+
+# code-signing material
+*.pfx
+*.p12
+*.cer
+*.key

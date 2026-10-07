@@ -1,0 +1,39 @@
+RadRiskMap 0.2.0 - Release Notes
+================================
+
+New in 0.2.0
+------------
+- Safe team work: the database is locked while open, a second user gets a read-only session, and
+  nobody can overwrite changes saved by someone else.
+- Automatic screen lock after inactivity (15 minutes by default, adjustable).
+- Dark and light mode (or follow Windows), chosen by the user.
+- Weights & methodology screen: edit the scoring weights with a preview of the effect, record the
+  committee approval (reference and date), printed in the report and kept in the audit log.
+- What-if analysis: effect of better security or removing disused sources, and the facilities
+  ranked by the largest gain.
+- Source history (added, moved, status and activity changes) and mobile-source locations on the map.
+- Inspection log: visits, findings, required actions and due dates.
+- Dashboard: risk summary and alerts (very high risk, overdue inspections, disused sources, mobile
+  sources without a recent location, approximate locations, methodology not approved).
+- Main roads map (OpenStreetMap) and the actual road distance to the nearest hospital, fire station
+  and police station, in the details panel, the report and the exports.
+- Response plan: routes of the responders and candidate staging points outside the cordon on main
+  roads, taking the wind direction into account.
+- Radionuclide library: 349 radionuclides with IAEA D-values and SandiaDecay half-lives, searchable.
+- Population updated to WorldPop 2025 (Global2 release R2025A, Libya total 7.42 million).
+- Import of regulatory registers (CSV/Excel) with automatic column matching, and HotSpot layers (KML).
+- Code signing prepared (docs/CODE_SIGNING_ar.md).
+
+0.1.0
+-----
+- Register of facilities and radioactive sources; IAEA RS-G-1.9 categorization with decay
+  correction and aggregate A/D (35 radionuclides, D-values checked against the IAEA tables).
+- Risk assessment on a Farmer-curve basis (consequence x likelihood), four risk levels;
+  weights in risk_config.json.
+- Offline map of Libya: national outline, 97 cities and towns, latitude/longitude grid,
+  cursor read-out, population density layer, first-responder cordons (30/100/300/400 m).
+- Population estimates around each facility (WorldPop 2020, 100 m).
+- Excel import/export with a template; PDF reports; CSV / GeoJSON / KML export.
+- Encrypted database (.rrm), users with administrator / analyst / viewer roles, audit log.
+- Scheduled backups (daily / weekly / monthly) with restore.
+- Arabic and English interface.
