@@ -329,6 +329,11 @@ organization's information-security procedures.</div>
 {{IMG:users}}
 <p>Add a user, change a role, reset a password, enable / disable, remove. You cannot remove your own account or disable
 the last active administrator.</p>
+<div class="note"><b>Disabling or removing a user changes the encryption key.</b> The database gets a new key that only the
+remaining active users receive, so the person cannot open the versions saved from then on, even with a copy taken earlier.
+Backups made before still open with the passwords valid then: keep them safe. A user who is enabled again gets the
+current key automatically. If the program names users who need a new password (accounts from version 0.1 that have not
+logged in since the upgrade), give them one with <b>Reset Password</b>.</div>
 <h3>Audit log</h3>
 {{IMG:audit}}
 <p>Recorded inside the encrypted file: log-in and log-out, failed attempts, facilities added / edited / deleted, imports,
@@ -337,7 +342,10 @@ exports and reports, user management, backups and restores. It can be filtered a
 <h2 id="security">15. Security and data protection</h2>
 <ul>
   <li>The database is fully encrypted (AES-256-GCM); data reaches the disk only encrypted.</li>
-  <li>The data key is stored for each user locked with their password (scrypt); no password is stored.</li>
+  <li>The data key is stored for each user locked with their password (scrypt and an X25519 key pair); no password is stored.</li>
+  <li>Disabling or removing a user gives the database a new encryption key.</li>
+  <li>Exports to Excel and CSV never contain working formulas: a text such as <code>=HYPERLINK(…)</code> from an imported
+      register is written as plain text.</li>
   <li>Any manual change to the file (for example raising a role) makes it impossible to open.</li>
   <li>The program never connects to the Internet.</li>
 </ul>
@@ -359,6 +367,7 @@ Administrators set the period (or turn the lock off) in <span class="menu">Admin
   <li>Keep at least two administrators and back up to another drive.</li>
   <li>Give each person the smallest role they need (viewer for read-only access).</li>
   <li>Disable the account of a person who leaves instead of sharing their password.</li>
+  <li>Roles are enforced by the program: every user holds the database key. Give accounts only to trusted staff.</li>
   <li>Use the program on access-controlled computers, preferably off the network.</li>
 </ul>
 

@@ -23,6 +23,10 @@ New in 0.2.0
 - Population updated to WorldPop 2025 (Global2 release R2025A, Libya total 7.42 million).
 - Import of regulatory registers (CSV/Excel) with automatic column matching, and HotSpot layers (KML).
 - Code signing prepared (docs/CODE_SIGNING_ar.md).
+- Security: disabling or removing a user changes the database encryption key (an X25519 key pair
+  per user), so that person cannot open later versions. 0.1 accounts are upgraded at log-in.
+- Security: Excel and CSV exports never contain working formulas.
+- Note: a database saved by version 0.2 does not open in version 0.1.
 
 0.1.0
 -----
