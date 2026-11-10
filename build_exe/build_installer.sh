@@ -33,7 +33,29 @@ if [[ "${1:-}" != "--iss-only" ]]; then
     bash build_exe/sign.sh "$DIST/RadRiskMap/RadRiskMap.exe"
 fi
 
+# IAEA references: copied from a local folder (never from the repository), checked, then bundled
+# as the optional "IAEA references" component. Override the folder with RADRISKMAP_REFERENCES.
+REFS_SRC="${RADRISKMAP_REFERENCES:-${APPDATA:-}/RadRiskMap/RadRiskMap/References}"
+REFS_STAGE=build_exe/references
+ISCC_DEFS=()
+rm -rf "$REFS_STAGE" && mkdir -p "$REFS_STAGE"
+missing=0
+for f in $(python -c "from radriskmap.gui.help_dialogs import REFERENCES; print(' '.join(r.file for r in REFERENCES))"); do
+    if [[ -f "$REFS_SRC/$f" ]] && head -c 4 "$REFS_SRC/$f" | grep -q '%PDF'; then
+        cp "$REFS_SRC/$f" "$REFS_STAGE/"
+    else
+        echo "WARNING: IAEA reference missing or not a PDF: $REFS_SRC/$f" >&2
+        missing=1
+    fi
+done
+if [[ $missing == 0 ]]; then
+    ISCC_DEFS+=(/DWithReferences)
+    echo "IAEA references bundled from $REFS_SRC"
+else
+    echo "WARNING: building the installer WITHOUT the IAEA references component" >&2
+fi
+
 # MSYS2_ARG_CONV_EXCL: stop Git Bash from turning /Qp into a path
-MSYS2_ARG_CONV_EXCL="*" "$ISCC" /Qp installer/RadRiskMap.iss
+MSYS2_ARG_CONV_EXCL="*" "$ISCC" /Qp "${ISCC_DEFS[@]}" installer/RadRiskMap.iss
 bash build_exe/sign.sh "installer/Output/RadRiskMap_Setup_$(python -c "import radriskmap; print(radriskmap.__version__)").exe"
 ls -la installer/Output

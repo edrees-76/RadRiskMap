@@ -380,19 +380,31 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         gap = "<td width='18'></td>"
         return f"<table width='{width}' cellspacing='0'><tr>{cells[0]}{gap}{cells[1]}</tr></table>"
 
-    def show_facility_details(self, fid: int | None = None) -> None:
-        """Window with everything about the facility, with print and PDF."""
+    def show_facility_details(self, fid: int | None = None, why: bool = False) -> None:
+        """Window with everything about the facility (``why``: open on "Why this level?")."""
         fid = self.selected_id() if fid is None else fid
         if not self._find(fid):
             self.flash(tr("zoom_none"))
             return
         from .facility_details import FacilityDetailsDialog
-        FacilityDetailsDialog(self, fid).exec()
+        dialog = FacilityDetailsDialog(self, fid)
+        if why:
+            dialog.tabs.setCurrentIndex(1)
+        dialog.exec()
+
+    def show_methodology(self) -> None:
+        from .help_dialogs import MethodologyDialog
+        from .settings_dialog import load_approval
+        MethodologyDialog(self.cfg, load_approval(self.db), self).exec()
+
+    def show_references(self) -> None:
+        from .help_dialogs import ReferencesDialog
+        ReferencesDialog(self.db.path, self).exec()
 
     def _map_menu(self, fid: int, global_pos) -> None:
         self.select_facility(fid, center=False)
         menu = QMenu(self)
-        menu.addAction(self.a_details)
+        menu.addActions([self.a_details, self.a_why])
         menu.addAction(self.a_zoom)
         menu.addSeparator()
         menu.addActions([self.a_edit, self.a_delete])
@@ -458,7 +470,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             return
         self.select_facility(self.table.item(item.row(), 0).data(Qt.UserRole))
         menu = QMenu(self)
-        menu.addAction(self.a_details)
+        menu.addActions([self.a_details, self.a_why])
         menu.addAction(self.a_zoom)
         menu.addSeparator()
         menu.addActions([self.a_edit, self.a_delete])

@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0 — Help: risk method and IAEA references (unreleased)
+
+### English
+
+- Replace the short Methodology note with a “How is the risk score calculated?” window (Help menu): the four steps in plain words, tables built from the weights in use, three worked examples on fictional facilities, and whether the weights are approved by the technical committee or still proposed.
+- Add “Why this level?” for every facility (right-click on the map or list, or the tab in the Facility Details window): each point of the consequence and likelihood, the clamping to 1–5, the level range, and which simple change would lower the score. It is also printed with the facility card. A new core function explains the calculation term by term, and a test checks it against the scoring for every combination of settings.
+- Add Help › IAEA references: the six publications behind the method, opened from the program's References folder, then from a References folder next to the database, or else from the IAEA website.
+- The installer offers the references as an optional component (selected by default). The build copies them from a local folder; they are never stored in the repository.
+
+### العربية
+
+- استبدال ملاحظة «المنهجية» القصيرة بنافذة «كيف تُحسب درجة الخطر؟» (قائمة المساعدة): الخطوات الأربع بكلمات بسيطة، وجداول مبنية من الأوزان المستخدمة فعلاً، وثلاثة أمثلة محلولة على منشآت وهمية، وبيان هل اعتمدت اللجنة الفنية الأوزان أم ما زالت مقترحة.
+- إضافة «لماذا هذا المستوى؟» لكل منشأة (زر الفأرة الأيمن على الخريطة أو الجدول، أو تبويب في نافذة تفاصيل المنشأة): كل نقطة من العواقب والاحتمالية، والحصر بين 1 و5، ونطاق المستوى، وأي تغيير بسيط يخفض الدرجة. ويُطبع أيضاً مع بطاقة المنشأة. دالة جديدة تشرح الحساب بنداً بنداً، ويتحقق اختبار من مطابقتها للتقييم في كل تركيبات الإعدادات.
+- إضافة المساعدة ← مراجع الوكالة الدولية للطاقة الذرية: المنشورات الست التي بُنيت عليها الطريقة، تُفتح من مجلد References في مجلد البرنامج، ثم من مجلد References بجانب قاعدة البيانات، وإلا فمن موقع الوكالة.
+- يعرض المثبّت المراجعَ كمكوّن اختياري (مختار افتراضياً). يُنسخها البناء من مجلد محلي، ولا تُحفظ أبداً في المستودع.
+
 ## v0.3.0 — Interface polish (unreleased)
 
 ### English

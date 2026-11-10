@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QMessageBox, QToolBar
+from PySide6.QtWidgets import QToolBar
 from . import theme
 from .i18n import LANGUAGES, language, tr
 from .manual import open_manual
@@ -30,6 +30,7 @@ class WindowActions:
         self.a_delete = act("act_delete", self.delete_facility, QKeySequence.Delete, "edit")
         self.a_zoom = act("act_zoom_fac", self.zoom_selected, "Ctrl+Shift+F", "view")
         self.a_details = act("act_details", lambda: self.show_facility_details(), "Ctrl+D", "view")
+        self.a_why = act("act_why", lambda: self.show_facility_details(why=True), perm="view")
         self.a_pick = act("act_pick", self.pick_on_map, "Ctrl+M", "edit")
 
         mb = self.menuBar()
@@ -118,14 +119,8 @@ class WindowActions:
         f1.triggered.connect(lambda: open_manual(None, self))
         self.addAction(f1)
         m.addSeparator()
-        m.addAction(
-            act(
-                "act_method",
-                lambda: QMessageBox.information(
-                    self, tr("act_method").replace("&", ""), tr("method_text")
-                ),
-            )
-        )
+        m.addAction(act("act_method", self.show_methodology))
+        m.addAction(act("act_references", self.show_references))
         m.addAction(act("act_about", self.about))
 
         tb = QToolBar()

@@ -35,3 +35,7 @@ risk_config.json
 *.p12
 *.cer
 *.key
+
+# IAEA reference PDFs: bundled by the installer from a local folder, never committed
+References/
+build_exe/references/

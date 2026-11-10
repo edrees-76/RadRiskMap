@@ -7,6 +7,9 @@
 ; Input:  build_exe\dist_onedir\RadRiskMap\  (RadRiskMap.exe + _internal\)  -> {app}
 ; Output: installer\Output\RadRiskMap_Setup_0.2.0.exe
 ;
+; IAEA references: build_installer.sh copies the six PDFs from a local folder into
+; build_exe\references\ and passes /DWithReferences; they are never kept in the repository.
+;
 ; The user's encrypted databases (%APPDATA%\RadRiskMap\*.rrm) and backups are NEVER removed by the
 ; uninstaller: they hold security-sensitive records that only the user may decide to delete.
 ;
@@ -86,6 +89,8 @@ english.TypeCompact=Compact installation (program only)
 english.TypeCustom=Custom installation
 english.CompMain=Main program (RadRiskMap)
 english.CompSamples=Samples (Excel templates, sample reports)
+english.CompReferences=IAEA references (six PDF publications, opened from Help)
+english.References=IAEA references
 english.GroupAssoc=File associations:
 english.TaskAssoc=Open RadRiskMap databases (.rrm) with RadRiskMap
 english.ProgIdName=RadRiskMap encrypted database
@@ -103,6 +108,8 @@ arabic.TypeCompact=تثبيت محدود (البرنامج فقط)
 arabic.TypeCustom=تثبيت مخصص
 arabic.CompMain=البرنامج الرئيسي (RadRiskMap)
 arabic.CompSamples=نماذج (قوالب Excel وتقارير نموذجية)
+arabic.CompReferences=مراجع الوكالة الدولية للطاقة الذرية (ست منشورات PDF تُفتح من قائمة المساعدة)
+arabic.References=مراجع الوكالة الدولية للطاقة الذرية
 arabic.GroupAssoc=ربط أنواع الملفات:
 arabic.TaskAssoc=فتح قواعد بيانات RadRiskMap (.rrm) باستخدام RadRiskMap
 arabic.ProgIdName=قاعدة بيانات RadRiskMap مشفّرة
@@ -123,6 +130,9 @@ Name: "custom";  Description: "{cm:TypeCustom}"; Flags: iscustom
 [Components]
 Name: "main";    Description: "{cm:CompMain}";    Types: full compact custom; Flags: fixed
 Name: "samples"; Description: "{cm:CompSamples}"; Types: full
+#ifdef WithReferences
+Name: "references"; Description: "{cm:CompReferences}"; Types: full custom
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -140,6 +150,10 @@ Source: "..\docs\samples\*";    DestDir: "{app}\Samples"; Components: samples; F
 ; manuals: found by Help > User Manual in {app}\docs (radriskmap.gui.manual.docs_dir)
 Source: "..\docs\RadRiskMap_User_Manual_AR.pdf"; DestDir: "{app}\docs"; Components: main; Flags: ignoreversion
 Source: "..\docs\RadRiskMap_User_Manual_EN.pdf"; DestDir: "{app}\docs"; Components: main; Flags: ignoreversion
+#ifdef WithReferences
+; IAEA publications: found by Help > IAEA references in {app}\References (radriskmap.gui.help_dialogs)
+Source: "..\build_exe\references\*.pdf"; DestDir: "{app}\References"; Components: references; Flags: ignoreversion
+#endif
 
 [InstallDelete]
 ; files of an older build that the new one no longer contains (keeps _internal consistent on upgrade)
@@ -153,6 +167,9 @@ Name: "{group}\{cm:ReleaseNotes}"; Filename: "{app}\RELEASE_NOTES_en.txt"; Langu
 Name: "{group}\{cm:ReleaseNotes}"; Filename: "{app}\RELEASE_NOTES_ar.txt"; Languages: arabic
 Name: "{group}\{cm:Samples}";      Filename: "{app}\Samples"; Components: samples
 Name: "{group}\{cm:Licenses}";     Filename: "{app}\licenses"
+#ifdef WithReferences
+Name: "{group}\{cm:References}";   Filename: "{app}\References"; Components: references
+#endif
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}";  Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModel}"; Comment: "{cm:AppDescription}"; Tasks: desktopicon
 
