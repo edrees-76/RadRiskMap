@@ -24,12 +24,31 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: |
+            requirements*.txt
+            pyproject.toml
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
       - name: Import the GUI (catches broken imports in modules the tests do not load)
         run: python -c "import radriskmap.gui.app"
+      - name: Ruff lint (scoped modules)
+        run: python -m ruff check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+      - name: Ruff format check (scoped modules)
+        run: python -m ruff format --check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+      - name: Mypy (scoped modules)
+        run: python -m mypy
       - name: Run tests
-        run: python -m pytest tests -q
+        run: python -m pytest tests -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-windows-py314
+          path: |
+            coverage.xml
+            coverage.json
+            coverage_html/
+          if-no-files-found: warn
+          retention-days: 14
