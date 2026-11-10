@@ -12,6 +12,7 @@ DEFAULT_LANGUAGE = "ar"
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
         "unsaved_badge": "Unsaved changes — recover…",
+        "err_lock_unreadable": "Cannot verify the database lock. Opening read-only. {err}",
         "unsaved_warning": "Changes have not been saved. Retry or save an encrypted copy before leaving.",
         "retry_save": "Retry save",
         "save_copy": "Save a copy as…",
@@ -568,6 +569,7 @@ STRINGS: dict[str, dict[str, str]] = {
     },
     "ar": {
         "unsaved_badge": "تغييرات غير محفوظة — استعادة…",
+        "err_lock_unreadable": "تعذر التحقق من قفل قاعدة البيانات. ستُفتح للقراءة فقط. {err}",
         "unsaved_warning": "لم تُحفظ التغييرات. أعد محاولة الحفظ أو احفظ نسخة مشفرة قبل المغادرة.",
         "retry_save": "إعادة محاولة الحفظ",
         "save_copy": "حفظ نسخة باسم…",

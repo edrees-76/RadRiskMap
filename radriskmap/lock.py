@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import getpass
 import json
+import math
 import os
 import socket
+import tempfile
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -43,10 +45,19 @@ def lock_path(db_path: Path) -> Path:
 
 def read_lock(db_path: Path) -> LockInfo | None:
     p = lock_path(db_path)
-    try:
-        return LockInfo(**json.loads(p.read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError):
-        return None
+    for attempt in range(3):
+        try:
+            info = LockInfo(**json.loads(p.read_text(encoding="utf-8")))
+            if (any(not isinstance(v, str) for k, v in asdict(info).items() if k != "beat")
+                    or not info.token or type(info.beat) not in (int, float) or not math.isfinite(info.beat)):
+                raise ValueError("invalid lock")
+            return info
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, TypeError) as e:
+            if attempt == 2:
+                raise OSError(f"unreadable lock: {p}") from e
+            time.sleep(0.02)
 
 
 class FileLock:
@@ -58,12 +69,21 @@ class FileLock:
 
     def _write(self, exclusive: bool) -> None:
         data = json.dumps(asdict(self.info), ensure_ascii=False).encode("utf-8")
-        flags = os.O_WRONLY | os.O_CREAT | (os.O_EXCL if exclusive else os.O_TRUNC)
-        fd = os.open(self.path, flags | getattr(os, "O_BINARY", 0))
+        if exclusive:
+            with self.path.open("xb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+            return
+        fd, tmp = tempfile.mkstemp(prefix=".rrm-lock-", dir=self.path.parent)
         try:
-            os.write(fd, data)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, self.path)
         finally:
-            os.close(fd)
+            Path(tmp).unlink(missing_ok=True)
 
     def acquire(self, force: bool = False) -> LockInfo | None:
         """Take the lock; returns None on success, else the current holder's info."""
@@ -73,7 +93,9 @@ class FileLock:
             return None
         except FileExistsError:
             other = read_lock(self.path.with_name(self.path.name[:-5]))
-            if other is None or force or other.token == self.info.token:
+            if other is None:
+                return self.acquire(force=force)
+            if force or other.token == self.info.token:
                 self._write(exclusive=False)
                 self.held = True
                 return None
@@ -83,8 +105,12 @@ class FileLock:
         """Refresh the lock; False if another user has taken it over meanwhile."""
         if not self.held:
             return False
-        cur = read_lock(self.path.with_name(self.path.name[:-5]))
-        if cur is not None and cur.token != self.info.token:
+        try:
+            cur = read_lock(self.path.with_name(self.path.name[:-5]))
+        except OSError:
+            self.held = False
+            return False
+        if cur is None or cur.token != self.info.token:
             self.held = False
             return False
         self.info.beat = time.time()
@@ -97,8 +123,12 @@ class FileLock:
     def release(self) -> None:
         if not self.held:
             return
-        cur = read_lock(self.path.with_name(self.path.name[:-5]))
-        if cur is None or cur.token == self.info.token:
+        try:
+            cur = read_lock(self.path.with_name(self.path.name[:-5]))
+        except OSError:
+            self.held = False
+            return
+        if cur is not None and cur.token == self.info.token:
             try:
                 self.path.unlink()
             except OSError:

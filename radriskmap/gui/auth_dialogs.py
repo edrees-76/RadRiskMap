@@ -54,7 +54,11 @@ def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | Non
     """(lock, read_only), or None if the user gives up.  A fresh lock held by someone else gives
     read-only access; a stale one (left by a crash) may be taken over."""
     lk = FileLock(path, user.username, user.display)
-    holder = lk.acquire()
+    try:
+        holder = lk.acquire()
+    except OSError as e:
+        QMessageBox.warning(parent, tr("lock_title"), tr("err_lock_unreadable", err=e))
+        return None, True
     if holder is None:
         return lk, False
     who = tr("lock_holder", name=holder.display or holder.user, host=holder.host,
