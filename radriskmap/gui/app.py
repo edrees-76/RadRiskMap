@@ -216,6 +216,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         dlg.exec()
         self.refresh(select_id=fid)
 
+    def show_plan(self) -> None:
+        from .plan_dialog import PlanDialog
+        PlanDialog(self).show()
+
     def show_actions(self) -> None:
         from .actions_dialogs import ActionsTracker
         ActionsTracker(self).show()

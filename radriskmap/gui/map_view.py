@@ -194,6 +194,7 @@ class RiskMapView(QGraphicsView):
         self.card_provider: Callable[[int], str] | None = None
         self._hover_fid: object = None  # facility id, or ("incident", id)
         self._incidents: list[_IncidentMarker] = []
+        self._due: list[int] = []  # facilities ringed by the inspection plan
         self._pulse = 0
         # the pulse is painted over the cached scene: no scene change, no slow redraw
         self._pulse_timer = QTimer(self)
@@ -353,6 +354,26 @@ class RiskMapView(QGraphicsView):
             self._pulse_timer.start()
         else:
             self._pulse_timer.stop()
+
+    def set_due(self, facility_ids) -> None:
+        """Ring these facilities (inspection plan); drawn over the cached scene."""
+        self._due = [fid for fid in facility_ids if fid in self._markers]
+        self.viewport().update()
+
+    def due_ids(self) -> list[int]:
+        return list(self._due)
+
+    def _draw_due(self, painter: QPainter) -> None:
+        if not self._due:
+            return
+        pen = QPen(QColor("#1c7ed6"), 3, Qt.DashLine)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+        for fid in self._due:
+            if fid not in self._markers:  # deleted meanwhile
+                continue
+            c = QPointF(self.mapFromScene(self._markers[fid].pos()))
+            painter.drawEllipse(c, MARKER_PX, MARKER_PX)
 
     def fit_incidents(self) -> None:
         """All open incidents in view (a close view for a single one)."""
@@ -943,6 +964,7 @@ class RiskMapView(QGraphicsView):
         if self._layers["grid"]:
             self._draw_grid_labels(painter, rtl)
         self._draw_cursor(painter, rtl)
+        self._draw_due(painter)
         self._draw_pulse(painter)
         painter.restore()
 

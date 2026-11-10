@@ -154,6 +154,38 @@ class SettingsDialog(ResizableDialog):
         scroll.setWidget(body)
         tabs.addTab(scroll, tr("tab_weights"))
 
+        # ------------------------------------------------------------ inspection plan
+        from .plan_dialog import load_plan_config
+        pc = load_plan_config(window.db)
+        self.plan_start = pc
+        page = QWidget()
+        pl = QVBoxLayout(page)
+        g = QGroupBox(tr("plan_months_title"))
+        gl = QGridLayout(g)
+        self.plan_months = {}
+        for i, lv in enumerate(reversed(LEVELS)):
+            self.plan_months[lv] = _spin(pc.months[lv], 1, 60)
+            gl.addWidget(QLabel(level(lv)), i, 0)
+            gl.addWidget(self.plan_months[lv], i, 1)
+        self.plan_unranked = _spin(pc.unranked_months, 1, 60)
+        gl.addWidget(QLabel(tr("plan_unranked")), len(LEVELS), 0)
+        gl.addWidget(self.plan_unranked, len(LEVELS), 1)
+        pl.addWidget(g)
+        g = QGroupBox(tr("plan_caps_title"))
+        gl = QGridLayout(g)
+        self.plan_caps = {}
+        for i, k in enumerate(pc.max_months):
+            self.plan_caps[k] = _spin(pc.max_months[k], 1, 60)
+            gl.addWidget(QLabel(tr(f"plan_cap_{k}")), i, 0)
+            gl.addWidget(self.plan_caps[k], i, 1)
+        pl.addWidget(g)
+        hint = QLabel(tr("plan_hint"))
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color:{theme.css('muted')};")
+        pl.addWidget(hint)
+        pl.addStretch()
+        tabs.addTab(page, tr("tab_plan"))
+
         for sb in self._spins():
             sb.valueChanged.connect(self._update_preview)
         self._update_preview()
@@ -167,6 +199,12 @@ class SettingsDialog(ResizableDialog):
     def _spins(self):
         return [*self.cat.values(), *self.setting.values(), self.dispersible, *self.security.values(),
                 *self.threat.values(), self.mobile, self.incident, *self.thr]
+
+    def plan_config(self):
+        from ..core.plan import PlanConfig
+        return PlanConfig(months={k: sb.value() for k, sb in self.plan_months.items()},
+                          unranked_months=self.plan_unranked.value(),
+                          max_months={k: sb.value() for k, sb in self.plan_caps.items()})
 
     def config(self) -> RiskConfig:
         return RiskConfig(
@@ -193,6 +231,13 @@ class SettingsDialog(ResizableDialog):
         self.incident.setValue(d.incident_modifier)
         for sb, v in zip(self.thr, d.thresholds):
             sb.setValue(v)
+        from ..core.plan import PlanConfig
+        p = PlanConfig()
+        for k, sb in self.plan_months.items():
+            sb.setValue(p.months[k])
+        self.plan_unranked.setValue(p.unranked_months)
+        for k, sb in self.plan_caps.items():
+            sb.setValue(p.max_months[k])
 
     def _update_preview(self, *_) -> None:
         cfg = self.config()
@@ -226,11 +271,18 @@ class SettingsDialog(ResizableDialog):
         stored = load_approval(db)
         appr = {"ref": self.appr_ref.text().strip(), "by": self.appr_by.text().strip(),
                 "date": self.appr_date.date().toString("yyyy-MM-dd") if self.appr_ref.text().strip() else ""}
-        if asdict(cfg) != old:
+        from .plan_dialog import PLAN_KEY
+        plan_cfg = self.plan_config()
+        plan_changed = plan_cfg != self.plan_start
+        if plan_changed:
+            db.set_setting(PLAN_KEY, plan_cfg.to_json())
+            db.log("settings_change", "inspection_plan", plan_cfg.to_json())
+        if asdict(cfg) != old or plan_changed:
             if stored.get("ref") and appr == stored:
                 # an approval covers the weights it was given for, not the new ones
                 QMessageBox.information(self, self.windowTitle(), tr("w_approval_cleared", ref=stored["ref"]))
                 appr = {"ref": "", "by": "", "date": ""}
+        if asdict(cfg) != old:
             db.set_setting(CONFIG_KEY, json.dumps(asdict(cfg)))
             changes = [k for k in old if old[k] != asdict(cfg)[k]]
             db.log("settings_change", "risk_weights", ", ".join(changes))
