@@ -5,13 +5,14 @@ import json
 from dataclasses import asdict
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox,
+from PySide6.QtWidgets import (QDateEdit, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from ..core.risk import LEVELS, RiskConfig, assess
 from . import theme
 from .i18n import enum, level, tr
+from .widgets import ResizableDialog
 from .idle_lock import DEFAULT_MINUTES, SETTING_KEY, lock_minutes
 
 CONFIG_KEY = "risk_config"
@@ -43,7 +44,7 @@ def _spin(value: int, lo: int = -3, hi: int = 5) -> QSpinBox:
     return sb
 
 
-class SettingsDialog(QDialog):
+class SettingsDialog(ResizableDialog):
     def __init__(self, window):
         super().__init__(window)
         self.window = window

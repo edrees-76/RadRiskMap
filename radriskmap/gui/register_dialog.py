@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
 
@@ -12,11 +12,12 @@ from ..core.nuclides import UNITS
 from ..excel_io import COLUMNS
 from . import theme
 from .i18n import language, tr
+from .widgets import ResizableDialog
 
 _LABELS = {k: (en, ar) for k, en, ar, _ in COLUMNS}
 
 
-class RegisterImportDialog(QDialog):
+class RegisterImportDialog(ResizableDialog):
     def __init__(self, parent=None, start_dir: str = ""):
         super().__init__(parent)
         self.setWindowTitle(tr("act_import_register").replace("&", "").rstrip("."))

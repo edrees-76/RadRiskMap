@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
                                QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
@@ -14,6 +14,7 @@ from ..backup import FREQUENCIES, BackupPolicy
 from ..secure import FileFormatError
 from . import theme
 from .i18n import tr
+from .widgets import ResizableDialog
 
 SETTING_KEY = "backup_policy"
 
@@ -34,7 +35,7 @@ def _fmt_size(n: int) -> str:
     return f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1024 / 1024:.1f} MB"
 
 
-class BackupDialog(QDialog):
+class BackupDialog(ResizableDialog):
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session = session

@@ -7,8 +7,9 @@ from pathlib import Path
 
 import hashlib
 
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+from PySide6.QtCore import QEvent, QRectF, QSettings, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
                                QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
                                QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
@@ -18,10 +19,35 @@ from ..lock import FileLock
 from ..secure import ROLES, AuthError, FileFormatError, SecureStore
 from ..login_state import flush_login_failures
 from ..migrations import SchemaVersionError
-from . import theme
+from . import login_background, theme
 from .i18n import tr
+from .widgets import PasswordEdit, ResizableDialog, cover_rect
 
 MAX_ATTEMPTS = 5
+
+
+def ask_password(parent, title: str, label: str, hint: str = "") -> tuple[str, bool]:
+    """Like QInputDialog.getText for a password, with the show/hide eye."""
+    dlg = QDialog(parent)
+    dlg.setWindowTitle(title)
+    dlg.setMinimumWidth(420)
+    lay = QVBoxLayout(dlg)
+    form = QFormLayout()
+    field = PasswordEdit()
+    form.addRow(label, field)
+    lay.addLayout(form)
+    if hint:
+        note = QLabel(hint)
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{theme.css('muted')};")
+        lay.addWidget(note)
+    bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    bb.button(QDialogButtonBox.Cancel).setText(tr("btn_cancel"))
+    bb.accepted.connect(dlg.accept)
+    bb.rejected.connect(dlg.reject)
+    lay.addWidget(bb)
+    ok = dlg.exec() == QDialog.Accepted
+    return (field.text() if ok else ""), ok
 
 
 def _path_key(path: Path) -> str:
@@ -113,10 +139,8 @@ class NewAccountDialog(QDialog):
         form = QFormLayout()
         self.username = QLineEdit()
         self.display = QLineEdit()
-        self.pw1 = QLineEdit()
-        self.pw2 = QLineEdit()
-        for w in (self.pw1, self.pw2):
-            w.setEchoMode(QLineEdit.Password)
+        self.pw1 = PasswordEdit()
+        self.pw2 = PasswordEdit()
         form.addRow(tr("f_username"), self.username)
         form.addRow(tr("f_display"), self.display)
         if not with_role:
@@ -171,7 +195,16 @@ class LoginDialog(QDialog):
         self.attempts = 0
         self.setWindowTitle(tr("login_title"))
         self.setMinimumWidth(420)
-        lay = QVBoxLayout(self)
+        # minimize / maximize like the main window; maximized, the form sits on a card
+        # over a blurred map of Libya (public geography only: nobody has signed in yet)
+        self.setWindowFlag(Qt.WindowMinMaxButtonsHint, True)
+        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self._outer = QVBoxLayout(self)
+        self._outer.setContentsMargins(0, 0, 0, 0)
+        self.card = QFrame()
+        self.card.setObjectName("login_card")
+        self._outer.addWidget(self.card)
+        lay = QVBoxLayout(self.card)
         head = QLabel(f"<b>{tr('app_name')}</b><br>{tr('app_subtitle')}<br>"
                       f"<span style='color:{theme.css("muted")}'>{store.path.name}</span>")
         lay.addWidget(head)
@@ -182,8 +215,7 @@ class LoginDialog(QDialog):
             if u.active:
                 label = u.username if u.display == u.username else f"{u.display} ({u.username})"
                 self.username.addItem(label, u.username)
-        self.password = QLineEdit()
-        self.password.setEchoMode(QLineEdit.Password)
+        self.password = PasswordEdit()
         form.addRow(tr("f_username"), self.username)
         form.addRow(tr("f_password"), self.password)
         lay.addLayout(form)
@@ -207,7 +239,49 @@ class LoginDialog(QDialog):
         bb.accepted.connect(self._login)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+        self._card_margins = lay.contentsMargins()
+        self._apply_window_state()
         (self.password if self.remember.isChecked() else self.username).setFocus()
+
+    # ---------------------------------------------------------------- maximized look
+    def _apply_window_state(self) -> None:
+        lay = self.card.layout()
+        if self.isMaximized():
+            border = "#3a4250" if theme.is_dark() else "#c3ccd8"
+            self.card.setStyleSheet(
+                f"QFrame#login_card {{ background: palette(window); border: 1px solid {border};"
+                f" border-radius: 12px; }}")
+            self.card.setFixedWidth(480)
+            lay.setContentsMargins(28, 24, 28, 20)
+            self._outer.setAlignment(self.card, Qt.AlignCenter)
+        else:
+            self.card.setStyleSheet("")
+            self.card.setMinimumWidth(0)
+            self.card.setMaximumWidth(16777215)
+            lay.setContentsMargins(self._card_margins)
+            self._outer.setAlignment(self.card, Qt.Alignment())
+        self.update()
+
+    def changeEvent(self, ev):  # noqa: N802
+        super().changeEvent(ev)
+        if ev.type() == QEvent.WindowStateChange:
+            # A window Qt never resized itself is shrunk back to its contents whenever its
+            # layout changes; mark it resized so the new card layout keeps it maximized.
+            self.setAttribute(Qt.WA_Resized, self.isMaximized())
+            QTimer.singleShot(0, self._apply_window_state)
+
+    def paintEvent(self, ev):  # noqa: N802
+        pm = login_background.pixmap() if self.isMaximized() else None
+        if pm is None:
+            super().paintEvent(ev)
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        target = QRectF(self.rect())
+        p.drawPixmap(target, pm, cover_rect(pm.width(), pm.height(), target))
+        # a veil in the programme's blue keeps the card readable on any part of the map
+        p.fillRect(self.rect(), QColor(10, 18, 32, 120) if theme.is_dark() else QColor(26, 58, 107, 60))
+        p.end()
 
     def _login(self) -> None:
         username = self.username.currentData() or ""
@@ -312,9 +386,7 @@ class ChangePasswordDialog(QDialog):
         self.setWindowTitle(tr("act_password").replace("&", "").rstrip("."))
         lay = QVBoxLayout(self)
         form = QFormLayout()
-        self.old, self.pw1, self.pw2 = QLineEdit(), QLineEdit(), QLineEdit()
-        for w in (self.old, self.pw1, self.pw2):
-            w.setEchoMode(QLineEdit.Password)
+        self.old, self.pw1, self.pw2 = PasswordEdit(), PasswordEdit(), PasswordEdit()
         form.addRow(tr("f_password_old"), self.old)
         form.addRow(tr("f_password"), self.pw1)
         form.addRow(tr("f_password2"), self.pw2)
@@ -355,7 +427,7 @@ class ChangePasswordDialog(QDialog):
         self.accept()
 
 
-class UsersDialog(QDialog):
+class UsersDialog(ResizableDialog):
     COLS = ("f_username", "f_display", "f_role", "col_status")
 
     def __init__(self, session: Session, parent=None):
@@ -445,9 +517,8 @@ class UsersDialog(QDialog):
         u = self._selected()
         if not u:
             return
-        pw, ok = QInputDialog.getText(self, tr("btn_user_password"),
-                                     tr("f_password") + "\n" + tr("password_policy", n=secure.MIN_PASSWORD),
-                                     QLineEdit.Password)
+        pw, ok = ask_password(self, tr("btn_user_password"), tr("f_new_password"),
+                              tr("password_policy", n=secure.MIN_PASSWORD))
         if ok and self._guard(lambda: self.session.store.set_password(u.username, pw)):
             self._commit("user_password_reset", u.username)
 
@@ -474,7 +545,7 @@ class UsersDialog(QDialog):
             self._rotated(u.username)
 
 
-class AuditDialog(QDialog):
+class AuditDialog(ResizableDialog):
     COLS = ("col_time", "f_username", "col_action", "col_target", "col_details")
 
     def __init__(self, session: Session, parent=None):

@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, QFormLayout, QGroupBox,
                                QHeaderView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..core.risk import CORDONS
 from .i18n import fmt_km, language, tr
+from .widgets import ResizableDialog
 from .map_view import site_color
 
 DIRS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
@@ -40,7 +41,7 @@ def _fill(t: QTableWidget, rows) -> None:
     t.setMinimumHeight(min(60 + 30 * len(rows), 220))
 
 
-class ResponseDialog(QDialog):
+class ResponseDialog(ResizableDialog):
     def __init__(self, window, facility):
         super().__init__(window)
         self.window = window

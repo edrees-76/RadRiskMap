@@ -5,8 +5,7 @@ from datetime import date
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
@@ -20,6 +19,7 @@ from .. import geo
 from ..geo.population import suggested_setting
 from . import theme
 from .i18n import enum, fmt_ad, fmt_pop, language, level, tr
+from .widgets import ResizableDialog
 
 COLS = ("s_nuclide", "s_activity", "s_unit", "s_ref_date", "s_form", "s_mobile", "s_serial",
         "s_status", "s_now")
@@ -34,7 +34,7 @@ def _enum_combo(values, current) -> QComboBox:
     return cb
 
 
-class FacilityDialog(QDialog):
+class FacilityDialog(ResizableDialog):
     def __init__(self, fac: Facility | None, cfg: RiskConfig, parent=None):
         super().__init__(parent)
         self.cfg = cfg
