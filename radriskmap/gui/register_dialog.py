@@ -149,7 +149,8 @@ class RegisterImportDialog(QDialog):
             res = self.result
             self.preview.setText(tr("reg_preview", rows=res.rows, facs=len(res.facilities),
                                     srcs=res.n_sources, approx=res.approximate,
-                                    errors=len({r for r, _ in res.errors})))
+                                    errors=len({r for r, _ in res.errors}))
+                                 + "\n" + "\n".join(res.review_lines()))
             ok = bool(res.facilities)
         self.bb.button(QDialogButtonBox.Ok).setEnabled(ok)
 

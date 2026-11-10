@@ -818,6 +818,7 @@ class MainWindow(QMainWindow):
         new = [f for f in res.facilities if f.name.strip().lower() not in existing]
         dup = [f.name for f in res.facilities if f.name.strip().lower() in existing]
         lines = [tr("xlsx_summary", rows=res.rows, facs=len(new), srcs=sum(len(f.sources) for f in new))]
+        lines.extend(res.review_lines())
         if res.approximate:
             lines.append(tr("reg_approx_note", n=res.approximate))
         if dup:

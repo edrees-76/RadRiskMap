@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from .core.model import Facility, Source
+from .core.validate import validate_facility
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facilities (
@@ -306,6 +307,7 @@ class Database:
 
     def save(self, fac: Facility, log: bool = True) -> Facility:
         """Insert or update a facility together with its full source list."""
+        validate_facility(fac)
         is_new = fac.id is None
         old_sources = [] if is_new else self._old_sources(fac.id)
         vals = [getattr(fac, k) for k in _FAC_COLS]

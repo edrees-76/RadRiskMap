@@ -19,7 +19,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from .core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURCE_STATUS,
                          THREAT_LEVELS, Facility, Source)
 from .core.nuclides import NUCLIDES, UNITS
-from .gui.i18n import ENUMS
+from .core.validate import ValidationError, validate_facility
+from .gui.i18n import ENUMS, tr
 
 # key, English header, Arabic header, allowed values (None = free / numeric)
 # start of the note on facilities placed at their city because coordinates were missing
@@ -115,6 +116,10 @@ class ImportResult:
     errors: list[tuple[int, str]] = field(default_factory=list)  # (row, message key + detail)
     rows: int = 0
     approximate: int = 0  # facilities placed at their city because coordinates were missing
+    warnings: list[tuple[int, str]] = field(default_factory=list)
+
+    def review_lines(self) -> list[str]:
+        return [tr("import_warning", row=row, warning=tr(key)) for row, key in self.warnings]
 
     @property
     def n_sources(self) -> int:
@@ -196,9 +201,9 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         act = _number(rec.get("activity"))
         if not name:
             errs.append("name")
-        if lat is None or lon is None or not (19 <= lat <= 34 and 9 <= lon <= 26):
+        if lat is None or lon is None:
             errs.append("coords")
-        if act is None or act < 0:
+        if act is None:
             errs.append("activity")
         vals = {}
         for k, opts in allowed.items():
@@ -208,7 +213,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             code = _enum(raw, opts)
             if code is None and k == "status":
                 code = _STATUS_ALIASES.get(_norm(raw))
-            if code is None and k == "form" and "seal" in _norm(raw):
+            if code is None and k == "form" and _norm(raw) in ("sealed source", "sealed sources"):
                 code = "sealed"
             if code is None:
                 errs.append(f"value:{k}={raw}")
@@ -221,6 +226,18 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             errs.append("date")
         if errs:
             res.errors.extend((r, e) for e in errs)
+            continue
+        candidate = Facility(
+            name=name, lat=lat, lon=lon, type=vals.get("type") or "other",
+            setting=vals.get("setting") or "urban", security=vals.get("security") or "partial",
+            threat=vals.get("threat") or "low", sources=[Source(
+                nuclide=nuc, activity=act, unit=vals.get("unit") or default_unit, ref_date=ref,
+                form=vals.get("form") or "sealed", mobile=vals.get("mobile") == "yes",
+                serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use")])
+        try:
+            res.warnings.extend((r, warning) for warning in validate_facility(candidate))
+        except ValidationError as e:
+            res.errors.extend((r, error) for error in e.errors)
             continue
         key = (_norm(name), round(lat, 4), round(lon, 4))
         fac = groups.get(key)
@@ -236,10 +253,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
                 security=vals.get("security") or "partial", threat=vals.get("threat") or "low",
                 incidents=vals.get("incidents") == "yes", notes=notes)
             groups[key] = fac
-        fac.sources.append(Source(
-            nuclide=nuc, activity=act, unit=vals.get("unit") or default_unit, ref_date=ref,
-            form=vals.get("form") or "sealed", mobile=vals.get("mobile") == "yes",
-            serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use"))
+        fac.sources.extend(candidate.sources)
     res.facilities = list(groups.values())
     return res
 

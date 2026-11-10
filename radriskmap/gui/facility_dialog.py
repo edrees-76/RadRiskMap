@@ -15,6 +15,7 @@ from ..core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOUR
                           THREAT_LEVELS, Facility, Source)
 from ..core.nuclides import NUCLIDES, UNITS
 from ..core.risk import LEVEL_COLORS, RiskConfig, assess, source_ad
+from ..core.validate import ValidationError, validate_facility
 from .. import geo
 from ..geo.population import suggested_setting
 from . import theme
@@ -262,11 +263,16 @@ class FacilityDialog(QDialog):
                 QMessageBox.warning(self, self.windowTitle(), tr("xlsx_err_nuclide") + f": {name}")
                 return
         fac = self._collect()
-        if not fac.name:
-            QMessageBox.warning(self, self.windowTitle(), tr("err_name"))
+        try:
+            warnings = validate_facility(fac)
+        except ValidationError as e:
+            lines = []
+            for error in e.errors:
+                key, _, detail = error.partition(":")
+                lines.append(tr(f"xlsx_err_{key}", detail=detail))
+            QMessageBox.warning(self, self.windowTitle(), "\n".join(lines))
             return
-        if not (19 <= fac.lat <= 34 and 9 <= fac.lon <= 26):
-            QMessageBox.warning(self, self.windowTitle(), tr("err_coords"))
-            return
+        if warnings:
+            QMessageBox.warning(self, self.windowTitle(), tr("coords_review"))
         self.result_facility = fac
         self.accept()
