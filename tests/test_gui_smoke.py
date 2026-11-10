@@ -93,6 +93,7 @@ def test_read_only_disables_edit_import_and_export_actions(window):
 
 
 def test_idle_lock_hides_main_window_and_open_dialogs(window, monkeypatch):
+    from radriskmap.gui import session_commands
     seen = []
     extra = QDialog(window)
     extra.show()
@@ -102,8 +103,49 @@ def test_idle_lock_hides_main_window_and_open_dialogs(window, monkeypatch):
             pass
         def exec(self):
             seen.append((not window.isVisible(), not extra.isVisible()))
-    monkeypatch.setattr(app, "UnlockDialog", Unlock)
+    monkeypatch.setattr(session_commands, "UnlockDialog", Unlock)
     window.idle._fire()
     assert seen == [(True, True)]
     assert window.isVisible() and extra.isVisible() and not window.idle.locked
     extra.close()
+
+
+def test_mouse_move_reuses_cached_map_scene(window, qtbot, qapp):
+    from PySide6.QtCore import QPoint
+    qtbot.waitUntil(lambda: window.map._cache is not None)
+    # The first coordinate readout can resize the status bar/layout. Measure
+    # steady pointer movement after that initial layout has settled.
+    qtbot.mouseMove(window.map.viewport(), QPoint(40, 40))
+    qapp.processEvents()
+    window.map.viewport().repaint()
+    before = window.map._cache.cacheKey()
+    qtbot.mouseMove(window.map.viewport(), QPoint(45, 45))
+    window.map.viewport().repaint()
+    assert window.map._cache.cacheKey() == before
+
+
+def test_extracted_menu_commands_remain_connected(window, monkeypatch):
+    from radriskmap.core.model import Facility
+    facility = window.db.save(Facility("Fictional zoom facility", 32, 13))
+    window.refresh(select_id=facility.id)
+    calls = []
+    monkeypatch.setattr(window.map, "zoom_to", lambda fac: calls.append(fac.id))
+    window.a_zoom.trigger()
+    assert calls == [facility.id]
+    assert window.a_zoom.shortcut().toString() == "Ctrl+Shift+F"
+    assert any(a.property("perm") == "import" for a in window._guarded)
+
+
+def test_extracted_export_action_writes_geojson(window, tmp_path, monkeypatch):
+    import json
+    from radriskmap.core.model import Facility
+    from radriskmap.gui import data_commands
+    window.db.save(Facility("Fictional export facility", 32, 13))
+    window.refresh()
+    target = tmp_path / "export.geojson"
+    monkeypatch.setattr(data_commands.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    monkeypatch.setattr(data_commands.QMessageBox, "information", lambda *a: None)
+    window.export_actions[1].trigger()
+    features = json.loads(target.read_text(encoding="utf-8"))["features"]
+    assert len(features) == 1 and features[0]["geometry"]["coordinates"] == [13, 32]
+    assert window.db.audit()[0]["action"] == "export_geojson"
