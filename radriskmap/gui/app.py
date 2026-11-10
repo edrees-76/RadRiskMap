@@ -9,7 +9,7 @@ from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer,
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-                               QMessageBox, QSplitter, QTableWidget, QTableWidgetItem,
+                               QMenu, QMessageBox, QSplitter, QTableWidget, QTableWidgetItem,
                                QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
 from .. import excel_io, export
@@ -18,6 +18,7 @@ from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess
 from .. import backup, secure
 from ..db import Database
 from ..demo import demo_facilities
+from ..excel_io import APPROX_MARK
 from . import qt_ar
 from .auth_dialogs import (AuditDialog, ChangePasswordDialog, Session, UsersDialog, open_session,
                            role_name)
@@ -94,7 +95,11 @@ class MainWindow(QMainWindow):
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Interactive)
         self.table.setColumnWidth(1, 230)
         self.table.itemSelectionChanged.connect(self._on_table_selection)
-        self.table.doubleClicked.connect(lambda _: self.can("edit") and self.edit_facility())
+        # double-click edits (zooms for a viewer); right-click offers zoom, edit, response plan ...
+        self.table.doubleClicked.connect(lambda _: self.edit_facility() if self.can("edit") else self.zoom_selected())
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._table_menu)
+        self.table.setToolTip(tr("table_tip"))
         lv.addWidget(self.table, 1)
 
         self.details = QLabel(tr("details_empty"))
@@ -118,6 +123,7 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.map = RiskMapView()
         self.map.facilityClicked.connect(self.select_facility)
+        self.map.facilityDoubleClicked.connect(self._zoom_facility)
         self.map.locationPicked.connect(self._on_location_picked)
         self.map.cursorMoved.connect(
             lambda lat, lon: self.coord_label.setText(tr("status_coord", lat=lat, lon=lon)))
@@ -171,6 +177,7 @@ class MainWindow(QMainWindow):
         self.a_add = act("act_add", self.add_facility, "Ctrl+N", "edit")
         self.a_edit = act("act_edit", self.edit_facility, "Ctrl+E", "edit")
         self.a_delete = act("act_delete", self.delete_facility, QKeySequence.Delete, "edit")
+        self.a_zoom = act("act_zoom_fac", self.zoom_selected, "Ctrl+Shift+F", "view")
         self.a_pick = act("act_pick", self.pick_on_map, "Ctrl+M", "edit")
 
         mb = self.menuBar()
@@ -193,7 +200,7 @@ class MainWindow(QMainWindow):
         m.addAction(act("act_exit", self.close, "Ctrl+Q"))
 
         m = mb.addMenu(tr("menu_data"))
-        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete])
+        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete, self.a_zoom])
         m.addSeparator()
         m.addAction(act("act_import_xlsx", self.import_excel, "Ctrl+I", "import"))
         m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))
@@ -202,7 +209,8 @@ class MainWindow(QMainWindow):
         m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
         m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
         m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
-        m.addAction(act("act_response", self.show_response, "Ctrl+G", "view"))
+        self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")
+        m.addAction(self.a_response)
         m.addAction(act("act_export_xlsx", self.export_excel, perm="export"))
         m.addAction(act("act_template_xlsx", self.save_template))
         m.addSeparator()
@@ -267,6 +275,10 @@ class MainWindow(QMainWindow):
             a.enabledChanged.connect(b.setEnabled)
             tb.addAction(b)
         tb.addSeparator()
+        zoom = QAction(tr("tb_zoom"), self)
+        zoom.triggered.connect(self.a_zoom.trigger)
+        zoom.setToolTip(tr("act_zoom_fac").replace("&", "") + " (Ctrl+Shift+F)")
+        tb.addAction(zoom)
         fit = QAction(tr("tb_fit"), self)
         fit.triggered.connect(self.map.fit_country)
         tb.addAction(fit)
@@ -606,6 +618,37 @@ class MainWindow(QMainWindow):
             ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("category_none"), c=r.consequence,
             l=r.likelihood, s=r.score, color=LEVEL_COLORS[r.level], level=level(r.level), pop=pop))
 
+    def zoom_selected(self) -> None:
+        """Close view of the selected facility on the map (or of its cordon, when one is shown)."""
+        found = self._find(self.selected_id())
+        if not found:
+            self.flash(tr("zoom_none"))
+            return
+        self.tabs.setCurrentWidget(self.map)
+        if self.cordon.currentData() is not None:
+            self._show_cordon(zoom=True)
+        else:
+            self.map.zoom_to(found[0])
+        if APPROX_MARK in found[0].notes:
+            self.flash(tr("zoom_approx"), 12000)
+
+    def _zoom_facility(self, fid: int) -> None:
+        self.select_facility(fid, center=False)
+        self.zoom_selected()
+
+    def _table_menu(self, pos) -> None:
+        item = self.table.itemAt(pos)
+        if item is None:
+            return
+        self.select_facility(self.table.item(item.row(), 0).data(Qt.UserRole))
+        menu = QMenu(self)
+        menu.addAction(self.a_zoom)
+        menu.addSeparator()
+        menu.addActions([self.a_edit, self.a_delete])
+        menu.addSeparator()
+        menu.addAction(self.a_response)
+        menu.exec(self.table.viewport().mapToGlobal(pos))
+
     def _show_cordon(self, zoom: bool) -> None:
         found = self._find(self.selected_id())
         self.map.show_cordon(found[0] if found else None, self.cordon.currentData(), zoom=zoom)
@@ -649,6 +692,10 @@ class MainWindow(QMainWindow):
             self.refresh()
 
     def load_demo(self) -> None:
+        demo_names = {f.name for ar in (True, False) for f in demo_facilities("", ar)}
+        if any(f.name.startswith(n) for f, _ in self.items for n in demo_names):
+            QMessageBox.information(self, tr("act_demo").replace("&", ""), tr("demo_exists"))
+            return
         if QMessageBox.question(self, tr("act_demo").replace("&", ""), tr("confirm_demo")) != QMessageBox.Yes:
             return
         self.db.save_many(demo_facilities(tr("demo_suffix"), language() == "ar"), "demo_load")

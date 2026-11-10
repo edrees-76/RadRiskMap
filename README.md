@@ -47,7 +47,7 @@ Methodology and roadmap: [`docs/DESIGN_ar.md`](docs/DESIGN_ar.md).
 ## Running
 
 ```bash
-pip install PySide6 numpy openpyxl cryptography
+pip install -r requirements-dev.txt
 python -m radriskmap
 python -m pytest tests -q
 ```
