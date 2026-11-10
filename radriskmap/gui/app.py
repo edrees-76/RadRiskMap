@@ -392,10 +392,12 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             dialog.tabs.setCurrentIndex(1)
         dialog.exec()
 
-    def show_methodology(self) -> None:
+    def show_methodology(self, tab: int = 0) -> None:
+        """Help window: 0 = risk score, 1 = source categories, 2 = category calculator."""
         from .help_dialogs import MethodologyDialog
         from .settings_dialog import load_approval
-        MethodologyDialog(self.cfg, load_approval(self.db), self).exec()
+        in_use = sorted({s.nuclide for f, _ in self.items for s in f.sources})
+        MethodologyDialog(self.cfg, load_approval(self.db), self, nuclides=in_use, tab=tab).exec()
 
     def show_references(self) -> None:
         from .help_dialogs import ReferencesDialog

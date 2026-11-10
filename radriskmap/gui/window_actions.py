@@ -119,7 +119,9 @@ class WindowActions:
         f1.triggered.connect(lambda: open_manual(None, self))
         self.addAction(f1)
         m.addSeparator()
-        m.addAction(act("act_method", self.show_methodology))
+        m.addAction(act("act_method", lambda: self.show_methodology(0)))
+        m.addAction(act("act_categories", lambda: self.show_methodology(1)))
+        m.addAction(act("act_calculator", lambda: self.show_methodology(2), "Ctrl+K"))
         m.addAction(act("act_references", self.show_references))
         m.addAction(act("act_about", self.about))
 

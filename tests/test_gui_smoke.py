@@ -344,3 +344,14 @@ def test_help_menu_and_why_tab(window, qtbot, monkeypatch):
     dialog = FacilityDetailsDialog(window, fac.id)
     qtbot.addWidget(dialog)
     assert dialog.why.toPlainText() and dialog.why.toPlainText() in dialog.document(2).toPlainText()
+
+
+def test_help_category_and_calculator_menu_open_their_tabs(window, monkeypatch):
+    from radriskmap.gui import help_dialogs
+    from radriskmap.gui.i18n import tr
+    seen = []
+    monkeypatch.setattr(help_dialogs.MethodologyDialog, "exec", lambda self: seen.append(self.tabs.currentIndex()))
+    actions = {a.text(): a for a in window.findChildren(type(window.a_zoom))}
+    for key in ("act_method", "act_categories", "act_calculator"):
+        actions[tr(key)].trigger()
+    assert seen == [0, 1, 2]

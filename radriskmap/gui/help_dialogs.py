@@ -14,7 +14,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout,
+                               QWidget)
 
 from ..core.model import Facility, Source
 from ..core.risk import LEVEL_COLORS, LEVELS, RiskConfig, explain, what_if
@@ -264,14 +265,30 @@ def methodology_html(cfg: RiskConfig, approval: dict | None = None, on: date | N
 
 
 class MethodologyDialog(ResizableDialog):
-    def __init__(self, cfg: RiskConfig, approval: dict | None = None, parent=None):
+    """Tabs: how the score is calculated, how sources are categorised, category calculator."""
+
+    METHOD, CATEGORIES, CALCULATOR = range(3)
+
+    def __init__(self, cfg: RiskConfig, approval: dict | None = None, parent=None,
+                 nuclides: list[str] | tuple[str, ...] = (), tab: int = 0):
+        from .help_categories import CategoryCalculator, c, categories_html
         super().__init__(parent)
         self.setWindowTitle(t("m_title"))
-        self.resize(820, 720)
+        self.resize(900, 760)
         lay = QVBoxLayout(self)
         self.view = QTextBrowser()
         self.view.setHtml(methodology_html(cfg, approval))
-        lay.addWidget(self.view, 1)
+        self.categories = QTextBrowser()
+        self.categories.setHtml(categories_html(nuclides))
+        self.calculator = CategoryCalculator()
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.view, t("m_title"))
+        self.tabs.addTab(self.categories, c("c_tab"))
+        self.tabs.addTab(self.calculator, c("k_tab"))
+        self.tabs.currentChanged.connect(lambda i: self.setWindowTitle(self.tabs.tabText(i)))
+        self.tabs.setCurrentIndex(tab)
+        self.setWindowTitle(self.tabs.tabText(tab))
+        lay.addWidget(self.tabs, 1)
         box = QDialogButtonBox(QDialogButtonBox.Close)
         box.button(QDialogButtonBox.Close).setText(tr("btn_close"))
         box.rejected.connect(self.reject)
