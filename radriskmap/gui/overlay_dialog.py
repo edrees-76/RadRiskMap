@@ -7,13 +7,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QFileDialog, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..geo.overlay import area_stats
 from . import theme
 from .i18n import fmt_pop, is_rtl, tr
+from .widgets import ResizableDialog
 
 COLS = ("ov_col_area", "ov_col_kind", "ov_col_pop", "ov_col_sites", "ov_col_facilities")
 
@@ -39,7 +40,7 @@ def shape_rows(ov, facilities) -> list[tuple]:
     return rows
 
 
-class OverlayDialog(QDialog):
+class OverlayDialog(ResizableDialog):
     def __init__(self, window, parent=None):
         super().__init__(parent or window)
         self.window = window

@@ -1,0 +1,83 @@
+"""Small shared widgets: a password field with a show/hide eye, and a resizable dialog base."""
+from __future__ import annotations
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QDialog, QLineEdit
+
+from . import theme
+from .i18n import tr
+
+
+def _eye_icon(crossed: bool) -> QIcon:
+    """An eye drawn in code (no image files), in the text colour of the current theme."""
+    size = 64
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    colour = QColor("#c9ced6") if theme.is_dark() else QColor("#4a525c")
+    p.setPen(QPen(colour, 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    outline = QPainterPath()
+    outline.moveTo(6, 32)
+    outline.quadTo(32, 6, 58, 32)
+    outline.quadTo(32, 58, 6, 32)
+    p.drawPath(outline)
+    p.setBrush(colour)
+    p.drawEllipse(QPointF(32, 32), 8, 8)
+    if crossed:
+        p.drawLine(QPointF(12, 54), QPointF(52, 10))
+    p.end()
+    return QIcon(pm)
+
+
+class PasswordEdit(QLineEdit):
+    """Masked line edit with an eye button that shows the typed password.
+
+    The password is hidden again whenever the field is cleared or hidden, so it is
+    never left readable on screen (after a failed attempt, when a dialog closes, or
+    when the idle lock comes back)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setEchoMode(QLineEdit.Password)
+        self.reveal = QAction(self)
+        self.reveal.setCheckable(True)
+        self.reveal.toggled.connect(self._show)
+        self.addAction(self.reveal, QLineEdit.TrailingPosition)
+        self._show(False)
+
+    def _show(self, on: bool) -> None:
+        self.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password)
+        self.reveal.setIcon(_eye_icon(crossed=on))
+        tip = tr("pw_hide" if on else "pw_show")
+        self.reveal.setToolTip(tip)
+        self.reveal.setText(tip)
+
+    def conceal(self) -> None:
+        self.reveal.setChecked(False)
+
+    def clear(self) -> None:  # noqa: D102 - also hides the text again
+        self.conceal()
+        super().clear()
+
+    def hideEvent(self, ev):  # noqa: N802
+        self.conceal()
+        super().hideEvent(ev)
+
+
+class ResizableDialog(QDialog):
+    """Dialog with a maximize button in its title bar (tables, maps and long forms)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
+        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setSizeGripEnabled(True)
+
+
+def cover_rect(image_w: int, image_h: int, target: QRectF) -> QRectF:
+    """Part of an image that fills ``target`` without distortion (CSS ``cover``)."""
+    scale = max(target.width() / image_w, target.height() / image_h)
+    w, h = target.width() / scale, target.height() / scale
+    return QRectF((image_w - w) / 2, (image_h - h) / 2, w, h)

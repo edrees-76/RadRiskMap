@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QTimer
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QLabel,
                                QVBoxLayout)
 
 from ..secure import AuthError, FileFormatError, LoginDelayedError, ConcurrentModificationError
 from . import theme
 from .auth_dialogs import MAX_ATTEMPTS, reauthenticate
 from .i18n import tr
+from .widgets import PasswordEdit
 
 SETTING_KEY = "auto_lock_minutes"
 DEFAULT_MINUTES = 15
@@ -36,8 +37,7 @@ class UnlockDialog(QDialog):
         u = session.user
         lay.addWidget(QLabel(tr("lock_screen_text", name=u.display, db=session.path.name)))
         form = QFormLayout()
-        self.password = QLineEdit()
-        self.password.setEchoMode(QLineEdit.Password)
+        self.password = PasswordEdit()
         form.addRow(tr("f_password"), self.password)
         lay.addLayout(form)
         self.error = QLabel()

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QListWidget,
                                QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
@@ -16,6 +16,7 @@ from ..core.model import SECURITY_STATUS, SETTINGS, THREAT_LEVELS
 from ..core.risk import LEVEL_COLORS, improvements, source_ad, what_if
 from . import theme
 from .i18n import enum, fmt_ad, level, tr
+from .widgets import ResizableDialog
 
 
 def _combo(values, current) -> QComboBox:
@@ -34,7 +35,7 @@ def _level_item(lv: str) -> QTableWidgetItem:
     return it
 
 
-class WhatIfDialog(QDialog):
+class WhatIfDialog(ResizableDialog):
     def __init__(self, window, facility_id: int | None = None):
         super().__init__(window)
         self.window = window

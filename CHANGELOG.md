@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0 — Interface polish (unreleased)
+
+### English
+
+- Add a show/hide eye to every password field (login, new account, change password, admin reset, unlock). The password is hidden again when the field is cleared or the window closes.
+- Add a maximize button to the large dialogs (users, audit log, facility, history, register, settings, backup, response, what-if, overlays).
+- Give the login window minimize and maximize buttons; when maximized it shows a softly blurred map of Libya (public geography only, no facilities or sources) behind a centred login card.
+
+### العربية
+
+- إضافة زر العين لإظهار أو إخفاء كلمة المرور في كل حقولها (الدخول، الحساب الجديد، تغيير كلمة المرور، إعادة تعيين المدير، فك القفل). تعود كلمة المرور مخفية عند مسح الحقل أو إغلاق النافذة.
+- إضافة زر التكبير إلى النوافذ الكبيرة (المستخدمون، سجل التدقيق، المنشأة، السجل التاريخي، السجل الوطني، الإعدادات، النسخ الاحتياطي، الاستجابة، ماذا لو، الطبقات).
+- إضافة زري التصغير والتكبير لنافذة الدخول؛ عند التكبير تظهر خريطة ليبيا مموهة قليلاً (جغرافيا عامة فقط دون منشآت أو مصادر) خلف بطاقة الدخول في الوسط.
+
 ## v0.3.0 — P4 features (unreleased)
 
 ### English

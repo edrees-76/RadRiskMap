@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
 from ..core.model import SECURITY_STATUS
 from . import theme
 from .i18n import enum, tr
+from .widgets import ResizableDialog
 
 
 def _table(cols) -> QTableWidget:
@@ -34,7 +35,7 @@ def _qdate(text: str) -> QDate:
 
 
 # ====================================================================== source history
-class LocationDialog(QDialog):
+class LocationDialog(ResizableDialog):
     """Field report: where a mobile source is being used now."""
 
     def __init__(self, fac, parent=None):
@@ -70,7 +71,7 @@ class LocationDialog(QDialog):
         self.accept()
 
 
-class HistoryDialog(QDialog):
+class HistoryDialog(ResizableDialog):
     COLS = ("col_time", "f_username", "hist_col_event", "s_nuclide", "s_serial", "col_name", "hist_col_from",
             "hist_col_to", "f_notes")
 
@@ -154,7 +155,7 @@ class HistoryDialog(QDialog):
 
 
 # ====================================================================== inspections
-class InspectionDialog(QDialog):
+class InspectionDialog(ResizableDialog):
     COLS = ("insp_date", "insp_inspector", "insp_security", "insp_findings", "insp_actions", "insp_due",
             "insp_status")
 
