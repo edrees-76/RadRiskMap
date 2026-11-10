@@ -68,6 +68,17 @@ and development ranges in `requirements-dev.txt` match `pyproject.toml`.
 `pip install .` installs the `radriskmap` command; the project version comes from
 `radriskmap.__version__`. The existing executable builds also include the manuals.
 
+```bash
+bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
+python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
+python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.2.0.exe
+```
+
+The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
+file association, installs the third-party license texts, and never removes the user's
+databases or backups on uninstall.
+
 ## Quality checks
 
 Install `requirements-dev.txt`, then run the same checks used by Windows CI:
@@ -84,17 +95,6 @@ Coverage includes branches and produces `coverage.xml`, `coverage.json`, and
 `coverage_html/index.html`; generated reports are ignored by Git. CI uploads them
 as a coverage artifact. The P3 quality report lists modules below 60%; coverage is
 reported without imposing a new arbitrary failure threshold.
-
-```bash
-bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
-python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
-python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.2.0.exe
-```
-
-The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
-file association, installs the third-party license texts, and never removes the user's
-databases or backups on uninstall.
 
 ## Data and credits
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.0 — P3 engineering quality (unreleased)
+
+### English
+
+- Add synchronized package metadata, a command-line entry point, and pinned Windows executable-build dependencies with environment checks.
+- Add scoped Ruff lint/format checks and mypy validation; extend the existing Windows CI with those checks and coverage artifacts.
+- Add offscreen Qt smoke tests for login, facility editing, list/map updates, read-only permissions, and idle lock.
+- Split menus, session handling, and import/export commands out of the main window while preserving behavior and cached map painting.
+- Report line and branch coverage in terminal, HTML, XML, and JSON formats; close test-owned database connections explicitly.
+
+### العربية
+
+- إضافة بيانات الحزمة المتزامنة وأمر تشغيل وتثبيت إصدارات اعتماديات بناء البرنامج التنفيذي على Windows مع فحص بيئة البناء.
+- إضافة فحص Ruff للتنسيق والأخطاء وفحص mypy للأنواع ضمن الوحدات المحددة، وتوسيع اختبارات Windows الآلية وتقارير التغطية.
+- إضافة اختبارات Qt دون شاشة لتسجيل الدخول وتحرير المنشآت وتحديث القائمة والخريطة وصلاحيات القراءة فقط والقفل عند الخمول.
+- فصل القوائم وإدارة الجلسات وأوامر الاستيراد والتصدير عن النافذة الرئيسية مع الحفاظ على السلوك والرسم المؤقت للخريطة.
+- توفير تغطية الأسطر والفروع بصيغ الطرفية وHTML وXML وJSON وإغلاق اتصالات قواعد بيانات الاختبار صراحةً.
+
 ## v0.3.0 — P2 security hardening (unreleased)
 
 ### English
