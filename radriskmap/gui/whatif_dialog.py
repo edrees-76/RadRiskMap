@@ -61,7 +61,8 @@ class WhatIfDialog(QDialog):
         left = QVBoxLayout()
         self.fac_combo = QComboBox()
         for f, _ in self.window.items:
-            self.fac_combo.addItem(f.name, f.id)
+            if f.sources:
+                self.fac_combo.addItem(f.name, f.id)
         if facility_id is not None:
             self.fac_combo.setCurrentIndex(max(0, self.fac_combo.findData(facility_id)))
         left.addWidget(self.fac_combo)
@@ -163,7 +164,7 @@ class WhatIfDialog(QDialog):
         intro = QLabel(tr("wi_rank_intro"))
         intro.setWordWrap(True)
         lay.addWidget(intro)
-        self.ranked = improvements(self.window.items, self.cfg)
+        self.ranked = improvements([item for item in self.window.items if item[0].sources], self.cfg)
         cols = ("col_rank", "col_name", "col_level", "wi_score", "wi_secured", "wi_disused", "wi_both", "wi_gain")
         t = QTableWidget(len(self.ranked), len(cols))
         t.setHorizontalHeaderLabels([tr(c) for c in cols])

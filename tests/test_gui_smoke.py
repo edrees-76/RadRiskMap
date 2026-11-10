@@ -136,16 +136,79 @@ def test_extracted_menu_commands_remain_connected(window, monkeypatch):
     assert any(a.property("perm") == "import" for a in window._guarded)
 
 
-def test_extracted_export_action_writes_geojson(window, tmp_path, monkeypatch):
+@pytest.mark.parametrize("decimals,mode", [(2, "rounded"), (None, "exact")])
+def test_extracted_export_action_writes_geojson(window, tmp_path, monkeypatch, decimals, mode):
     import json
     from radriskmap.core.model import Facility
     from radriskmap.gui import data_commands
-    window.db.save(Facility("Fictional export facility", 32, 13))
+    from radriskmap.gui.export_dialog import ExportOptionsDialog
+    window.db.save(Facility("Fictional export facility", 32, 13, sources=[Source("Co-60", 1)]))
     window.refresh()
     target = tmp_path / "export.geojson"
     monkeypatch.setattr(data_commands.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
     monkeypatch.setattr(data_commands.QMessageBox, "information", lambda *a: None)
+    def choose_precision():
+        dialog = next(d for d in window.findChildren(ExportOptionsDialog) if d.isVisible())
+        dialog.precision.setCurrentIndex(0 if decimals == 2 else 1)
+        dialog.accept()
+    QTimer.singleShot(0, choose_precision)
     window.export_actions[1].trigger()
     features = json.loads(target.read_text(encoding="utf-8"))["features"]
     assert len(features) == 1 and features[0]["geometry"]["coordinates"] == [13, 32]
     assert window.db.audit()[0]["action"] == "export_geojson"
+    audit = json.loads(window.db.audit()[0]["details"])
+    assert audit["coordinates"] == mode and audit["decimal_places"] == decimals
+
+
+def test_cancel_export_guard_writes_nothing(window, monkeypatch):
+    from radriskmap.gui import data_commands
+    from radriskmap.gui.export_dialog import ExportOptionsDialog
+    before = len(window.db.audit())
+    monkeypatch.setattr(data_commands.QFileDialog, "getSaveFileName", lambda *a: pytest.fail("cancelled export"))
+    QTimer.singleShot(0, lambda: next(d for d in window.findChildren(ExportOptionsDialog) if d.isVisible()).reject())
+    window.export_actions[1].trigger()
+    assert len(window.db.audit()) == before
+
+
+def test_empty_facility_stays_editable_and_neutral_but_unranked(window, qtbot):
+    from radriskmap.core.model import Facility
+    from radriskmap.gui.dashboard import alerts
+    from radriskmap.gui.facility_dialog import FacilityDialog
+    from radriskmap.gui.i18n import tr
+    from radriskmap.gui.whatif_dialog import WhatIfDialog
+    empty = window.db.save(Facility("Fictional empty facility", 32, 13, security="inadequate", threat="high", incidents=True))
+    occupied = window.db.save(Facility("Fictional occupied facility", 32, 13, sources=[Source("Co-60", 1)]))
+    window.refresh(select_id=empty.id)
+    assert window.table.rowCount() == 2
+    assert window.table.item(0, 0).text() == "1" and window.table.item(1, 0).text() == "—"
+    assert window.table.item(1, 9).text() == tr("no_sources")
+    assert window.table.item(1, 7).text() == window.table.item(1, 8).text() == "—"
+    assert window.map._markers[empty.id].brush().color().name() == "#868e96"
+    assert tr("empty_unranked") in window.map._markers[empty.id].toolTip()
+    assert [fac.id for fac, _ in window.farmer._items] == [occupied.id]
+    assert not any(key == "al_very_high" and fid == empty.id for key, fid, _ in alerts(window))
+    assert window.a_edit.isEnabled() and window.selected_id() == empty.id
+    assert tr("empty_unranked") in window.details.text()
+    editor = FacilityDialog(empty, window.cfg, window)
+    qtbot.addWidget(editor)
+    assert editor.preview.text() == tr("empty_unranked")
+    scenario = WhatIfDialog(window, empty.id)
+    qtbot.addWidget(scenario)
+    assert [result.facility.id for result in scenario.ranked] == [occupied.id]
+
+
+def test_data_quality_card_updates_for_notes_sources_and_inspections(window):
+    from radriskmap.core.model import Facility
+    from radriskmap.excel_io import APPROX_MARK
+    from radriskmap.gui.i18n import STRINGS
+    note = APPROX_MARK + "\n" + STRINGS["en"]["import_assumptions"].format(row=2, detail="date")
+    facility = window.db.save(Facility("Fictional quality facility", 32, 13, notes=note,
+                                      sources=[Source("F-18", 1, ref_date=date(2020, 1, 1))]))
+    window.refresh()
+    values = window.dashboard.quality_values
+    assert window.dashboard.quality_card.title()
+    assert [values[key].text() for key in ("dq_approximate", "dq_assumed", "dq_inspections", "dq_old_sources")] == ["1", "1", "1", "1"]
+    window.db.save_inspection({"facility_id": facility.id, "date": date.today().isoformat()})
+    window.refresh()
+    assert values["dq_inspections"].text() == "0"
+    assert window.db.facilities()[0].notes == note

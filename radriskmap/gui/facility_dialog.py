@@ -233,6 +233,10 @@ class FacilityDialog(QDialog):
             if item is not None:
                 item.setText(fmt_ad(source_ad(s)))
         risk = assess(fac, self.cfg)
+        if not fac.sources:
+            self.preview.setText(tr("empty_unranked"))
+            self.preview.setStyleSheet(f"color:{theme.css('muted')}; padding:6px;")
+            return
         self.preview.setText(tr("preview_text", ad=fmt_ad(risk.aggregate_ad),
                                 cat=risk.category or tr("category_none"), c=risk.consequence,
                                 l=risk.likelihood, s=risk.score, level=level(risk.level)))

@@ -114,6 +114,27 @@ Designed & developed by **Edrees F. Hery** (2026).
 Source locations are security-sensitive. Keep databases on controlled, offline machines. Results
 support expert judgement; they do not replace it.
 
+## P4 register features (v0.3)
+
+CSV, GeoJSON and KML exports ask for coordinate precision. The default rounds to
+0.01°; exact coordinates remain an explicit choice. Both choices produce
+unencrypted files and are recorded in the encrypted audit log. Rounded exports
+also recalculate population and response-distance statistics at the rounded point.
+Names and other identifying fields remain; rounding is not anonymization. The
+stored register coordinates are unchanged.
+
+Facilities with no sources remain editable in the register, with neutral map
+markers and a “No sources” label. They have no operational risk rank and are omitted
+from risk charts and ranked exports. The approved numerical risk functions are
+unchanged; the remaining empty/hypothetical-source scoring question is recorded as
+`TODO(methodology)` for committee direction.
+
+The dashboard's Data quality card counts approximate locations and assumed import
+values from their recorded notes, facilities without a valid inspection in the last
+twelve calendar months (including never inspected), and sources whose reference
+dates are older than twenty half-lives. Assumption notes in either stored UI language
+are recognized. These indicators do not change risk scores.
+
 ## P2 security behavior (v0.3 hardening)
 
 New accounts use scrypt N=2^17, r=8, p=1. Older accounts retain their stored cost for

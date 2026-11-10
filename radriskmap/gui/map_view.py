@@ -80,14 +80,16 @@ class _Marker(QGraphicsEllipseItem):
         super().__init__(-h, -h, MARKER_PX, MARKER_PX)
         self.facility_id = fac.id
         self.setPos(project(fac.lat, fac.lon))
-        self.setBrush(QColor(LEVEL_COLORS[risk.level]))
+        self.setBrush(QColor(LEVEL_COLORS[risk.level] if fac.sources else "#868e96"))
         self.setPen(QPen(theme.color("marker_pen"), 1.2))
         self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
-        self.setZValue(10 + LEVELS.index(risk.level))
+        self.setZValue(10 + LEVELS.index(risk.level) if fac.sources else 9)
         self.setCursor(Qt.PointingHandCursor)
         cat = risk.category if risk.category else tr("category_none")
         self.setToolTip(f"<b>{fac.name}</b><br>{fac.city}<br>{tr('col_cat')}: {cat}<br>"
                         f"{tr('col_level')}: {level(risk.level)}")
+        if not fac.sources:
+            self.setToolTip(f"<b>{fac.name}</b><br>{fac.city}<br>{tr('empty_unranked')}")
 
     def set_selected(self, on: bool) -> None:
         self.setPen(QPen(theme.color("marker_sel"), 3.0) if on else QPen(theme.color("marker_pen"), 1.2))
@@ -110,6 +112,7 @@ class RiskMapView(QGraphicsView):
         # the legend / scale bar are drawn in viewport pixels; partial blits would smear them
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
         self._markers: dict[int, _Marker] = {}
+        self._has_empty_facilities = False
         self._cordons: list[QGraphicsItem] = []
         self._selected: int | None = None
         self._picking = False
@@ -499,7 +502,7 @@ class RiskMapView(QGraphicsView):
                     break
 
     def _legend_rect(self) -> QRectF:
-        w, h, pad = 170, 22 + 20 * len(LEVELS), 10
+        w, h, pad = 170, 22 + 20 * (len(LEVELS) + self._has_empty_facilities), 10
         if self._layers["population"]:
             h += 52
         if self._layers["sites"]:
@@ -524,6 +527,7 @@ class RiskMapView(QGraphicsView):
 
     # ---------------------------------------------------------------- data
     def set_facilities(self, items: list[tuple[Facility, FacilityRisk]]) -> None:
+        self._has_empty_facilities = any(not fac.sources for fac, _ in items)
         for m in self._markers.values():
             self.scene().removeItem(m)
         self._markers.clear()
@@ -693,17 +697,20 @@ class RiskMapView(QGraphicsView):
         painter.drawText(QRectF(x + 8, y + 4, w - 16, 18), flags, tr("legend_title"))
         f.setBold(False)
         painter.setFont(f)
-        for i, lv in enumerate(reversed(LEVELS)):
+        entries = [(level(lv), LEVEL_COLORS[lv]) for lv in reversed(LEVELS)]
+        if self._has_empty_facilities:
+            entries.append((tr("no_sources"), "#868e96"))
+        for i, (label, color) in enumerate(entries):
             yy = y + 24 + i * row
             sx = x + 10 if not rtl else x + w - 24
-            painter.setBrush(QColor(LEVEL_COLORS[lv]))
+            painter.setBrush(QColor(color))
             painter.setPen(QPen(theme.color("legend_border")))
             painter.drawEllipse(QRectF(sx, yy + 2, 13, 13))
             painter.setPen(theme.color("legend_fg"))
             tx = QRectF(x + 30, yy, w - 40, 18) if not rtl else QRectF(x + 8, yy, w - 40, 18)
-            painter.drawText(tx, flags, level(lv))
+            painter.drawText(tx, flags, label)
         if self._layers["population"]:
-            yy = y + 24 + len(LEVELS) * row + 4
+            yy = y + 24 + len(entries) * row + 4
             f.setBold(True)
             painter.setFont(f)
             painter.drawText(QRectF(x + 8, yy, w - 16, 16), flags, tr("pop_legend"))
@@ -727,7 +734,7 @@ class RiskMapView(QGraphicsView):
             painter.drawText(lab, Qt.AlignRight | Qt.AlignAbsolute, "10,000")
             painter.setFont(f)
         if self._layers["sites"]:
-            yy = y + 24 + len(LEVELS) * row + (56 if self._layers["population"] else 0)
+            yy = y + 24 + len(entries) * row + (56 if self._layers["population"] else 0)
             f.setBold(True)
             painter.setFont(f)
             title = tr("sites_legend")
