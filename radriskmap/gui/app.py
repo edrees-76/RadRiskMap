@@ -109,6 +109,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.details.setStyleSheet(f"QLabel{{background:{theme.css('panel_bg')};border:1px solid {theme.css('panel_border')};padding:8px;}}")
         self.details.setMinimumHeight(230)
         lv.addWidget(self.details)
+        self.details_button = QPushButton(tr("act_details").replace("&", ""))
+        self.details_button.setToolTip(tr("details_button_tip"))
+        self.details_button.clicked.connect(lambda: self.show_facility_details())
+        lv.addWidget(self.details_button)
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("cordon_label")))
         self.cordon = QComboBox()
@@ -125,6 +129,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.map.facilityClicked.connect(self.select_facility)
         self.map.facilityDoubleClicked.connect(self._zoom_facility)
         self.map.card_provider = self._facility_card
+        self.map.facilityMenuRequested.connect(self._map_menu)
         self.map.locationPicked.connect(self._on_location_picked)
         self.map.cursorMoved.connect(
             lambda lat, lon: self.coord_label.setText(tr("status_coord", lat=lat, lon=lon)))
@@ -318,22 +323,40 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.details.setText(self._details_html(found))
 
     def _facility_card(self, fid: int) -> str:
-        """Everything about one facility, for the card shown when the mouse rests on its marker."""
+        """Short card shown while the mouse rests on a facility marker."""
         found = self._find(fid)
         if not found:
             return ""
-        f = found[0]
+        f, r = found
         esc = html.escape
+        if f.sources:
+            badge = (f"<span style='background:{LEVEL_COLORS[r.level]};color:#111;'>&nbsp;<b>{level(r.level)}</b>"
+                     f"&nbsp;</span> &nbsp;{tr('col_cat')}: <b>{r.category or tr('category_none')}</b>")
+        else:
+            badge = f"<b>{tr('empty_unranked')}</b>"
+        insp = self.db.inspections(f.id)
+        last = tr("insp_last", d=insp[0]["date"]) if insp else tr("insp_never")
+        text = (f"<b>{esc(f.name)}</b><br>{esc(f.city) or '—'} · {enum(f.type)}<br><br>{badge}<br>"
+                f"{tr('col_sources')}: <b>{len(f.sources)}</b> · {tr('col_ad')}: <b>{fmt_ad(r.aggregate_ad)}</b>"
+                f"<br>{last}<br><br><i>{tr('card_hint')}</i>")
+        return f"<div dir='rtl'>{text}</div>" if is_rtl() else text
+
+    def _full_card_html(self, f: Facility, width: int | None = 900, decimals: int | None = None) -> str:
+        """Everything about a facility: two columns on screen (``width``), one column on paper.
+
+        ``f`` may be a copy at rounded coordinates (``decimals``) for printing."""
+        found = (f, self._find(f.id)[1])
+        esc = html.escape
+        d = 5 if decimals is None else decimals
         rows = [(tr("f_operator"), esc(f.operator) or "—"),
-                (tr("card_coords"), f"⁦{f.lat:.5f}° N, {f.lon:.5f}° E⁩"),
+                (tr("card_coords"), f"⁦{f.lat:.{d}f}° N, {f.lon:.{d}f}° E⁩"),
                 (tr("f_setting"), enum(f.setting)),
                 (tr("f_security"), enum(f.security)),
                 (tr("f_threat"), enum(f.threat)),
-                (tr("f_incidents").rstrip(":"), tr("yes") if f.incidents else tr("no"))]
+                (tr("f_incidents"), tr("yes") if f.incidents else tr("no"))]
         info = "".join(f"{k.rstrip(':')}: <b>{v}</b><br>" for k, v in rows)
         if f.notes.strip():
-            note = f.notes.strip()
-            info += f"{tr('f_notes').rstrip(':')}: {esc(note[:200])}{'…' if len(note) > 200 else ''}<br>"
+            info += f"{tr('f_notes').rstrip(':')}: {esc(f.notes.strip()).replace(chr(10), '<br>')}<br>"
         extra = f"<br><br><b>{tr('card_info')}</b><br>{info}"
         if f.sources:
             head = "".join(f"<th>{tr(k)}</th>" for k in ("s_nuclide", "s_activity", "s_form",
@@ -343,17 +366,39 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
                 f"<td>{enum(src.form)}{' · ' + tr('s_mobile') if src.mobile else ''}</td>"
                 f"<td>{enum(src.status)}</td><td>{esc(src.serial) or '—'}</td>"
                 f"<td>{fmt_ad(source_ad(src))}</td></tr>" for src in f.sources)
-            extra += (f"<br><b>{tr('card_sources')}</b><table cellspacing='0' cellpadding='3' border='1' "
+            extra += (f"<br><b>{tr('card_sources')}</b><table width='100%' cellspacing='0' cellpadding='3' border='1' "
                       f"style='border-collapse:collapse'><tr>{head}</tr>{body}</table>")
-        # two columns keep the card within the screen height: the facility, then its surroundings
         main = self._details_html(found, pop=extra)
         around = self._surroundings_html(f)
         if is_rtl():
             around = f"<div dir='rtl'>{around}</div>"
+        if width is None:
+            return f"{main}<br>{around}"
+        # two columns keep the card within the screen height: the facility, then its surroundings
         order = (around, main) if is_rtl() else (main, around)  # the facility on the reading side
         cells = [f"<td width='50%' valign='top'>{c}</td>" for c in order]
         gap = "<td width='18'></td>"
-        return f"<table width='900' cellspacing='0'><tr>{cells[0]}{gap}{cells[1]}</tr></table>"
+        return f"<table width='{width}' cellspacing='0'><tr>{cells[0]}{gap}{cells[1]}</tr></table>"
+
+    def show_facility_details(self, fid: int | None = None) -> None:
+        """Window with everything about the facility, with print and PDF."""
+        fid = self.selected_id() if fid is None else fid
+        if not self._find(fid):
+            self.flash(tr("zoom_none"))
+            return
+        from .facility_details import FacilityDetailsDialog
+        FacilityDetailsDialog(self, fid).exec()
+
+    def _map_menu(self, fid: int, global_pos) -> None:
+        self.select_facility(fid, center=False)
+        menu = QMenu(self)
+        menu.addAction(self.a_details)
+        menu.addAction(self.a_zoom)
+        menu.addSeparator()
+        menu.addActions([self.a_edit, self.a_delete])
+        menu.addSeparator()
+        menu.addAction(self.a_response)
+        menu.exec(global_pos)
 
     def _details_html(self, found, pop: str | None = None) -> str:
         """Assessment text of the details panel; ``pop`` replaces the surroundings block."""
@@ -413,6 +458,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             return
         self.select_facility(self.table.item(item.row(), 0).data(Qt.UserRole))
         menu = QMenu(self)
+        menu.addAction(self.a_details)
         menu.addAction(self.a_zoom)
         menu.addSeparator()
         menu.addActions([self.a_edit, self.a_delete])

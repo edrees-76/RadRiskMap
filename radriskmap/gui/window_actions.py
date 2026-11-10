@@ -29,6 +29,7 @@ class WindowActions:
         self.a_edit = act("act_edit", self.edit_facility, "Ctrl+E", "edit")
         self.a_delete = act("act_delete", self.delete_facility, QKeySequence.Delete, "edit")
         self.a_zoom = act("act_zoom_fac", self.zoom_selected, "Ctrl+Shift+F", "view")
+        self.a_details = act("act_details", lambda: self.show_facility_details(), "Ctrl+D", "view")
         self.a_pick = act("act_pick", self.pick_on_map, "Ctrl+M", "edit")
 
         mb = self.menuBar()
@@ -51,7 +52,7 @@ class WindowActions:
         m.addAction(act("act_exit", self.close, "Ctrl+Q"))
 
         m = mb.addMenu(tr("menu_data"))
-        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete, self.a_zoom])
+        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete, self.a_zoom, self.a_details])
         m.addSeparator()
         m.addAction(act("act_import_xlsx", self.import_excel, "Ctrl+I", "import"))
         m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))

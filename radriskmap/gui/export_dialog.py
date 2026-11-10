@@ -6,12 +6,12 @@ from .i18n import tr
 
 
 class ExportOptionsDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, hint: str | None = None, ok_text: str | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("export_guard_title"))
         self.setMinimumWidth(420)
         layout = QVBoxLayout(self)
-        note = QLabel(tr("export_guard_hint"))
+        note = QLabel(hint or tr("export_guard_hint"))
         note.setWordWrap(True)
         layout.addWidget(note)
         form = QFormLayout()
@@ -21,7 +21,7 @@ class ExportOptionsDialog(QDialog):
         form.addRow(tr("export_coordinates"), self.precision)
         layout.addLayout(form)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText(tr("tb_export"))
+        buttons.button(QDialogButtonBox.Ok).setText(ok_text or tr("tb_export"))
         buttons.button(QDialogButtonBox.Cancel).setText(tr("btn_cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

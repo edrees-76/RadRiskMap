@@ -9,7 +9,7 @@ import math
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
@@ -29,6 +29,7 @@ LAT0 = 27.0
 COS0 = math.cos(math.radians(LAT0))
 
 MARKER_PX = 14
+HIT_PX = 30  # the mouse catches a facility within this diameter (the dot stays MARKER_PX)
 LAYERS = ("cities", "grid", "roads", "population", "sites", "mobile")
 # road classes (geo/roads.CLASSES order): colour, width, smallest scale (scene px per metre) shown
 # below this scale (scene px per metre, ~650 m per pixel: the whole country or a region) roads
@@ -114,10 +115,20 @@ class _Marker(QGraphicsEllipseItem):
     def set_selected(self, on: bool) -> None:
         self.setPen(QPen(theme.color("marker_sel"), 3.0) if on else QPen(theme.color("marker_pen"), 1.2))
 
+    # a 14 px dot is hard to hit: hover, click and right-click use a wider circle around it
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        return super().boundingRect().united(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
+
+    def shape(self) -> QPainterPath:
+        path = QPainterPath()
+        path.addEllipse(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
+        return path
+
 
 class RiskMapView(QGraphicsView):
     facilityClicked = Signal(int)
     facilityDoubleClicked = Signal(int)  # zoom to that facility
+    facilityMenuRequested = Signal(int, QPoint)  # right-click on a facility: details, zoom, edit ...
     locationPicked = Signal(float, float)
     cursorMoved = Signal(float, float)
 
@@ -152,6 +163,7 @@ class RiskMapView(QGraphicsView):
         self._no_foreground = False
         # full facility card shown on hover; set by the main window (it knows inspections etc.)
         self.card_provider: Callable[[int], str] | None = None
+        self._hover_fid: int | None = None
         self.home_button = QToolButton(self)
         self.home_button.setObjectName("map_home")
         self.home_button.setIcon(_home_icon())
@@ -680,15 +692,37 @@ class RiskMapView(QGraphicsView):
                     return True
         return super().viewportEvent(ev)
 
+    def contextMenuEvent(self, ev):  # noqa: N802
+        item = self.itemAt(ev.pos())
+        if isinstance(item, _Marker) and not self._picking:
+            self.facilityMenuRequested.emit(item.facility_id, ev.globalPos())
+            return
+        super().contextMenuEvent(ev)
+
     def mouseMoveEvent(self, ev):  # noqa: N802
         lat, lon = unproject(self.mapToScene(ev.position().toPoint()))
         self.cursorMoved.emit(lat, lon)
         self._cursor = ev.position()
+        self._hover_card(ev)
         self.viewport().update()
         super().mouseMoveEvent(ev)
 
+    def _hover_card(self, ev) -> None:
+        """Show the facility card as soon as the mouse reaches a facility (no tooltip delay)."""
+        item = self.itemAt(ev.position().toPoint())
+        fid = item.facility_id if isinstance(item, _Marker) and not ev.buttons() else None
+        if fid == self._hover_fid:
+            return
+        self._hover_fid = fid
+        html = self.card_provider(fid) if fid is not None and self.card_provider is not None else ""
+        if html:
+            QToolTip.showText(ev.globalPosition().toPoint(), html, self.viewport())
+        else:
+            QToolTip.hideText()
+
     def leaveEvent(self, ev):  # noqa: N802
         self._cursor = None
+        self._hover_fid = None
         self.viewport().update()
         super().leaveEvent(ev)
 

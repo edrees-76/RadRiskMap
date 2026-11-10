@@ -214,16 +214,89 @@ def test_data_quality_card_updates_for_notes_sources_and_inspections(window):
     assert window.db.facilities()[0].notes == note
 
 
-def test_facility_card_on_hover_shows_full_details(window):
+def _card_facility(window):
     from radriskmap.core.model import Facility
-    fac = window.db.save(Facility("Fictional <card> facility", 32.5, 13.2, operator="Fictional operator",
+    fac = window.db.save(Facility("Fictional <card> facility", 32.876543, 13.187654, operator="Fictional operator",
                                   notes="fictional note", sources=[Source("Cs-137", 2, serial="SN-9")]))
     window.refresh(select_id=fac.id)
+    return fac
+
+
+def test_hover_card_is_short_and_points_to_details(window):
+    from radriskmap.gui.i18n import tr
+    fac = _card_facility(window)
     card = window.map.card_provider(fac.id)
-    for text in ("Fictional &lt;card&gt; facility", "Fictional operator", "32.50000", "13.20000",
-                 "Cs-137", "SN-9", "fictional note"):
-        assert text in card
+    assert "Fictional &lt;card&gt; facility" in card and tr("card_hint") in card
+    assert "SN-9" not in card and "Fictional operator" not in card
     assert window.map.card_provider(-1) == ""
+
+
+def test_full_card_and_details_window_show_everything(window, qtbot):
+    from radriskmap.gui.facility_details import FacilityDetailsDialog
+    fac = _card_facility(window)
+    dialog = FacilityDetailsDialog(window, fac.id)
+    qtbot.addWidget(dialog)
+    text = dialog.view.toPlainText()
+    for part in ("Fictional <card> facility", "Fictional operator", "32.87654", "13.18765",
+                 "Cs-137", "SN-9", "fictional note"):
+        assert part in text
+    assert dialog.windowFlags() & Qt.WindowMaximizeButtonHint
+    assert dialog.print_button.isEnabled() and dialog.pdf_button.isEnabled()
+
+
+def test_map_right_click_on_facility_requests_menu(window, qtbot):
+    fac = _card_facility(window)
+    got = []
+    window.map.facilityMenuRequested.disconnect()
+    window.map.facilityMenuRequested.connect(lambda fid, pos: got.append(fid))
+    window.map.zoom_to(fac)
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QContextMenuEvent
+    pos = window.map.mapFromScene(window.map._markers[fac.id].pos())
+    window.map.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Mouse, pos, window.map.mapToGlobal(pos)))
+    assert got == [fac.id]
+    assert window.a_details.shortcut().toString() == "Ctrl+D"
+    assert isinstance(pos, QPoint)
+
+
+def test_facility_pdf_is_guarded_rounded_and_audited(window, qtbot, tmp_path, monkeypatch):
+    import json
+
+    from radriskmap.gui import facility_details
+    from radriskmap.gui.facility_details import FacilityDetailsDialog
+    fac = _card_facility(window)
+    dialog = FacilityDetailsDialog(window, fac.id)
+    qtbot.addWidget(dialog)
+    doc = dialog.document(2)
+    printed = doc.toPlainText()
+    assert "32.88° N, 13.19° E" in printed and "32.87654" not in printed
+    from radriskmap.gui.i18n import tr
+    assert tr("print_marking") in printed and window.session.user.username in printed
+    assert "32.87654" in dialog.document(None).toPlainText()
+    out = tmp_path / "card.pdf"
+    monkeypatch.setattr(dialog, "_ask_precision", lambda: 2)
+    monkeypatch.setattr(facility_details.QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    monkeypatch.setattr(facility_details.QMessageBox, "information", lambda *a, **k: None)
+    dialog.save_pdf()
+    assert out.read_bytes().startswith(b"%PDF")
+    entry = window.db.audit(1)[0]
+    assert entry["action"] == "facility_pdf"
+    assert json.loads(entry["details"])["coordinates"] == "rounded"
+    monkeypatch.setattr(dialog, "_ask_precision", lambda: False)  # cancelled: nothing written
+    out.unlink()
+    dialog.save_pdf()
+    assert not out.exists()
+
+
+def test_printing_needs_export_permission(window, qtbot):
+    from radriskmap.gui.facility_details import FacilityDetailsDialog
+    fac = _card_facility(window)
+    window.session.read_only = True
+    window.db.on_change = None
+    dialog = FacilityDetailsDialog(window, fac.id)
+    qtbot.addWidget(dialog)
+    assert not dialog.print_button.isEnabled() and not dialog.pdf_button.isEnabled()
+    assert dialog.view.toPlainText()  # viewing is still allowed
 
 
 def test_home_button_and_ctrl_0_restore_whole_country_view(window, qtbot):
@@ -237,3 +310,15 @@ def test_home_button_and_ctrl_0_restore_whole_country_view(window, qtbot):
     action = next(a for a in window.findChildren(type(window.a_zoom)) if a.shortcut().toString() == "Ctrl+0")
     action.trigger()
     assert window.map.transform().m11() == home and window.tabs.currentWidget() is window.map
+
+
+def test_facility_is_caught_near_its_dot_not_only_on_it(window):
+    from PySide6.QtCore import QPoint
+
+    from radriskmap.gui.map_view import HIT_PX, MARKER_PX, _Marker
+    fac = _card_facility(window)
+    window.map.zoom_to(fac)
+    centre = window.map.mapFromScene(window.map._markers[fac.id].pos())
+    near = centre + QPoint(MARKER_PX // 2 + 5, 0)  # outside the drawn dot, inside the catch circle
+    assert isinstance(window.map.itemAt(near), _Marker)
+    assert not isinstance(window.map.itemAt(centre + QPoint(HIT_PX, HIT_PX)), _Marker)
