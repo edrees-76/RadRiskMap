@@ -60,6 +60,7 @@ class WindowActions:
         m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
         m.addSeparator()
         m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
+        m.addAction(act("act_actions", self.show_actions, "Ctrl+Shift+J", "view"))
         m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
         m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
         self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")

@@ -87,13 +87,14 @@ def test_missing_statuses_are_valid_register_values():
     validate_facility(Facility("F", 32, 20, sources=[Source("Co-60", 1, status="stolen")]))
 
 
-def test_schema_version_3_and_old_programs_refuse_it():
+def test_schema_version_upgrades_and_adds_incidents():
     db = Database()
-    assert db.con.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) == 3
+    assert db.con.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS) >= 3
     con = sqlite3.connect(":memory:")
     con.execute("PRAGMA user_version=2")  # a version-2 file gains the incidents table
     Database(con=con)
-    assert con.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert con.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+    assert con.execute("SELECT count(*) FROM incidents").fetchone()[0] == 0
 
 
 def test_elapsed_time_text():

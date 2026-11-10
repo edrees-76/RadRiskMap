@@ -14,6 +14,9 @@ SOURCE_STATUS = ("in_use", "stored", "disused")
 # set only through an incident report (Emergency menu), never by editing or import
 MISSING_STATUS = ("lost", "stolen")
 ALL_SOURCE_STATUS = SOURCE_STATUS + MISSING_STATUS
+# corrective actions from inspections: done by the facility, then verified by an inspector
+ACTION_STATUS = ("open", "in_progress", "done", "verified")
+PENDING_ACTION = ("open", "in_progress")
 
 
 @dataclass

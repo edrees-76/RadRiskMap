@@ -442,3 +442,52 @@ def test_lost_source_status_is_locked_in_the_facility_dialog(window, qtbot):
     status = dialog.table.cellWidget(0, 7)
     assert status.currentData() == "stolen" and not status.isEnabled()
     assert dialog._sources()[0].status == "stolen"
+
+
+def test_inspection_window_edits_actions_and_tracker_follows_them(window, qtbot, tmp_path):
+    import json
+
+    from PySide6.QtCore import QDate
+
+    from radriskmap.core.model import Facility
+    from radriskmap.gui.actions_dialogs import ActionsTracker
+    from radriskmap.gui.dashboard import alerts
+    from radriskmap.gui.history_dialogs import InspectionDialog
+    fac = window.db.save(Facility("Fictional workshop", 32.4, 15.1, city="Fictional city",
+                                  sources=[Source("Ir-192", 1, ref_date=date(2026, 10, 1))]))
+    window.refresh(select_id=fac.id)
+    dlg = InspectionDialog(window, fac.id)
+    qtbot.addWidget(dlg)
+    dlg.findings.setPlainText("Fictional findings")
+    dlg.editor.add_row({"description": "Fix the fence", "responsible": "Fictional manager"})
+    dlg.editor.add_row()
+    dlg.editor.table.cellWidget(1, 0).setText("Replace lock")
+    dlg.editor.table.cellWidget(1, 2).setDate(QDate.currentDate().addDays(-5))  # already late
+    dlg._save()
+    assert len(window.db.actions(facility_id=fac.id)) == 2 and dlg.editor.actions() == []
+    assert "1 overdue" in dlg.table.item(0, 4).text() or "1 متأخر" in dlg.table.item(0, 4).text()
+    dlg.table.selectRow(0)
+    assert [a["description"] for a in dlg.editor.actions()] == ["Replace lock", "Fix the fence"]
+    window.refresh(select_id=fac.id)
+    assert any(k == "al_overdue" and fid == fac.id for k, fid, _ in alerts(window))
+
+    tracker = ActionsTracker(window)
+    qtbot.addWidget(tracker)
+    assert tracker.table.rowCount() == 2 and tracker.current()["description"] == "Replace lock"  # most late first
+    assert tracker.table.item(0, 7).text() == "5"
+    tracker.set_status("done")
+    assert not any(k == "al_overdue" and fid == fac.id for k, fid, _ in alerts(window))
+    assert any(k == "al_unverified" and fid == fac.id for k, fid, _ in alerts(window))
+    assert tracker.table.rowCount() == 1  # the pending view no longer lists it
+    tracker.view.setCurrentIndex(tracker.VIEWS.index("t_waiting"))
+    assert tracker.table.rowCount() == 1 and tracker.b_status["verified"].isEnabled()
+    tracker.set_status("verified")
+    assert tracker.table.rowCount() == 0
+    tracker.view.setCurrentIndex(tracker.VIEWS.index("t_all"))
+    tracker.filter.setText("fictional city")
+    assert tracker.table.rowCount() == 2
+    out = tmp_path / "actions.pdf"
+    tracker.save_pdf(out)
+    assert out.read_bytes().startswith(b"%PDF")
+    entry = window.db.audit(1)[0]
+    assert entry["action"] == "actions_pdf" and json.loads(entry["details"])["rows"] == 2

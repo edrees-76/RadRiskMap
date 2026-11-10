@@ -133,14 +133,14 @@ class FacilityDetailsDialog(ResizableDialog):
         QMessageBox.information(self, tr("details_pdf"), tr("rep_saved", path=p))
 
 
-def _a4() -> QPageLayout:
-    return QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait, QMarginsF(14, 14, 14, 14),
-                       QPageLayout.Millimeter)
+def _a4(landscape: bool = False) -> QPageLayout:
+    return QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Landscape if landscape else QPageLayout.Portrait,
+                       QMarginsF(14, 14, 14, 14), QPageLayout.Millimeter)
 
 
-def write_pdf(doc: QTextDocument, path: Path, title: str) -> None:
+def write_pdf(doc: QTextDocument, path: Path, title: str, landscape: bool = False) -> None:
     writer = QPdfWriter(str(path))
-    writer.setPageLayout(_a4())
+    writer.setPageLayout(_a4(landscape))
     writer.setResolution(150)
     writer.setTitle(title)
     writer.setCreator(f"RadRiskMap {__version__}")

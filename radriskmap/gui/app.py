@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFile
                                QTabWidget, QVBoxLayout, QWidget)
 
 from .. import export
-from ..core.model import Facility
+from ..core.model import PENDING_ACTION, Facility
 from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess, source_ad
 from .. import secure
 from ..db import Database
@@ -215,6 +215,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         dlg = InspectionDialog(self, fid)
         dlg.exec()
         self.refresh(select_id=fid)
+
+    def show_actions(self) -> None:
+        from .actions_dialogs import ActionsTracker
+        ActionsTracker(self).show()
 
     def show_history(self) -> None:
         from .history_dialogs import HistoryDialog
@@ -469,7 +473,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         site_lines, near = sites_summary(f.lat, f.lon)
         insp = self.db.inspections(f.id)
         if insp:
-            open_actions = sum(1 for i in insp if i["actions"] and not i["closed"])
+            open_actions = sum(a["status"] in PENDING_ACTION for a in self.db.actions(facility_id=f.id))
             out += f"<br><br><b>{tr('insp_last', d=insp[0]['date'])}</b>"
             if open_actions:
                 out += f" · {tr('insp_open_actions', n=open_actions)}"
