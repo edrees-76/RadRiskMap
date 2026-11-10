@@ -11,6 +11,9 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "no_sources": "No sources",
+        "empty_unranked": "No sources — excluded from risk ranking",
+        "empty_facilities_note": "Facilities with no sources (not ranked): {n}",
         "export_guard_title": "Export coordinate precision",
         "export_guard_hint": "CSV, GeoJSON and KML are unencrypted. Rounding reduces coordinate precision; names and other identifying information remain. Spatial statistics are recalculated at the exported coordinates.",
         "export_rounded": "Round to 0.01° (recommended)",
@@ -588,6 +591,9 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "no_sources": "لا توجد مصادر",
+        "empty_unranked": "لا توجد مصادر — مستبعدة من ترتيب المخاطر",
+        "empty_facilities_note": "منشآت دون مصادر (غير مرتبة): {n}",
         "export_guard_title": "دقة إحداثيات التصدير",
         "export_guard_hint": "ملفات CSV وGeoJSON وKML غير مشفرة. يقلل التقريب دقة الإحداثيات وتبقى الأسماء والمعلومات التعريفية الأخرى. تُحسب الإحصاءات المكانية مجدداً عند الإحداثيات المصدرة.",
         "export_rounded": "التقريب إلى 0.01° (موصى به)",

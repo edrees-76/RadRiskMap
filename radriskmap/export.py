@@ -48,7 +48,8 @@ def _sites(lat: float, lon: float) -> dict:
 
 
 def ranked(items: list[tuple[Facility, FacilityRisk]]) -> list[tuple[Facility, FacilityRisk]]:
-    return sorted(items, key=lambda it: (-it[1].score, -it[1].aggregate_ad))
+    """Operational priority list; empty register entries have no source risk to rank."""
+    return sorted((it for it in items if it[0].sources), key=lambda it: (-it[1].score, -it[1].aggregate_ad))
 
 
 def _export_items(items, coordinate_decimals: int | None):

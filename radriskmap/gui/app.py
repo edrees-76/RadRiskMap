@@ -230,7 +230,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     def refresh(self, select_id: int | None = None) -> None:
         facs = self.db.facilities()
-        self.items = export.ranked([(f, assess(f, self.cfg)) for f in facs])
+        assessed = [(f, assess(f, self.cfg)) for f in facs]
+        self.items = export.ranked(assessed) + [item for item in assessed if not item[0].sources]
         keep = select_id if select_id is not None else self.selected_id()
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.items))
@@ -238,12 +239,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             vals = [r + 1, f.name, f.city, enum(f.type), len(f.sources), fmt_ad(risk.aggregate_ad),
                     risk.category or tr("category_none"), risk.likelihood, risk.consequence,
                     level(risk.level)]
+            if not f.sources:
+                vals[0], vals[6], vals[7], vals[8], vals[9] = "—", tr("no_sources"), "—", "—", tr("no_sources")
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(str(v))
                 it.setData(Qt.UserRole, f.id)
                 if c not in (1, 2, 3):
                     it.setTextAlignment(Qt.AlignCenter)
-                if c == len(vals) - 1:
+                if c == len(vals) - 1 and f.sources:
                     it.setBackground(QBrush(QColor(LEVEL_COLORS[risk.level])))
                     it.setForeground(QBrush(QColor("#111111")))  # readable on the level colour in both themes
                 self.table.setItem(r, c, it)
@@ -251,9 +254,12 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.map.set_facilities(self.items)
         self.farmer.set_data(self.items, self.cfg)
         self.dashboard.refresh()
-        counts = {lv: sum(1 for _, r in self.items if r.level == lv) for lv in LEVEL_COLORS}
+        counts = {lv: sum(1 for f, r in self.items if f.sources and r.level == lv) for lv in LEVEL_COLORS}
         self.count_label.setText(tr("status_count", n=len(self.items), vh=counts["very_high"],
                                     h=counts["high"], m=counts["medium"], l=counts["low"]))
+        empty_count = sum(not f.sources for f, _ in self.items)
+        if empty_count:
+            self.count_label.setText(self.count_label.text() + " · " + tr("empty_facilities_note", n=empty_count))
         self._apply_filter(self.filter.text())
         self.select_facility(keep, center=False)
 
@@ -325,8 +331,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
                 + f"<br><br><b>{tr('responders_title')}</b><br>" + "<br>".join(near))
         self.details.setText(tr(
             "details_text", name=f.name, city=f.city or "—", type=enum(f.type), n=len(f.sources),
-            ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("category_none"), c=r.consequence,
-            l=r.likelihood, s=r.score, color=LEVEL_COLORS[r.level], level=level(r.level), pop=pop))
+            ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("no_sources"), c=r.consequence if f.sources else "—",
+            l=r.likelihood if f.sources else "—", s=r.score if f.sources else "—",
+            color=LEVEL_COLORS[r.level] if f.sources else "#868e96",
+            level=level(r.level) if f.sources else tr("empty_unranked"), pop=pop))
 
     def zoom_selected(self) -> None:
         """Close view of the selected facility on the map (or of its cordon, when one is shown)."""

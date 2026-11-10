@@ -163,6 +163,9 @@ def assess(fac: Facility, cfg: RiskConfig | None = None, on: date | None = None)
     ad = sum(source_ad(s, on) for s in active)
     category = category_for(ad) if active else None
 
+    # TODO(methodology): Committee approval is needed before replacing the legacy
+    # numerical result for an empty/hypothetical source list. Presentation excludes
+    # actual empty facilities from ranking; approved scoring remains unchanged here.
     c = cfg.category_consequence[str(category or 5)]
     c += cfg.setting_modifier.get(fac.setting, 0)
     if any(s.form == "dispersible" for s in active):

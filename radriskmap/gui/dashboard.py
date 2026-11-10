@@ -53,7 +53,7 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
     for r in db.last_locations():
         last_loc[(r["serial"], r["nuclide"])] = r["ts"]
     for f, r in window.items:
-        if r.level == "very_high":
+        if f.sources and r.level == "very_high":
             out.append(("al_very_high", f.id, f.name))
         disused = [s for s in f.sources if s.status == "disused"]
         if disused:
@@ -111,7 +111,7 @@ class Dashboard(QWidget):
                 w.deleteLater()
         items = self.window.items
         for col, lv in enumerate(reversed(LEVELS)):
-            n = sum(1 for _, r in items if r.level == lv)
+            n = sum(1 for f, r in items if f.sources and r.level == lv)
             self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv]), 0, col)
         srcs = [s for f, _ in items for s in f.sources]
         from ..core.risk import category_for, source_ad

@@ -206,8 +206,8 @@ class DataCommands:
             QMessageBox.critical(self, tr("tb_export"), tr("export_failed", err=e))
             return
         self.db.log(f"export_{kind}", Path(p).name, json.dumps({
-            "facilities": len(self.items),
+            "facilities": len(export.ranked(self.items)),
             "coordinates": "exact" if options.coordinate_decimals is None else "rounded",
             "decimal_places": options.coordinate_decimals,
         }, sort_keys=True))
-        QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(self.items), path=p))
+        QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(export.ranked(self.items)), path=p))

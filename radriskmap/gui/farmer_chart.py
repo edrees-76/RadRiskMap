@@ -32,7 +32,8 @@ class FarmerChart(QWidget):
         self._pts: list[tuple[QPointF, int]] = []
 
     def set_data(self, items, cfg: RiskConfig) -> None:
-        self._items, self.cfg, self._bg = items, cfg, None
+        self._items, self.cfg, self._bg = [item for item in items if item[0].sources], cfg, None
+        self._pts = []
         self.update()
 
     def select(self, facility_id: int | None) -> None:

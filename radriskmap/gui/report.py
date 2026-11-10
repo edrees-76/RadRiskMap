@@ -9,6 +9,7 @@ from PySide6.QtCore import QMarginsF, QSizeF, QUrl
 from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
 from .. import __version__
+from ..export import ranked
 from ..core.model import Facility
 from ..core.nuclides import get_nuclide
 from ..core.risk import CORDONS, LEVEL_COLORS, LEVELS, FacilityRisk, RiskConfig, category_for, \
@@ -57,7 +58,8 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
                overlays=None, approval: dict | None = None) -> str:
     rtl = is_rtl()
     side = "right" if rtl else "left"
-    counts = {lv: sum(1 for _, r in items if r.level == lv) for lv in LEVELS}
+    ranked_items = ranked(items)
+    counts = {lv: sum(1 for _, r in ranked_items if r.level == lv) for lv in LEVELS}
     out = [f"<html><body dir='{'rtl' if rtl else 'ltr'}'>"]
     out.append(
         "<table width='100%'><tr>"
@@ -69,7 +71,10 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
 
     # summary
     out.append(f"<h2>1. {escape(tr('rep_summary'))}</h2>")
-    out.append(f"<p>{escape(tr('rep_summary_text', n=len(items), s=sum(len(f.sources) for f, _ in items)))}</p>")
+    out.append(f"<p>{escape(tr('rep_summary_text', n=len(ranked_items), s=sum(len(f.sources) for f, _ in items)))}</p>")
+    empty_count = sum(not f.sources for f, _ in items)
+    if empty_count:
+        out.append(f"<p>{escape(tr('empty_facilities_note', n=empty_count))}</p>")
     out.append("<table class='grid' width='100%' cellspacing='0' cellpadding='3'><tr>" + "".join(f"<th>{escape(level(lv))}</th>" for lv in reversed(LEVELS))
                + "</tr><tr>" + "".join(_cell(f"<b>{counts[lv]}</b>", bg=LEVEL_COLORS[lv]) for lv in reversed(LEVELS))
                + "</tr></table>")
@@ -80,7 +85,7 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
               "col_l", "col_c", "col_level"):
         out.append(f"<th>{escape(tr(k))}</th>")
     out.append("</tr>")
-    for i, (f, r) in enumerate(items, 1):
+    for i, (f, r) in enumerate(ranked_items, 1):
         out.append("<tr>" + _cell(i) + _cell(escape(f.name), side) + _cell(escape(f.city or "—"), side)
                    + _cell(escape(enum(f.type))) + _cell(len(f.sources)) + _cell(fmt_ad(r.aggregate_ad))
                    + _cell(r.category or "—") + _cell(r.likelihood) + _cell(r.consequence)
@@ -95,13 +100,13 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
     out.append(f"<h2>5. {escape(tr('rep_details'))}</h2>")
     for i, (f, r) in enumerate(items, 1):
         out.append(f"<h3>{i}. {escape(f.name)} — "
-                   f"<span style='background:{LEVEL_COLORS[r.level]}'>&nbsp;{escape(level(r.level))}&nbsp;</span></h3>")
+                   f"<span style='background:{LEVEL_COLORS[r.level] if f.sources else '#868e96'}'>&nbsp;{escape(level(r.level) if f.sources else tr('no_sources'))}&nbsp;</span></h3>")
         out.append("<p>" + escape(tr(
             "rep_fac_line", city=f.city or "—", type=enum(f.type), lat=f"{f.lat:.5f}", lon=f"{f.lon:.5f}",
             setting=enum(f.setting), security=enum(f.security), threat=enum(f.threat),
             incidents=tr("yes") if f.incidents else tr("no"))) + "<br>"
             + escape(tr("rep_fac_scores", ad=fmt_ad(r.aggregate_ad), cat=r.category or "—",
-                        c=r.consequence, l=r.likelihood, s=r.score)) + "</p>")
+                        c=r.consequence, l=r.likelihood, s=r.score) if f.sources else tr("empty_unranked")) + "</p>")
         if f.sources:
             out.append("<table class='grid' width='100%' cellspacing='0' cellpadding='3'><tr>" + "".join(
                 f"<th>{escape(tr(k))}</th>" for k in ("s_nuclide", "rep_act_ref", "s_ref_date", "rep_act_now",
