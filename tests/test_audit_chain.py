@@ -80,3 +80,15 @@ def test_admin_verification_permission_and_result(allowed, broken, expected, mon
     window = SimpleNamespace(can=lambda permission: allowed, db=SimpleNamespace(verify_audit=verify))
     app.MainWindow.verify_audit(window)
     assert calls == ([] if expected is None else [expected])
+
+
+def test_saved_file_has_no_trigger_older_versions_cannot_run():
+    """The chain trigger stays in the connection, so an older version can still
+    log in to an upgraded file; what it appends without a hash is reported."""
+    db = Database(con=sqlite3.connect(":memory:"))
+    db.log("login")
+    old = sqlite3.connect(":memory:")  # what an older version gets from the saved bytes
+    old.deserialize(db.con.serialize())
+    assert not old.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall()
+    old.execute("INSERT INTO audit (ts,user,action) VALUES ('2026','old','login')")
+    assert Database(con=old).verify_audit() == 2

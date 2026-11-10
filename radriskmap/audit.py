@@ -28,9 +28,17 @@ def migrate_audit_chain(con: sqlite3.Connection) -> None:
 
 
 def install_writer(con: sqlite3.Connection) -> None:
-    """Cover every existing audit INSERT, in the same transaction as its owner."""
+    """Cover every existing audit INSERT, in the same transaction as its owner.
+
+    The trigger is TEMP: it lives only in this connection and is never saved
+    into the file.  A stored trigger would call ``rrm_audit_hash``, which older
+    versions do not define, so they could no longer log in to an upgraded
+    database (shared network folder, computers upgraded one at a time).  Rows
+    such an older version appends have no hash and show up in verify().
+    """
     con.create_function("rrm_audit_hash", 7, digest, deterministic=True)
-    con.execute("""CREATE TRIGGER IF NOT EXISTS rrm_audit_append AFTER INSERT ON audit
+    con.execute("DROP TRIGGER IF EXISTS main.rrm_audit_append")  # stored by pre-release builds
+    con.execute("""CREATE TEMP TRIGGER IF NOT EXISTS rrm_audit_append AFTER INSERT ON main.audit
     BEGIN
         INSERT OR IGNORE INTO settings(key,value)
         SELECT '_audit_chain_broken', CAST(NEW.id AS TEXT)

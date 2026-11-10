@@ -9,6 +9,7 @@
 - Reject common passwords and passwords matching the username when creating or changing credentials.
 - Persist per-account retry delays across restarts and transfer queued failures into the encrypted audit log after writable authentication.
 - Add ordered, transactional schema migrations while preserving existing source IDs and support for older encrypted files. Read-only sessions defer persistent changes.
+- The audit-chain trigger is kept per connection, never saved in the file, so a computer still on an older version can open an upgraded database; entries it writes are reported by the verification as unhashed. Upgrade every computer that shares a database together.
 
 ### العربية
 
@@ -17,6 +18,7 @@
 - رفض كلمات المرور الشائعة أو المطابقة لاسم المستخدم عند إنشاء بيانات الاعتماد أو تغييرها.
 - حفظ فترات تأخير محاولات الدخول لكل حساب عبر إعادة التشغيل ونقل المحاولات الفاشلة إلى سجل التدقيق المشفر بعد المصادقة القابلة للكتابة.
 - إضافة ترحيلات مرتبة وذرية للمخطط مع الحفاظ على معرّفات المصادر وفتح الملفات المشفرة القديمة؛ تؤجل جلسات القراءة فقط التغييرات الدائمة.
+- يبقى مُطلِق سلسلة التدقيق داخل الاتصال ولا يُحفظ في الملف، فيستطيع جهاز ما زال على نسخة أقدم فتح قاعدة بيانات مُرقّاة، وتظهر السجلات التي يكتبها في أمر التحقق كسجلات بلا تجزئة. حدّث كل الأجهزة التي تتشارك قاعدة بيانات واحدة معاً.
 
 ## v0.3.0 — P1 hardening (unreleased)
 
