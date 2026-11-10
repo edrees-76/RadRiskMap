@@ -151,6 +151,7 @@ class FacilityDialog(QDialog):
         r = self.table.rowCount()
         self.table.insertRow(r)
         nuc = QComboBox()
+        nuc.setProperty("source_id", s.id)
         nuc.addItems(sorted(NUCLIDES))
         nuc.setEditable(True)  # 349 radionuclides: type to search
         nuc.setInsertPolicy(QComboBox.NoInsert)
@@ -209,7 +210,7 @@ class FacilityDialog(QDialog):
                 nuclide=w[0].currentText(), activity=w[1].value(), unit=w[2].currentText(),
                 ref_date=date(qd.year(), qd.month(), qd.day()), form=w[4].currentData(),
                 mobile=w[5].checkbox.isChecked(), serial=w[6].text().strip(),
-                status=w[7].currentData()))
+                status=w[7].currentData(), id=w[0].property("source_id")))
         return out
 
     def _collect(self) -> Facility:

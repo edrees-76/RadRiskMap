@@ -183,9 +183,9 @@ class Database:
     # ------------------------------------------------------------------ source history
     @staticmethod
     def source_key(s: Source) -> str:
-        """Identity of a source across saves: its serial number, else nuclide + reference data."""
+        """Serial identity across facilities, otherwise the persistent source row id."""
         return f"sn:{s.serial.strip().lower()}" if s.serial.strip() else \
-            f"{s.nuclide}|{s.ref_date.isoformat()}|{s.activity:g}{s.unit}"
+            f"id:{s.id}"
 
     def _event(self, event: str, s: Source, fac_id, fac_name: str, old: str = "", new: str = "",
                lat=None, lon=None, note: str = "") -> None:
@@ -198,7 +198,7 @@ class Database:
     def _old_sources(self, facility_id: int) -> list[Source]:
         out = []
         for r in self.con.execute("SELECT * FROM sources WHERE facility_id=? ORDER BY id", (facility_id,)):
-            src = Source(**{k: r[k] for k in _SRC_COLS})
+            src = Source(**{k: r[k] for k in _SRC_COLS}, id=r["id"], facility_id=r["facility_id"])
             src.ref_date = date.fromisoformat(r["ref_date"])
             out.append(src)
         return out
@@ -306,14 +306,27 @@ class Database:
                 self.con.execute(
                     f"UPDATE facilities SET {','.join(k + '=?' for k in _FAC_COLS)} WHERE id=?",
                     [*vals, fac.id])
-                self.con.execute("DELETE FROM sources WHERE facility_id=?", (fac.id,))
+            remaining = {s.id: s for s in old_sources}
             for s in fac.sources:
-                cur = self.con.execute(
-                    f"INSERT INTO sources (facility_id,{','.join(_SRC_COLS)}) "
-                    f"VALUES (?,{','.join('?' * len(_SRC_COLS))})",
-                    (fac.id, s.nuclide, s.activity, s.unit, s.ref_date.isoformat(), s.form,
-                     int(s.mobile), s.serial, s.status))
-                s.id, s.facility_id = cur.lastrowid, fac.id
+                matched = remaining.get(s.id)
+                if matched is None and s.id is None and s.serial.strip():
+                    matched = next((o for o in remaining.values()
+                                    if self.source_key(o) == self.source_key(s)), None)
+                values = (s.nuclide, s.activity, s.unit, s.ref_date.isoformat(), s.form,
+                          int(s.mobile), s.serial, s.status)
+                if matched is not None:
+                    s.id = matched.id
+                    remaining.pop(s.id)
+                    self.con.execute(f"UPDATE sources SET {','.join(k + '=?' for k in _SRC_COLS)} WHERE id=?",
+                                     (*values, s.id))
+                else:
+                    cur = self.con.execute(
+                        f"INSERT INTO sources (facility_id,{','.join(_SRC_COLS)}) "
+                        f"VALUES (?,{','.join('?' * len(_SRC_COLS))})", (fac.id, *values))
+                    s.id = cur.lastrowid
+                s.facility_id = fac.id
+            for sid in remaining:
+                self.con.execute("DELETE FROM sources WHERE id=?", (sid,))
             self._source_changes(fac, old_sources)
             if log:
                 self.con.execute(
