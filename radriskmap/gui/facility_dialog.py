@@ -15,6 +15,7 @@ from ..core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOUR
                           THREAT_LEVELS, Facility, Source)
 from ..core.nuclides import NUCLIDES, UNITS
 from ..core.risk import LEVEL_COLORS, RiskConfig, assess, source_ad
+from ..core.validate import ValidationError, validate_facility
 from .. import geo
 from ..geo.population import suggested_setting
 from . import theme
@@ -151,6 +152,7 @@ class FacilityDialog(QDialog):
         r = self.table.rowCount()
         self.table.insertRow(r)
         nuc = QComboBox()
+        nuc.setProperty("source_id", s.id)
         nuc.addItems(sorted(NUCLIDES))
         nuc.setEditable(True)  # 349 radionuclides: type to search
         nuc.setInsertPolicy(QComboBox.NoInsert)
@@ -209,7 +211,7 @@ class FacilityDialog(QDialog):
                 nuclide=w[0].currentText(), activity=w[1].value(), unit=w[2].currentText(),
                 ref_date=date(qd.year(), qd.month(), qd.day()), form=w[4].currentData(),
                 mobile=w[5].checkbox.isChecked(), serial=w[6].text().strip(),
-                status=w[7].currentData()))
+                status=w[7].currentData(), id=w[0].property("source_id")))
         return out
 
     def _collect(self) -> Facility:
@@ -261,11 +263,16 @@ class FacilityDialog(QDialog):
                 QMessageBox.warning(self, self.windowTitle(), tr("xlsx_err_nuclide") + f": {name}")
                 return
         fac = self._collect()
-        if not fac.name:
-            QMessageBox.warning(self, self.windowTitle(), tr("err_name"))
+        try:
+            warnings = validate_facility(fac)
+        except ValidationError as e:
+            lines = []
+            for error in e.errors:
+                key, _, detail = error.partition(":")
+                lines.append(tr(f"xlsx_err_{key}", detail=detail))
+            QMessageBox.warning(self, self.windowTitle(), "\n".join(lines))
             return
-        if not (19 <= fac.lat <= 34 and 9 <= fac.lon <= 26):
-            QMessageBox.warning(self, self.windowTitle(), tr("err_coords"))
-            return
+        if warnings:
+            QMessageBox.warning(self, self.windowTitle(), tr("coords_review"))
         self.result_facility = fac
         self.accept()

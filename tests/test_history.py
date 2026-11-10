@@ -16,7 +16,8 @@ def test_source_history_events(tmp_path):
     a.sources[1].activity = 0.9
     db.save(a)
     ev = [r["event"] for r in db.source_events(a.id)]
-    assert ev[:3] == ["activity", "removed", "status"] or {"status"} <= set(ev)
+    assert ev[:2] == ["activity", "status"]
+    assert ev.count("added") == 2 and "removed" not in ev
     # move IR-1 from A to B (removed from A, added to B with the same serial)
     moved = a.sources.pop(0)
     db.save(a)
@@ -39,6 +40,25 @@ def test_unchanged_save_adds_no_events(tmp_path):
     n = len(db.source_events())
     db.save(f)
     assert len(db.source_events()) == n
+
+
+def test_serialless_sources_keep_distinct_ids_across_edits(tmp_path):
+    db = Database(tmp_path / "h.db")
+    f = db.save(Facility("A", 32, 13, sources=[Source("Co-60", 1, ref_date=D),
+                                               Source("Co-60", 1, ref_date=D)]))
+    ids = [s.id for s in f.sources]
+    assert len(set(ids)) == 2
+    [f] = db.facilities()
+    f.sources[0].activity = 2
+    f.sources[0].ref_date = date(2023, 1, 1)
+    f.sources[1].status = "stored"
+    db.save(f)
+    assert [s.id for s in db.facilities()[0].sources] == ids
+    assert [r["event"] for r in db.source_events()][:2] == ["status", "activity"]
+    f.sources.pop(0)
+    db.save(f)
+    assert db.source_events()[0]["event"] == "removed"
+    assert db.facilities()[0].sources[0].id == ids[1]
 
 
 def test_inspections(tmp_path):

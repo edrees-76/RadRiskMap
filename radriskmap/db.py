@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
 from .core.model import Facility, Source
+from .core.validate import validate_facility
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facilities (
@@ -117,9 +119,22 @@ class Database:
         if self.on_change:
             self.on_change(self.con)
 
+    @contextmanager
+    def _transaction(self):
+        """Composable transactions: nested saves must not commit a bulk operation."""
+        self.con.execute("SAVEPOINT rrm_write")
+        try:
+            yield
+        except BaseException:
+            self.con.execute("ROLLBACK TO rrm_write")
+            self.con.execute("RELEASE rrm_write")
+            raise
+        else:
+            self.con.execute("RELEASE rrm_write")
+
     # ------------------------------------------------------------------ audit
     def log(self, action: str, target: str = "", details: str = "") -> None:
-        with self.con:
+        with self._transaction():
             self.con.execute("INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
                              (datetime.now().isoformat(timespec="seconds"), self.user, action, target,
                               details))
@@ -183,9 +198,9 @@ class Database:
     # ------------------------------------------------------------------ source history
     @staticmethod
     def source_key(s: Source) -> str:
-        """Identity of a source across saves: its serial number, else nuclide + reference data."""
+        """Serial identity across facilities, otherwise the persistent source row id."""
         return f"sn:{s.serial.strip().lower()}" if s.serial.strip() else \
-            f"{s.nuclide}|{s.ref_date.isoformat()}|{s.activity:g}{s.unit}"
+            f"id:{s.id}"
 
     def _event(self, event: str, s: Source, fac_id, fac_name: str, old: str = "", new: str = "",
                lat=None, lon=None, note: str = "") -> None:
@@ -198,7 +213,7 @@ class Database:
     def _old_sources(self, facility_id: int) -> list[Source]:
         out = []
         for r in self.con.execute("SELECT * FROM sources WHERE facility_id=? ORDER BY id", (facility_id,)):
-            src = Source(**{k: r[k] for k in _SRC_COLS})
+            src = Source(**{k: r[k] for k in _SRC_COLS}, id=r["id"], facility_id=r["facility_id"])
             src.ref_date = date.fromisoformat(r["ref_date"])
             out.append(src)
         return out
@@ -292,11 +307,12 @@ class Database:
 
     def save(self, fac: Facility, log: bool = True) -> Facility:
         """Insert or update a facility together with its full source list."""
+        validate_facility(fac)
         is_new = fac.id is None
         old_sources = [] if is_new else self._old_sources(fac.id)
         vals = [getattr(fac, k) for k in _FAC_COLS]
         vals[_FAC_COLS.index("incidents")] = int(fac.incidents)
-        with self.con:
+        with self._transaction():
             if fac.id is None:
                 cur = self.con.execute(
                     f"INSERT INTO facilities ({','.join(_FAC_COLS)}) VALUES ({','.join('?' * len(_FAC_COLS))})",
@@ -306,14 +322,27 @@ class Database:
                 self.con.execute(
                     f"UPDATE facilities SET {','.join(k + '=?' for k in _FAC_COLS)} WHERE id=?",
                     [*vals, fac.id])
-                self.con.execute("DELETE FROM sources WHERE facility_id=?", (fac.id,))
+            remaining = {s.id: s for s in old_sources}
             for s in fac.sources:
-                cur = self.con.execute(
-                    f"INSERT INTO sources (facility_id,{','.join(_SRC_COLS)}) "
-                    f"VALUES (?,{','.join('?' * len(_SRC_COLS))})",
-                    (fac.id, s.nuclide, s.activity, s.unit, s.ref_date.isoformat(), s.form,
-                     int(s.mobile), s.serial, s.status))
-                s.id, s.facility_id = cur.lastrowid, fac.id
+                matched = remaining.get(s.id)
+                if matched is None and s.id is None and s.serial.strip():
+                    matched = next((o for o in remaining.values()
+                                    if self.source_key(o) == self.source_key(s)), None)
+                values = (s.nuclide, s.activity, s.unit, s.ref_date.isoformat(), s.form,
+                          int(s.mobile), s.serial, s.status)
+                if matched is not None:
+                    s.id = matched.id
+                    remaining.pop(s.id)
+                    self.con.execute(f"UPDATE sources SET {','.join(k + '=?' for k in _SRC_COLS)} WHERE id=?",
+                                     (*values, s.id))
+                else:
+                    cur = self.con.execute(
+                        f"INSERT INTO sources (facility_id,{','.join(_SRC_COLS)}) "
+                        f"VALUES (?,{','.join('?' * len(_SRC_COLS))})", (fac.id, *values))
+                    s.id = cur.lastrowid
+                s.facility_id = fac.id
+            for sid in remaining:
+                self.con.execute("DELETE FROM sources WHERE id=?", (sid,))
             self._source_changes(fac, old_sources)
             if log:
                 self.con.execute(
@@ -327,12 +356,21 @@ class Database:
     def save_many(self, facs: list[Facility], action: str, details: str = "") -> None:
         """Several facilities (an import) with one audit entry and one encrypted write."""
         hook, self.on_change = self.on_change, None
+        identities = [(f, f.id, [(s, s.id, s.facility_id) for s in f.sources]) for f in facs]
         try:
-            for f in facs:
-                self.save(f, log=False)
+            with self._transaction():
+                for f in facs:
+                    self.save(f, log=False)
+                self.log(action, f"{len(facs)}", details)
+        except BaseException:
+            for f, fid, sources in identities:
+                f.id = fid
+                for s, sid, owner in sources:
+                    s.id, s.facility_id = sid, owner
+            raise
         finally:
             self.on_change = hook
-        self.log(action, f"{len(facs)}", details)
+        self._changed()
 
     def delete(self, facility_id: int) -> None:
         row = self.con.execute("SELECT name FROM facilities WHERE id=?", (facility_id,)).fetchone()

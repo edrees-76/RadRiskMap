@@ -12,6 +12,45 @@ from radriskmap.secure import AuthError, FileFormatError, SecureStore
 PW = "correct horse 1"
 
 
+def test_failed_save_can_retry_or_recover_copy(tmp_path, monkeypatch):
+    p, store, db = _new(tmp_path)
+    original = p.read_bytes()
+    replace = secure.os.replace
+    monkeypatch.setattr(secure.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        db.log("pending")
+    assert store.dirty and p.read_bytes() == original
+    monkeypatch.setattr(secure.os, "replace", replace)
+    store.save(db.con)
+    assert not store.dirty
+    other = SecureStore.read(p)
+    con, _ = other.login("admin", PW)
+    Database(con=con, on_change=other.save).log("other writer")
+    newer = p.read_bytes()
+    with pytest.raises(secure.ConcurrentModificationError):
+        db.log("recover me")
+    assert store.dirty
+    target = tmp_path / "copy.rrm"
+    store.save_copy(db.con, target)
+    assert not store.dirty and p.read_bytes() == newer
+    restored, _ = SecureStore.read(target).login("admin", PW)
+    assert Database(con=restored).audit()[0]["action"] == "recover me"
+    assert b"recover me" not in target.read_bytes()
+    with pytest.raises(FileExistsError):
+        store.save_copy(db.con, target)
+
+
+def test_copy_failure_keeps_pending_state_and_cleans_destination(tmp_path, monkeypatch):
+    p, store, db = _new(tmp_path)
+    original = p.read_bytes()
+    store.dirty = True
+    monkeypatch.setattr(secure.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("offline")))
+    target = tmp_path / "failed.rrm"
+    with pytest.raises(OSError):
+        store.save_copy(db.con, target)
+    assert store.dirty and p.read_bytes() == original and not target.exists()
+
+
 @pytest.fixture(autouse=True)
 def fast_kdf(monkeypatch):
     monkeypatch.setattr(secure, "SCRYPT_N", 2 ** 10)

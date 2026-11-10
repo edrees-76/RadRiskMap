@@ -74,6 +74,40 @@ def test_config_roundtrip(tmp_path):
     assert RiskConfig.load(p).mobile_modifier == 2
 
 
+def test_config_merges_missing_keys_and_logs_unknown(caplog):
+    cfg = RiskConfig.from_dict({"future": 1, "security_base": {"adequate": 2, "future": 9}})
+    assert cfg.security_base == {"adequate": 2, "partial": 3, "inadequate": 4}
+    assert cfg.thresholds == [5, 7, 9]
+    assert "future" in caplog.text
+
+
+@pytest.mark.parametrize("data", [{"thresholds": [7, 5, 9]}, {"thresholds": [5, 7]},
+                                    {"thresholds": [1, 7, 9]}, {"mobile_modifier": True},
+                                    {"mobile_modifier": 1.5}, {"incident_modifier": "1"},
+                                    {"security_base": {"partial": 9}}, {"setting_modifier": []},
+                                    {"category_consequence": {"1": 0}}])
+def test_config_invalid_values_rejected_and_load_falls_back(data, tmp_path, caplog):
+    import json
+    with pytest.raises(ValueError):
+        RiskConfig.from_dict(data)
+    p = tmp_path / "risk_config.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    assert RiskConfig.load(p) == RiskConfig()
+    assert "using defaults" in caplog.text
+
+
+@pytest.mark.parametrize("text", ["{", "[]", "null", "true"])
+def test_config_malformed_json_safe(text):
+    assert RiskConfig.from_json(text) == RiskConfig()
+
+
+def test_encrypted_setting_loader_uses_tolerant_config_loader():
+    from radriskmap.gui.settings_dialog import load_config
+    from types import SimpleNamespace
+    db = SimpleNamespace(get_setting=lambda key: '{"mobile_modifier": 2, "unknown": 1}')
+    assert load_config(db).mobile_modifier == 2
+
+
 def test_db_roundtrip_and_export(tmp_path):
     db = Database(tmp_path / "t.db")
     f = Facility("مستشفى تجريبي", 32.9, 13.2, city="طرابلس",

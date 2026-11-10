@@ -43,6 +43,10 @@ def test_convert_with_city_locations(tmp_path):
     assert res.approximate == 2
     bad_rows = {r for r, _ in res.errors}
     assert bad_rows == {6, 7}            # unknown city (no coordinates), unknown nuclide
+    assert [r for r, _ in res.assumptions] == [3, 4, 5]
+    assert res.assumptions[0][1]["unit"] == "GBq"
+    assert "lat" in res.assumptions[0][1]
+    assert len(res.review_lines()) == 3
 
 
 def test_arabic_xlsx_with_coordinates(tmp_path):
