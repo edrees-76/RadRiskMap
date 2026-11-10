@@ -1,6 +1,7 @@
 """Main window: ranked facility list, risk map, Farmer chart and assessment panel."""
 from __future__ import annotations
 
+import html
 import sys
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFile
 
 from .. import export
 from ..core.model import Facility
-from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess
+from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess, source_ad
 from .. import secure
 from ..db import Database
 from ..excel_io import APPROX_MARK
@@ -123,6 +124,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.map = RiskMapView()
         self.map.facilityClicked.connect(self.select_facility)
         self.map.facilityDoubleClicked.connect(self._zoom_facility)
+        self.map.card_provider = self._facility_card
         self.map.locationPicked.connect(self._on_location_picked)
         self.map.cursorMoved.connect(
             lambda lat, lon: self.coord_label.setText(tr("status_coord", lat=lat, lon=lon)))
@@ -313,28 +315,79 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         if not found:
             self.details.setText(tr("details_empty"))
             return
+        self.details.setText(self._details_html(found))
+
+    def _facility_card(self, fid: int) -> str:
+        """Everything about one facility, for the card shown when the mouse rests on its marker."""
+        found = self._find(fid)
+        if not found:
+            return ""
+        f = found[0]
+        esc = html.escape
+        rows = [(tr("f_operator"), esc(f.operator) or "—"),
+                (tr("card_coords"), f"⁦{f.lat:.5f}° N, {f.lon:.5f}° E⁩"),
+                (tr("f_setting"), enum(f.setting)),
+                (tr("f_security"), enum(f.security)),
+                (tr("f_threat"), enum(f.threat)),
+                (tr("f_incidents").rstrip(":"), tr("yes") if f.incidents else tr("no"))]
+        info = "".join(f"{k.rstrip(':')}: <b>{v}</b><br>" for k, v in rows)
+        if f.notes.strip():
+            note = f.notes.strip()
+            info += f"{tr('f_notes').rstrip(':')}: {esc(note[:200])}{'…' if len(note) > 200 else ''}<br>"
+        extra = f"<br><br><b>{tr('card_info')}</b><br>{info}"
+        if f.sources:
+            head = "".join(f"<th>{tr(k)}</th>" for k in ("s_nuclide", "s_activity", "s_form",
+                                                           "s_status", "s_serial", "s_now"))
+            body = "".join(
+                f"<tr><td>{esc(src.nuclide)}</td><td>⁦{src.activity:g} {esc(src.unit)}⁩</td>"
+                f"<td>{enum(src.form)}{' · ' + tr('s_mobile') if src.mobile else ''}</td>"
+                f"<td>{enum(src.status)}</td><td>{esc(src.serial) or '—'}</td>"
+                f"<td>{fmt_ad(source_ad(src))}</td></tr>" for src in f.sources)
+            extra += (f"<br><b>{tr('card_sources')}</b><table cellspacing='0' cellpadding='3' border='1' "
+                      f"style='border-collapse:collapse'><tr>{head}</tr>{body}</table>")
+        # two columns keep the card within the screen height: the facility, then its surroundings
+        main = self._details_html(found, pop=extra)
+        around = self._surroundings_html(f)
+        if is_rtl():
+            around = f"<div dir='rtl'>{around}</div>"
+        order = (around, main) if is_rtl() else (main, around)  # the facility on the reading side
+        cells = [f"<td width='50%' valign='top'>{c}</td>" for c in order]
+        gap = "<td width='18'></td>"
+        return f"<table width='900' cellspacing='0'><tr>{cells[0]}{gap}{cells[1]}</tr></table>"
+
+    def _details_html(self, found, pop: str | None = None) -> str:
+        """Assessment text of the details panel; ``pop`` replaces the surroundings block."""
         f, r = found
+        if pop is None:
+            pop = "<br><br>" + self._surroundings_html(f)
+        return tr(
+            "details_text", name=html.escape(f.name), city=html.escape(f.city) or "—", type=enum(f.type),
+            n=len(f.sources), ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("no_sources"),
+            c=r.consequence if f.sources else "—", l=r.likelihood if f.sources else "—",
+            s=r.score if f.sources else "—", color=LEVEL_COLORS[r.level] if f.sources else "#868e96",
+            level=level(r.level) if f.sources else tr("empty_unranked"), pop=pop)
+
+    def _surroundings_html(self, f: Facility) -> str:
+        """Population, last inspection, sensitive sites and nearest responders."""
         pops = [f"{pop_label(rad)}: <b>{fmt_pop(population_within(f.lat, f.lon, rad))}</b>"
                 for rad in POP_RADII]
-        pop = (f"<br><br><b>{tr('pop_title')}</b><br>" + " · ".join(pops[:4]) + "<br>"
-               + " · ".join(pops[4:]))
+        out = f"<b>{tr('pop_title')}</b><br>" + " · ".join(pops[:4]) + "<br>" + " · ".join(pops[4:])
         site_lines, near = sites_summary(f.lat, f.lon)
         insp = self.db.inspections(f.id)
         if insp:
             open_actions = sum(1 for i in insp if i["actions"] and not i["closed"])
-            pop += f"<br><br><b>{tr('insp_last', d=insp[0]['date'])}</b>"
+            out += f"<br><br><b>{tr('insp_last', d=insp[0]['date'])}</b>"
             if open_actions:
-                pop += f" · {tr('insp_open_actions', n=open_actions)}"
+                out += f" · {tr('insp_open_actions', n=open_actions)}"
         else:
-            pop += f"<br><br><b>{tr('insp_never')}</b>"
-        pop += (f"<br><br><b>{tr('sites_title')}</b><br>" + "<br>".join(site_lines)
+            out += f"<br><br><b>{tr('insp_never')}</b>"
+        return (out + f"<br><br><b>{tr('sites_title')}</b><br>" + "<br>".join(site_lines)
                 + f"<br><br><b>{tr('responders_title')}</b><br>" + "<br>".join(near))
-        self.details.setText(tr(
-            "details_text", name=f.name, city=f.city or "—", type=enum(f.type), n=len(f.sources),
-            ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("no_sources"), c=r.consequence if f.sources else "—",
-            l=r.likelihood if f.sources else "—", s=r.score if f.sources else "—",
-            color=LEVEL_COLORS[r.level] if f.sources else "#868e96",
-            level=level(r.level) if f.sources else tr("empty_unranked"), pop=pop))
+
+    def show_whole_country(self) -> None:
+        """Back to the default map view: all of Libya."""
+        self.tabs.setCurrentWidget(self.map)
+        self.map.fit_country()
 
     def zoom_selected(self) -> None:
         """Close view of the selected facility on the map (or of its cordon, when one is shown)."""

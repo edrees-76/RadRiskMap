@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+from collections.abc import Callable
+
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
                                QGraphicsRectItem,
                                QGraphicsPolygonItem,
-                               QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView)
+                               QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QToolButton,
+                               QToolTip)
 
 from .. import geo
 from ..core.model import Facility
@@ -74,6 +77,23 @@ def dms(v: float) -> str:
     return f"{d}°{m:02d}′{sec:04.1f}″"
 
 
+def _home_icon() -> QIcon:
+    """Four corner brackets around a dot: "show the whole country"."""
+    size = 64
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    colour = QColor("#c9ced6") if theme.is_dark() else QColor("#2b3440")
+    p.setPen(QPen(colour, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    for x0, y0, dx, dy in ((8, 8, 1, 1), (56, 8, -1, 1), (8, 56, 1, -1), (56, 56, -1, -1)):
+        p.drawPolyline([QPointF(x0, y0 + 16 * dy), QPointF(x0, y0), QPointF(x0 + 16 * dx, y0)])
+    p.setBrush(colour)
+    p.drawEllipse(QPointF(32, 32), 7, 7)
+    p.end()
+    return QIcon(pm)
+
+
 class _Marker(QGraphicsEllipseItem):
     def __init__(self, fac: Facility, risk: FacilityRisk):
         h = MARKER_PX / 2
@@ -130,6 +150,19 @@ class RiskMapView(QGraphicsView):
         self._cache: QPixmap | None = None
         self._cache_key = None
         self._no_foreground = False
+        # full facility card shown on hover; set by the main window (it knows inspections etc.)
+        self.card_provider: Callable[[int], str] | None = None
+        self.home_button = QToolButton(self)
+        self.home_button.setObjectName("map_home")
+        self.home_button.setIcon(_home_icon())
+        self.home_button.setIconSize(self.home_button.iconSize() * 1.3)
+        self.home_button.setStyleSheet(
+            f"QToolButton#map_home {{ background: {theme.css('legend_bg')}; padding: 4px;"
+            f" border: 1px solid {theme.css('legend_border')}; border-radius: 6px; }}"
+            f"QToolButton#map_home:hover {{ border-color: {theme.css('marker_sel')}; }}")
+        self.home_button.setCursor(Qt.PointingHandCursor)
+        self.home_button.setToolTip(tr("map_home_tip"))
+        self.home_button.clicked.connect(self.fit_country)
         self.scene().changed.connect(self._invalidate_cache)
         self._draw_base()
         self.setSceneRect(self.scene().itemsBoundingRect().adjusted(-300_000, -300_000, 300_000, 300_000))
@@ -516,8 +549,18 @@ class RiskMapView(QGraphicsView):
         bar = QRectF(vw - 280, vh - 50, 280, 50) if language() != "ar" else QRectF(0, vh - 50, 280, 50)
         return [self._legend_rect(), bar]
 
+    def _place_home_button(self) -> None:
+        """Top corner away from the latitude labels (left in Arabic, right otherwise)."""
+        b = self.home_button
+        b.adjustSize()
+        vp = self.viewport().geometry()
+        x = vp.left() + 8 if language() == "ar" else vp.right() - b.width() - 8
+        b.move(x, vp.top() + 26)
+        b.raise_()
+
     def resizeEvent(self, ev):  # noqa: N802
         super().resizeEvent(ev)
+        self._place_home_button()
         self._declutter_scale = None
         self._view_changed()
 
@@ -626,6 +669,16 @@ class RiskMapView(QGraphicsView):
                 self.facilityDoubleClicked.emit(item.facility_id)
                 return
         super().mouseDoubleClickEvent(ev)
+
+    def viewportEvent(self, ev):  # noqa: N802
+        if ev.type() == QEvent.ToolTip and self.card_provider is not None:
+            item = self.itemAt(ev.pos())
+            if isinstance(item, _Marker):
+                html = self.card_provider(item.facility_id)
+                if html:
+                    QToolTip.showText(ev.globalPos(), html, self.viewport())
+                    return True
+        return super().viewportEvent(ev)
 
     def mouseMoveEvent(self, ev):  # noqa: N802
         lat, lon = unproject(self.mapToScene(ev.position().toPoint()))
@@ -805,6 +858,8 @@ class RiskMapView(QGraphicsView):
         painter.drawLine(QPointF(0, c.y()), QPointF(vw, c.y()))
         painter.drawLine(QPointF(c.x(), 0), QPointF(c.x(), vh))
 
+        if isinstance(self.itemAt(c.toPoint()), _Marker):
+            return  # the facility card is shown instead; the read-out would sit underneath it
         scene_pt = self.mapToScene(c.toPoint())
         lat, lon = unproject(scene_pt)
         # LRI ... PDI keeps the Latin DMS run intact inside Arabic text

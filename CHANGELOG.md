@@ -7,12 +7,18 @@
 - Add a show/hide eye to every password field (login, new account, change password, admin reset, unlock). The password is hidden again when the field is cleared or the window closes.
 - Add a maximize button to the large dialogs (users, audit log, facility, history, register, settings, backup, response, what-if, overlays).
 - Give the login window minimize and maximize buttons; when maximized it shows a softly blurred map of Libya (public geography only, no facilities or sources) behind a centred login card.
+- Show a full facility card when the mouse rests on a facility on the map: assessment, operator, coordinates, security, notes, every source, population, last inspection, nearby sensitive sites and responders. The coordinate read-out is hidden over a facility so the two do not overlap.
+- Add a map button (and View menu item, Ctrl+0) that returns the map to the whole of Libya after zooming.
+- Escape facility names and cities shown in the details panel.
 
 ### العربية
 
 - إضافة زر العين لإظهار أو إخفاء كلمة المرور في كل حقولها (الدخول، الحساب الجديد، تغيير كلمة المرور، إعادة تعيين المدير، فك القفل). تعود كلمة المرور مخفية عند مسح الحقل أو إغلاق النافذة.
 - إضافة زر التكبير إلى النوافذ الكبيرة (المستخدمون، سجل التدقيق، المنشأة، السجل التاريخي، السجل الوطني، الإعدادات، النسخ الاحتياطي، الاستجابة، ماذا لو، الطبقات).
 - إضافة زري التصغير والتكبير لنافذة الدخول؛ عند التكبير تظهر خريطة ليبيا مموهة قليلاً (جغرافيا عامة فقط دون منشآت أو مصادر) خلف بطاقة الدخول في الوسط.
+- عرض بطاقة كاملة للمنشأة عند وقوف المؤشر عليها في الخريطة: التقييم، والجهة المشغلة، والإحداثيات، وإجراءات الأمن، والملاحظات، وكل المصادر، والسكان، وآخر تفتيش، والمرافق الحساسة وجهات الاستجابة القريبة. يُخفى مربع الإحداثيات فوق المنشأة حتى لا يتداخلا.
+- إضافة زر على الخريطة (وأمر في قائمة العرض، Ctrl+0) يعيد الخريطة لعرض ليبيا كاملة بعد التكبير أو التصغير.
+- معالجة أسماء المنشآت والمدن قبل عرضها في لوحة التفاصيل حتى لا تُفسَّر كتنسيق.
 
 ## v0.3.0 — P4 features (unreleased)
 

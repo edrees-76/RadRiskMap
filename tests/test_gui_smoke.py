@@ -212,3 +212,28 @@ def test_data_quality_card_updates_for_notes_sources_and_inspections(window):
     window.refresh()
     assert values["dq_inspections"].text() == "0"
     assert window.db.facilities()[0].notes == note
+
+
+def test_facility_card_on_hover_shows_full_details(window):
+    from radriskmap.core.model import Facility
+    fac = window.db.save(Facility("Fictional <card> facility", 32.5, 13.2, operator="Fictional operator",
+                                  notes="fictional note", sources=[Source("Cs-137", 2, serial="SN-9")]))
+    window.refresh(select_id=fac.id)
+    card = window.map.card_provider(fac.id)
+    for text in ("Fictional &lt;card&gt; facility", "Fictional operator", "32.50000", "13.20000",
+                 "Cs-137", "SN-9", "fictional note"):
+        assert text in card
+    assert window.map.card_provider(-1) == ""
+
+
+def test_home_button_and_ctrl_0_restore_whole_country_view(window, qtbot):
+    window.map.fit_country()
+    home = window.map.transform().m11()
+    window.map.scale(8, 8)
+    qtbot.mouseClick(window.map.home_button, Qt.LeftButton)
+    assert window.map.transform().m11() == home
+    assert window.map.home_button.isVisible()
+    window.map.scale(0.5, 0.5)
+    action = next(a for a in window.findChildren(type(window.a_zoom)) if a.shortcut().toString() == "Ctrl+0")
+    action.trigger()
+    assert window.map.transform().m11() == home and window.tabs.currentWidget() is window.map

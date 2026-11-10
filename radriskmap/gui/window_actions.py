@@ -68,6 +68,7 @@ class WindowActions:
         m.addAction(act("act_demo", self.load_demo, perm="edit"))
 
         m = mb.addMenu(tr("menu_view"))
+        m.addAction(act("act_map_home", self.show_whole_country, "Ctrl+0"))
         m.addAction(act("act_overlays", self.show_overlays, "Ctrl+Shift+H"))
         m.addAction(act("act_clear_plan", self.map.clear_plan))
         m.addSeparator()
