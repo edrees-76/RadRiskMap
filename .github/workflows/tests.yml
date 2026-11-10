@@ -24,10 +24,11 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements*.txt
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install PySide6 numpy openpyxl cryptography pytest
+          python -m pip install -r requirements-dev.txt
       - name: Import the GUI (catches broken imports in modules the tests do not load)
         run: python -c "import radriskmap.gui.app"
       - name: Run tests
