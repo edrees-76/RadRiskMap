@@ -355,3 +355,90 @@ def test_help_category_and_calculator_menu_open_their_tabs(window, monkeypatch):
     for key in ("act_method", "act_categories", "act_calculator"):
         actions[tr(key)].trigger()
     assert seen == [0, 1, 2]
+
+
+def _report_fictional_theft(window):
+    from datetime import datetime
+
+    from radriskmap.core.model import Facility
+    fac = window.db.save(Facility("Fictional depot", 32.876543, 13.187654, sources=[
+        Source("Co-60", 8000, unit="Ci", ref_date=date(2002, 10, 4), serial="FX-77")]))
+    window.refresh(select_id=fac.id)
+    iid = window.db.report_incident(fac, fac.sources[0], "stolen", datetime(2026, 11, 10, 9, 30),
+                                    32.876543, 13.187654, circumstances="Fictional theft")
+    window.refresh()
+    return fac, iid
+
+
+def test_report_dialog_starts_emergency_mode(window, qtbot):
+    from radriskmap.core.model import Facility
+    from radriskmap.gui.incident_dialogs import ReportIncidentDialog
+    fac = window.db.save(Facility("Fictional site", 32.5, 13.5, sources=[
+        Source("Ir-192", 1, ref_date=date(2026, 10, 1), serial="FX-9", mobile=True)]))
+    window.db.add_location(fac.sources[0], fac, 32.6, 13.6, "fictional field job")
+    window.refresh(select_id=fac.id)
+    assert window.banner.isHidden() and not window.map._incidents
+    dialog = ReportIncidentDialog(window, fac.id)
+    qtbot.addWidget(dialog)
+    assert dialog.where.currentIndex() == 1 and dialog.lat.value() == 32.6  # last field location
+    dialog.set_location(32.7, 13.7)  # as if picked on the map
+    assert not dialog.lat.isHidden() and dialog.lat.isEnabled() and dialog.lat.value() == 32.7
+    dialog.accept()
+    assert window.db.incidents(open_only=True)[0]["lat"] == 32.7
+    assert not window.banner.isHidden() and "FX-9" in window.banner.label.text()
+    assert window.map.incident_ids() and window.map._pulse_timer.isActive()
+    from radriskmap.gui.dashboard import alerts
+    assert alerts(window)[0][0] == "al_emergency"
+    assert window.items[0][1].category is None or window.items[0][1].aggregate_ad == 0  # the source is gone
+
+
+def test_incident_sheet_pdf_is_guarded_rounded_and_audited(window, tmp_path):
+    import json
+
+    from radriskmap.gui.incident_dialogs import save_sheet_pdf, sheet_html
+    _, iid = _report_fictional_theft(window)
+    inc = window.db.incident(iid)
+    html = sheet_html(window, inc, 2)
+    assert "32.88° N, 13.19° E" in html and "32.87654" not in html and "FX-77" in html
+    assert "<b>2</b>" in html  # Co-60 from 2002: category 2 in 2026
+    out = tmp_path / "sheet.pdf"
+    save_sheet_pdf(window, window, inc, path=out, decimals=2)
+    assert out.read_bytes().startswith(b"%PDF")
+    entry = window.db.audit(1)[0]
+    assert entry["action"] == "incident_pdf" and json.loads(entry["details"])["decimal_places"] == 2
+
+
+def test_register_and_closing_end_emergency_mode(window, qtbot, monkeypatch):
+    from radriskmap.gui import incident_dialogs
+    from radriskmap.gui.incident_dialogs import CloseIncidentDialog, IncidentsDialog
+    fac, iid = _report_fictional_theft(window)
+    reg = IncidentsDialog(window, iid)
+    qtbot.addWidget(reg)
+    assert reg.table.rowCount() == 1 and reg.b_close.isEnabled()
+    dialog = CloseIncidentDialog(window, window.db.incident(iid))
+    qtbot.addWidget(dialog)
+    monkeypatch.setattr(incident_dialogs.QMessageBox, "warning", lambda *a, **k: None)
+    dialog.accept()  # no note: stays open
+    assert window.db.incident(iid)["state"] == "open"
+    dialog.note.setPlainText("Recovered (fictional)")
+    dialog.accept()
+    assert window.db.incident(iid)["state"] == "found" and window.banner.isHidden()
+    assert not window.map._incidents and not window.map._pulse_timer.isActive()
+    assert window._find(fac.id)[0].sources[0].status == "stored"
+
+
+def test_only_admins_close_incidents():
+    from radriskmap.secure import PERMISSIONS
+    assert "close_incident" in PERMISSIONS["admin"]
+    assert "close_incident" not in PERMISSIONS["analyst"] | PERMISSIONS["viewer"]
+    assert "edit" in PERMISSIONS["analyst"]  # analysts can report
+
+
+def test_lost_source_status_is_locked_in_the_facility_dialog(window, qtbot):
+    from radriskmap.gui.facility_dialog import FacilityDialog
+    fac, _ = _report_fictional_theft(window)
+    dialog = FacilityDialog(window._find(fac.id)[0], window.cfg, window)
+    qtbot.addWidget(dialog)
+    status = dialog.table.cellWidget(0, 7)
+    assert status.currentData() == "stolen" and not status.isEnabled()
+    assert dialog._sources()[0].status == "stolen"

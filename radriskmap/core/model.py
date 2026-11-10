@@ -11,6 +11,9 @@ SECURITY_STATUS = ("adequate", "partial", "inadequate")
 THREAT_LEVELS = ("low", "medium", "high")
 FORMS = ("sealed", "dispersible")
 SOURCE_STATUS = ("in_use", "stored", "disused")
+# set only through an incident report (Emergency menu), never by editing or import
+MISSING_STATUS = ("lost", "stolen")
+ALL_SOURCE_STATUS = SOURCE_STATUS + MISSING_STATUS
 
 
 @dataclass
@@ -42,3 +45,8 @@ class Facility:
     notes: str = ""
     sources: list[Source] = field(default_factory=list)
     id: int | None = None
+
+
+def held(sources: list[Source]) -> list[Source]:
+    """Sources still at the facility: lost or stolen ones are no longer there."""
+    return [s for s in sources if s.status not in MISSING_STATUS]

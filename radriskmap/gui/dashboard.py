@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QLabel, QTreeWidg
 from ..core.risk import LEVEL_COLORS, LEVELS
 from ..data_quality import summarize
 from . import theme
-from .i18n import is_rtl, level, tr
+from .i18n import enum, is_rtl, level, tr
 
 APPROX_MARK = "Approximate location"
 INSPECTION_DUE_DAYS = 365
@@ -53,6 +53,10 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
     last_loc = {}
     for r in db.last_locations():
         last_loc[(r["serial"], r["nuclide"])] = r["ts"]
+    for inc in db.incidents(open_only=True):
+        out.append(("al_emergency", inc["facility_id"],
+                    f"{enum(inc['kind'])}: {inc['nuclide']} {inc['serial'] or '—'} — {inc['facility']}"
+                    f" ({inc['discovered'].replace('T', ' ')})"))
     for f, r in window.items:
         if f.sources and r.level == "very_high":
             out.append(("al_very_high", f.id, f.name))
@@ -82,7 +86,7 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
 
 class Dashboard(QWidget):
     facilityClicked = Signal(int)
-    GROUPS = ("al_very_high", "al_overdue", "al_disused", "al_mobile", "al_never_inspected", "al_old_inspection",
+    GROUPS = ("al_emergency", "al_very_high", "al_overdue", "al_disused", "al_mobile", "al_never_inspected", "al_old_inspection",
               "al_approx", "al_method")
 
     def __init__(self, window):
@@ -164,7 +168,7 @@ class Dashboard(QWidget):
             font = QFont(g.font(0))
             font.setBold(True)
             g.setFont(0, font)
-            if key in ("al_very_high", "al_overdue"):
+            if key in ("al_emergency", "al_very_high", "al_overdue"):
                 g.setForeground(0, QBrush(QColor(theme.css("error"))))
             for fid, text in rows:
                 it = QTreeWidgetItem([text])

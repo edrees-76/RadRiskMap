@@ -19,8 +19,16 @@ def source_identity_baseline(con: sqlite3.Connection) -> None:
     con.execute("SELECT id, facility_id FROM sources LIMIT 0")
 
 
+def incident_register(con: sqlite3.Connection) -> None:
+    """Version 3: lost / stolen source incidents (table created by the schema script).
+
+    Older programs refuse a version-3 file instead of mishandling "lost" / "stolen" sources.
+    """
+    con.execute("SELECT id, state FROM incidents LIMIT 0")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
-    source_identity_baseline, migrate_audit_chain,
+    source_identity_baseline, migrate_audit_chain, incident_register,
 )
 
 

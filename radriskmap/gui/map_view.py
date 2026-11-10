@@ -9,7 +9,7 @@ import math
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
@@ -125,11 +125,40 @@ class _Marker(QGraphicsEllipseItem):
         return path
 
 
+INCIDENT_COLOR = "#e03131"
+INCIDENT_PX = 18
+
+
+class _IncidentMarker(QGraphicsEllipseItem):
+    """Last known location of a lost / stolen source (open incident); pulses in the foreground."""
+
+    def __init__(self, incident_id: int, lat: float, lon: float, card: str):
+        r = INCIDENT_PX / 2
+        super().__init__(-r, -r, INCIDENT_PX, INCIDENT_PX)
+        self.incident_id = incident_id
+        self.card = card
+        self.setBrush(QColor(INCIDENT_COLOR))
+        pen = QPen(QColor("#ffffff"), 3)
+        self.setPen(pen)
+        self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+        self.setPos(project(lat, lon))
+        self.setZValue(40)  # above every facility
+
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        return super().boundingRect().united(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
+
+    def shape(self) -> QPainterPath:
+        path = QPainterPath()
+        path.addEllipse(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
+        return path
+
+
 class RiskMapView(QGraphicsView):
     facilityClicked = Signal(int)
     facilityDoubleClicked = Signal(int)  # zoom to that facility
     facilityMenuRequested = Signal(int, QPoint)  # right-click on a facility: details, zoom, edit ...
     locationPicked = Signal(float, float)
+    incidentMenuRequested = Signal(int, QPoint)  # right-click on an open incident
     cursorMoved = Signal(float, float)
 
     def __init__(self, parent=None):
@@ -163,7 +192,13 @@ class RiskMapView(QGraphicsView):
         self._no_foreground = False
         # full facility card shown on hover; set by the main window (it knows inspections etc.)
         self.card_provider: Callable[[int], str] | None = None
-        self._hover_fid: int | None = None
+        self._hover_fid: object = None  # facility id, or ("incident", id)
+        self._incidents: list[_IncidentMarker] = []
+        self._pulse = 0
+        # the pulse is painted over the cached scene: no scene change, no slow redraw
+        self._pulse_timer = QTimer(self)
+        self._pulse_timer.setInterval(350)
+        self._pulse_timer.timeout.connect(self._next_pulse)
         self.home_button = QToolButton(self)
         self.home_button.setObjectName("map_home")
         self.home_button.setIcon(_home_icon())
@@ -304,6 +339,53 @@ class RiskMapView(QGraphicsView):
             it.setVisible(self._layers["mobile"])
             self.scene().addItem(it)
             self._mobile_items.append(it)
+
+    def set_incidents(self, rows) -> None:
+        """Open incidents: (incident id, lat, lon, hover card html)."""
+        for it in self._incidents:
+            self.scene().removeItem(it)
+        self._incidents = []
+        for iid, lat, lon, card in rows:
+            it = _IncidentMarker(iid, lat, lon, card)
+            self.scene().addItem(it)
+            self._incidents.append(it)
+        if self._incidents:
+            self._pulse_timer.start()
+        else:
+            self._pulse_timer.stop()
+
+    def fit_incidents(self) -> None:
+        """All open incidents in view (a close view for a single one)."""
+        if not self._incidents:
+            return
+        if len(self._incidents) == 1:
+            lat, lon = unproject(self._incidents[0].pos())
+            self.zoom_to(Facility(name="", lat=lat, lon=lon), 3000)
+            return
+        r = QRectF(self._incidents[0].pos(), self._incidents[0].pos())
+        for it in self._incidents[1:]:
+            r = r.united(QRectF(it.pos(), it.pos()))
+        self.fitInView(r.adjusted(-30_000, -30_000, 30_000, 30_000), Qt.KeepAspectRatio)
+        self._view_changed()
+
+    def incident_ids(self) -> list[int]:
+        return [it.incident_id for it in self._incidents]
+
+    def _next_pulse(self) -> None:
+        self._pulse = (self._pulse + 1) % 4
+        self.viewport().update()
+
+    def _draw_pulse(self, painter: QPainter) -> None:
+        for it in self._incidents:
+            c = QPointF(self.mapFromScene(it.pos()))
+            for k in range(2):
+                step = (self._pulse + 2 * k) % 4
+                color = QColor(INCIDENT_COLOR)
+                color.setAlpha(220 - 50 * step)
+                painter.setPen(QPen(color, 2.5))
+                painter.setBrush(Qt.NoBrush)
+                r = INCIDENT_PX / 2 + 5 + 5 * step
+                painter.drawEllipse(c, r, r)
 
     def fit_overlay(self, ov) -> None:
         b = ov.bounds()
@@ -685,15 +767,21 @@ class RiskMapView(QGraphicsView):
     def viewportEvent(self, ev):  # noqa: N802
         if ev.type() == QEvent.ToolTip and self.card_provider is not None:
             item = self.itemAt(ev.pos())
-            if isinstance(item, _Marker):
+            html = ""
+            if isinstance(item, _IncidentMarker):
+                html = item.card
+            elif isinstance(item, _Marker):
                 html = self.card_provider(item.facility_id)
-                if html:
-                    QToolTip.showText(ev.globalPos(), html, self.viewport())
-                    return True
+            if html:
+                QToolTip.showText(ev.globalPos(), html, self.viewport())
+                return True
         return super().viewportEvent(ev)
 
     def contextMenuEvent(self, ev):  # noqa: N802
         item = self.itemAt(ev.pos())
+        if isinstance(item, _IncidentMarker) and not self._picking:
+            self.incidentMenuRequested.emit(item.incident_id, ev.globalPos())
+            return
         if isinstance(item, _Marker) and not self._picking:
             self.facilityMenuRequested.emit(item.facility_id, ev.globalPos())
             return
@@ -710,11 +798,20 @@ class RiskMapView(QGraphicsView):
     def _hover_card(self, ev) -> None:
         """Show the facility card as soon as the mouse reaches a facility (no tooltip delay)."""
         item = self.itemAt(ev.position().toPoint())
-        fid = item.facility_id if isinstance(item, _Marker) and not ev.buttons() else None
-        if fid == self._hover_fid:
+        key: object = None
+        if not ev.buttons():
+            if isinstance(item, _IncidentMarker):
+                key = ("incident", item.incident_id)
+            elif isinstance(item, _Marker):
+                key = item.facility_id
+        if key == self._hover_fid:
             return
-        self._hover_fid = fid
-        html = self.card_provider(fid) if fid is not None and self.card_provider is not None else ""
+        self._hover_fid = key
+        html = ""
+        if isinstance(item, _IncidentMarker) and key is not None:
+            html = item.card
+        elif isinstance(key, int) and self.card_provider is not None:
+            html = self.card_provider(key)
         if html:
             QToolTip.showText(ev.globalPosition().toPoint(), html, self.viewport())
         else:
@@ -846,6 +943,7 @@ class RiskMapView(QGraphicsView):
         if self._layers["grid"]:
             self._draw_grid_labels(painter, rtl)
         self._draw_cursor(painter, rtl)
+        self._draw_pulse(painter)
         painter.restore()
 
     def _tag(self, painter: QPainter, x: float, y: float, text: str, align: str) -> None:
@@ -892,7 +990,7 @@ class RiskMapView(QGraphicsView):
         painter.drawLine(QPointF(0, c.y()), QPointF(vw, c.y()))
         painter.drawLine(QPointF(c.x(), 0), QPointF(c.x(), vh))
 
-        if isinstance(self.itemAt(c.toPoint()), _Marker):
+        if isinstance(self.itemAt(c.toPoint()), (_Marker, _IncidentMarker)):
             return  # the facility card is shown instead; the read-out would sit underneath it
         scene_pt = self.mapToScene(c.toPoint())
         lat, lon = unproject(scene_pt)
