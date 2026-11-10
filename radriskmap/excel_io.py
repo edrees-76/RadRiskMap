@@ -20,7 +20,7 @@ from .core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURC
                          THREAT_LEVELS, Facility, Source)
 from .core.nuclides import NUCLIDES, UNITS
 from .core.validate import ValidationError, validate_facility
-from .gui.i18n import ENUMS, tr
+from .gui.i18n import ENUMS, language, tr
 
 # key, English header, Arabic header, allowed values (None = free / numeric)
 # start of the note on facilities placed at their city because coordinates were missing
@@ -117,13 +117,25 @@ class ImportResult:
     rows: int = 0
     approximate: int = 0  # facilities placed at their city because coordinates were missing
     warnings: list[tuple[int, str]] = field(default_factory=list)
+    assumptions: list[tuple[int, dict[str, str]]] = field(default_factory=list)
 
     def review_lines(self) -> list[str]:
-        return [tr("import_warning", row=row, warning=tr(key)) for row, key in self.warnings]
+        return ([assumption_note(row, values) for row, values in self.assumptions]
+                + [tr("import_warning", row=row, warning=tr(key)) for row, key in self.warnings])
 
     @property
     def n_sources(self) -> int:
         return sum(len(f.sources) for f in self.facilities)
+
+
+def assumption_note(row: int, values: dict[str, str]) -> str:
+    labels = {k: ar if language() == "ar" else en for k, en, ar, _ in COLUMNS}
+    detail = "; ".join(f"{labels[k]}={_label(v, language())}" for k, v in values.items())
+    return tr("import_assumptions", row=row, detail=detail)
+
+
+def _missing(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
 
 
 # element names / spellings met in registers -> library symbol
@@ -208,7 +220,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         vals = {}
         for k, opts in allowed.items():
             raw = rec.get(k)
-            if raw in (None, ""):
+            if _missing(raw):
                 continue
             code = _enum(raw, opts)
             if code is None and k == "status":
@@ -221,7 +233,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         nuc = nuclide_code(rec.get("nuclide"))
         if nuc is None:
             errs.append("nuclide")
-        ref = _date(rec.get("ref_date")) if rec.get("ref_date") not in (None, "") else date.today()
+        ref = _date(rec.get("ref_date")) if not _missing(rec.get("ref_date")) else date.today()
         if ref is None:
             errs.append("date")
         if errs:
@@ -239,6 +251,14 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         except ValidationError as e:
             res.errors.extend((r, error) for error in e.errors)
             continue
+        defaults = {"type": "other", "setting": "urban", "security": "partial", "threat": "low",
+                    "incidents": "no", "unit": default_unit, "ref_date": date.today().isoformat(),
+                    "form": "sealed", "mobile": "no", "status": "in_use"}
+        assumed = {k: v for k, v in defaults.items() if _missing(rec.get(k))}
+        if approx:
+            assumed.update(lat=str(lat), lon=str(lon))
+        if assumed:
+            res.assumptions.append((r, assumed))
         key = (_norm(name), round(lat, 4), round(lon, 4))
         fac = groups.get(key)
         if fac is None:
@@ -253,6 +273,13 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
                 security=vals.get("security") or "partial", threat=vals.get("threat") or "low",
                 incidents=vals.get("incidents") == "yes", notes=notes)
             groups[key] = fac
+        for k in ("type", "setting", "security", "threat"):
+            if k in assumed:
+                assumed[k] = getattr(fac, k)
+        if "incidents" in assumed:
+            assumed["incidents"] = "yes" if fac.incidents else "no"
+        if assumed:
+            fac.notes = (fac.notes + "\n" if fac.notes else "") + assumption_note(r, assumed)
         fac.sources.extend(candidate.sources)
     res.facilities = list(groups.values())
     return res

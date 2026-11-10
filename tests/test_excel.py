@@ -77,6 +77,23 @@ def test_missing_columns(tmp_path):
     assert res.errors and res.errors[0][1].startswith("missing_columns")
 
 
+def test_defaults_are_traced_per_row_and_kept_in_notes(tmp_path):
+    rec = dict(name="A", lat=32, lon=13, nuclide="Co-60", activity=1)
+    res = excel_io.build_facilities([(2, rec), (3, {**rec, "ref_date": "2020-01-01"})])
+    assert len(res.assumptions) == 2
+    row, values = res.assumptions[0]
+    assert row == 2 and values["ref_date"] == date.today().isoformat()
+    assert values["security"] == "partial" and values["setting"] == "urban"
+    assert "ref_date" not in res.assumptions[1][1]
+    assert len(res.review_lines()) == 2
+    notes = res.facilities[0].notes
+    assert all(line in notes for line in res.review_lines())
+    p = tmp_path / "roundtrip.xlsx"
+    excel_io.write_workbook(p, res.facilities, "en")
+    back = excel_io.read_workbook(p)
+    assert not back.assumptions and back.facilities[0].notes == notes
+
+
 @pytest.mark.parametrize("raw,code", [
     ("Cs-137", "Cs-137"), ("Cs137", "Cs-137"), ("137Cs", "Cs-137"), ("Cesium 137", "Cs-137"),
     ("caesium-137", "Cs-137"), ("Co 60", "Co-60"), ("Am-Be", "Am-241/Be"), ("AmBe 241", "Am-241/Be"),
