@@ -11,6 +11,10 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "unsaved_badge": "Unsaved changes — recover…",
+        "unsaved_warning": "Changes have not been saved. Retry or save an encrypted copy before leaving.",
+        "retry_save": "Retry save",
+        "save_copy": "Save a copy as…",
         "app_name": "RadRiskMap",
         "app_subtitle": "National Radiological Risk Map — Libya",
         "menu_file": "&File",
@@ -563,6 +567,10 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "unsaved_badge": "تغييرات غير محفوظة — استعادة…",
+        "unsaved_warning": "لم تُحفظ التغييرات. أعد محاولة الحفظ أو احفظ نسخة مشفرة قبل المغادرة.",
+        "retry_save": "إعادة محاولة الحفظ",
+        "save_copy": "حفظ نسخة باسم…",
         "app_name": "RadRiskMap",
         "app_subtitle": "الخريطة الوطنية للمخاطر الإشعاعية — ليبيا",
         "menu_file": "&ملف",

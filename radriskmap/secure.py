@@ -135,6 +135,7 @@ class SecureStore:
         self._key = data_key
         self._ciphertext, self._header_bytes, self._nonce = ciphertext, header_bytes, nonce
         self.upgraded = False  # a 0.1 account got its key pair at log-in: save to keep it
+        self.dirty = False
 
     # ------------------------------------------------------------------ open / create
     @classmethod
@@ -216,6 +217,7 @@ class SecureStore:
         Refuses (ConcurrentModificationError) when the file on disk is no longer the version
         this store read or last wrote: someone else saved it in the meantime.
         """
+        self.dirty = True
         if self._key is None:
             raise AuthError("not logged in")
         if self._nonce:
@@ -240,6 +242,25 @@ class SecureStore:
                 os.remove(tmp)
             raise
         self._ciphertext, self._header_bytes, self._nonce = ct, header_bytes, nonce
+        self.dirty = False
+
+    def save_copy(self, con: sqlite3.Connection, path: Path) -> None:
+        """Recover pending edits to a new encrypted file; never overwrite a destination."""
+        import copy
+        path = Path(path)
+        if path.suffix.lower() != ".rrm":
+            raise ValueError("expected .rrm")
+        clone = copy.copy(self)
+        clone.path, clone._nonce = path, b""
+        # Reserve exclusively before the atomic encrypted write.
+        with path.open("xb"):
+            pass
+        try:
+            clone.save(con)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        self.dirty = False
 
     # ------------------------------------------------------------------ users
     def user(self, username: str) -> User | None:

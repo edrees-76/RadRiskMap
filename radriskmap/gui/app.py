@@ -9,7 +9,7 @@ from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer,
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-                               QMenu, QMessageBox, QSplitter, QTableWidget, QTableWidgetItem,
+                               QMenu, QMessageBox, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
                                QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
 from .. import excel_io, export
@@ -154,6 +154,9 @@ class MainWindow(QMainWindow):
         self.ro_label.setStyleSheet("background:#fff3bf;color:#5c3c00;padding:1px 8px;border-radius:3px;")
         self.ro_label.setVisible(False)
         self.statusBar().addPermanentWidget(self.ro_label)
+        self.dirty_label = QPushButton()
+        self.dirty_label.clicked.connect(lambda: self._recover_save(not self.session.read_only))
+        self.statusBar().addPermanentWidget(self.dirty_label)
         self.credit_label = QLabel(tr("credit_status"))
         self.credit_label.setStyleSheet(f"color:{theme.css('muted')};")
         self.statusBar().addPermanentWidget(self.coord_label)
@@ -296,6 +299,9 @@ class MainWindow(QMainWindow):
     def set_session(self, session: Session) -> None:
         if self.session and self.session is not session:
             self.session.db.log("logout")
+            if not self._allow_leave():
+                session.close()
+                return
             self.session.close()
         self.session, self.db = session, session.db
         if not session.read_only:
@@ -320,6 +326,8 @@ class MainWindow(QMainWindow):
         return self.session is not None and self.session.can(permission)
 
     def _update_title(self) -> None:
+        self.dirty_label.setText(tr("unsaved_badge") if self.session.store.dirty else "")
+        self.dirty_label.setVisible(self.session.store.dirty)
         ro = f"  — {tr('read_only_title')}" if self.session.read_only else ""
         self.setWindowTitle(f"{tr('app_name')} — {tr('app_subtitle')}  [{self.session.path.name}]{ro}")
         self.ro_label.setVisible(self.session.read_only)
@@ -340,8 +348,41 @@ class MainWindow(QMainWindow):
             self.session.store.save(con)
         except secure.ConcurrentModificationError:
             self._go_read_only(tr("err_concurrent"))
+            self._recover_save(False)
         except OSError as e:  # network folder unreachable, disk full ...
             QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
+            self._recover_save(True)
+        self._update_title()
+
+    def _recover_save(self, retry: bool) -> None:
+        self._update_title()
+        box = QMessageBox(QMessageBox.Warning, tr("lock_title"), tr("unsaved_warning"), parent=self)
+        again = box.addButton(tr("retry_save"), QMessageBox.AcceptRole) if retry else None
+        copy = box.addButton(tr("save_copy"), QMessageBox.ActionRole)
+        cancel = box.addButton(tr("btn_cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        if again is not None and box.clickedButton() is again:
+            self._guarded_save(self.db.con)
+        elif box.clickedButton() is copy:
+            self._save_copy()
+
+    def _save_copy(self) -> None:
+        p, _ = QFileDialog.getSaveFileName(self, tr("save_copy"),
+                                           str(self.session.path.with_stem(self.session.path.stem + "-copy")),
+                                           "RadRiskMap (*.rrm)")
+        if p:
+            try:
+                self.session.store.save_copy(self.db.con, Path(p).with_suffix(".rrm"))
+            except OSError as e:
+                QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
+        self._update_title()
+
+    def _allow_leave(self) -> bool:
+        if not self.session.store.dirty:
+            return True
+        self._recover_save(not self.session.read_only)
+        return not self.session.store.dirty
 
     def lock_screen(self) -> None:
         """Hide the data and ask for the password again (automatic lock)."""
@@ -383,6 +424,8 @@ class MainWindow(QMainWindow):
             m.menuAction().setVisible(self.can("users"))
 
     def _switch(self, path: Path) -> None:
+        if not self._allow_leave():
+            return
         session = open_session(path, self)
         if session:
             self.set_session(session)
@@ -421,9 +464,16 @@ class MainWindow(QMainWindow):
             self.logout()
 
     def logout(self) -> None:
+        if not self._allow_leave():
+            self.show()
+            return
         self.idle.stop()
         self._closing_for = "logout"
         self.session.db.log("logout")
+        if not self._allow_leave():
+            self._closing_for = None
+            self.idle.restart()
+            return
         self.logoutRequested.emit()
 
     def change_password(self) -> None:
@@ -808,6 +858,9 @@ class MainWindow(QMainWindow):
         AboutDialog(self).exec()
 
     def closeEvent(self, ev):  # noqa: N802
+        if self._closing_for is None and not self._allow_leave():
+            ev.ignore()
+            return
         # the window's X button or File > Exit: ask first (not when logging out or rebuilding)
         if self._closing_for is None and not os.environ.get("RADRISKMAP_NO_EXIT_CONFIRM")                 and not self._ask("act_exit", "confirm_exit", "act_exit"):
             ev.ignore()
@@ -816,6 +869,10 @@ class MainWindow(QMainWindow):
             self.idle.stop()
         if self.session and self._closing_for is None:
             self.session.db.log("logout")
+            if not self._allow_leave():
+                self.idle.restart()
+                ev.ignore()
+                return
             self.session.close()
         super().closeEvent(ev)
 
