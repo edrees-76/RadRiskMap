@@ -781,9 +781,9 @@ class MainWindow(QMainWindow):
 
     # ================================================================ Excel
     def _xlsx_path(self, save: bool, name: str) -> Path | None:
-        start = str(self.db.path.with_name(name))
         if save:
-            p, _ = QFileDialog.getSaveFileName(self, tr("tb_export"), start, "Excel (*.xlsx)")
+            p, _ = QFileDialog.getSaveFileName(self, tr("tb_export"), str(self.db.path.with_name(name)),
+                                               "Excel (*.xlsx)")
         else:
             p, _ = QFileDialog.getOpenFileName(self, tr("act_import_xlsx").replace("&", ""),
                                                str(self.db.path.parent), "Excel (*.xlsx *.xlsm)")
