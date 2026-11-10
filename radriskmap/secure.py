@@ -42,7 +42,8 @@ MAGIC = b"RRM1\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
 ROLES = ("admin", "analyst", "viewer")
 MIN_PASSWORD = 8
-SCRYPT_N = 2 ** 15
+LEGACY_SCRYPT_N = 2 ** 15
+SCRYPT_N = 2 ** 17
 
 
 class AuthError(Exception):
@@ -97,7 +98,7 @@ class User:
     salt: str = ""
     nonce: str = ""      # version 0.1: data key wrapped with the password key
     wrapped: str = ""
-    n: int = SCRYPT_N
+    n: int = LEGACY_SCRYPT_N  # files omitting n used the original cost
     pub: str = ""        # X25519 public key
     priv_nonce: str = ""
     priv: str = ""       # X25519 private key, encrypted with the password key
@@ -191,9 +192,22 @@ class SecureStore:
         if plain:
             con.deserialize(plain)
         self._key = key
-        if not user.priv:  # version 0.1 account: give it a key pair now
+        if user.n < SCRYPT_N:
+            # Rewrap the existing private key; do not rotate the user's identity
+            # or the shared data key. Persist on the next authorized store save.
+            salt = os.urandom(16)
+            new_kek = _kek(password, salt, SCRYPT_N)
+            if user.priv:
+                nonce = os.urandom(12)
+                private = _b64(AESGCM(new_kek).encrypt(nonce, raw, b"priv " + user.username.encode()))
+                user.priv_nonce, user.priv = _b64(nonce), private
+            else:
+                self._set_keys(user, new_kek)
+            user.salt, user.n = _b64(salt), SCRYPT_N
+            self.upgraded = self.dirty = True
+        elif not user.priv:  # version 0.1 account: give it a key pair now
             self._set_keys(user, kek)
-            self.upgraded = True
+            self.upgraded = self.dirty = True
         return con, user
 
     # ------------------------------------------------------------------ save
