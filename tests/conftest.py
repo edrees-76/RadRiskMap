@@ -1,4 +1,11 @@
+import os
+
 import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("RADRISKMAP_NO_SPLASH", "1")
+os.environ.setdefault("RADRISKMAP_NO_AUTOBACKUP", "1")
+os.environ.setdefault("RADRISKMAP_NO_EXIT_CONFIRM", "1")
 
 
 @pytest.fixture(autouse=True)
