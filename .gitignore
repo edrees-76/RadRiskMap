@@ -2,6 +2,10 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.venv/
+build/
+dist/
+*.egg-info/
 
 # build output (rebuilt by build_exe/build.sh and build_installer.sh)
 build_exe/dist/

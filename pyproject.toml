@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "RadRiskMap"
+dynamic = ["version"]
+description = "Offline national radiological risk map and source register for Libya"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{name = "Edrees F. Hery"}]
+dependencies = [
+    "PySide6>=6.8,<7",
+    "numpy>=2.0,<3",
+    "openpyxl>=3.1,<4",
+    "cryptography>=43,<47",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+build = ["pyinstaller>=6,<7"]
+
+[project.scripts]
+radriskmap = "radriskmap.gui.app:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "radriskmap.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["radriskmap*"]
+
+[tool.setuptools.package-data]
+radriskmap = ["core/data/*.json", "geo/data/*.json", "geo/data/*.geojson", "geo/data/*.npz", "gui/assets/*"]

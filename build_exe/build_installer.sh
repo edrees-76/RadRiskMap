@@ -15,6 +15,7 @@ ROOT="$(pwd -W)"
 DIST=build_exe/dist_onedir
 
 if [[ "${1:-}" != "--iss-only" ]]; then
+    python scripts/check_build_lock.py
     python installer/make_wizard_images.py
     python -m PyInstaller --paths . --windowed --onedir --noupx --clean -y --name RadRiskMap \
         --icon "$ROOT/radriskmap/gui/assets/radriskmap.ico" \

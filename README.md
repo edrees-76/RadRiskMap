@@ -59,6 +59,15 @@ training facilities.
 
 ## Building
 
+Use a dedicated Windows Python 3.13 build environment and install
+`python -m pip install -r requirements-lock.txt`. Both executable build scripts
+check installed versions against that fully pinned lock before packaging.
+To refresh the lock intentionally, use `pip-tools` and the command recorded at
+its top, then run the packaging tests. Runtime ranges in `requirements.txt`
+and development ranges in `requirements-dev.txt` match `pyproject.toml`.
+`pip install .` installs the `radriskmap` command; the project version comes from
+`radriskmap.__version__`. The existing executable builds also include the manuals.
+
 ```bash
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
