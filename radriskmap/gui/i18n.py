@@ -11,6 +11,9 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "password_policy": "Use at least {n} characters. Passwords must differ from the username and must not be common passwords.",
+        "err_password_username": "The password must differ from the username.",
+        "err_common_password": "Choose a password that is not common or easily guessed.",
         "act_verify_audit": "Verify audit log",
         "audit_chain_ok": "The audit hash chain is intact.",
         "audit_chain_broken": "The audit chain is broken at row {row} (or a missing row at that position).",
@@ -576,6 +579,9 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "password_policy": "استخدم {n} أحرف على الأقل. يجب أن تختلف كلمة المرور عن اسم المستخدم وألا تكون من كلمات المرور الشائعة.",
+        "err_password_username": "يجب أن تختلف كلمة المرور عن اسم المستخدم.",
+        "err_common_password": "اختر كلمة مرور غير شائعة ويصعب تخمينها.",
         "act_verify_audit": "التحقق من سجل التدقيق",
         "audit_chain_ok": "سلسلة تجزئة سجل التدقيق سليمة.",
         "audit_chain_broken": "سلسلة سجل التدقيق غير سليمة عند الصف {row} أو يوجد صف مفقود في ذلك الموضع.",

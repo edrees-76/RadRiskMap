@@ -42,6 +42,10 @@ MAGIC = b"RRM1\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
 ROLES = ("admin", "analyst", "viewer")
 MIN_PASSWORD = 8
+COMMON_PASSWORDS = frozenset({
+    "password", "password1", "password123", "12345678", "123456789", "1234567890",
+    "qwerty123", "qwertyuiop", "abcdefgh", "11111111", "00000000", "admin123", "letmein123",
+})
 LEGACY_SCRYPT_N = 2 ** 15
 SCRYPT_N = 2 ** 17
 
@@ -284,10 +288,10 @@ class SecureStore:
     def _new_user(self, username: str, display: str, role: str, password: str) -> User:
         if role not in ROLES:
             raise ValueError(role)
-        check_password(password)
         username = username.strip()
         if not username:
             raise ValueError("username")
+        check_password(password, username)
         salt = os.urandom(16)
         u = User(username, display.strip() or username, role, True, _b64(salt), n=SCRYPT_N)
         self._set_keys(u, _kek(password, salt, SCRYPT_N))
@@ -370,9 +374,14 @@ class SecureStore:
         return self.rotate_key()
 
 
-def check_password(password: str) -> None:
+def check_password(password: str, username: str = "") -> None:
     if len(password) < MIN_PASSWORD:
         raise ValueError("short_password")
+    normalized = password.strip().casefold()
+    if username and normalized == username.strip().casefold():
+        raise ValueError("password_username")
+    if normalized in COMMON_PASSWORDS:
+        raise ValueError("common_password")
 
 
 def import_plain(path: Path) -> sqlite3.Connection:

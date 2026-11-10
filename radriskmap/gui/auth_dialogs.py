@@ -83,7 +83,8 @@ def role_name(role: str) -> str:
 
 
 def _password_error(e: ValueError) -> str:
-    return tr(f"err_{e}") if str(e) in ("short_password", "exists", "last_admin", "username") else str(e)
+    return tr(f"err_{e}") if str(e) in ("short_password", "exists", "last_admin", "username",
+                                       "password_username", "common_password") else str(e)
 
 
 # ---------------------------------------------------------------------- dialogs
@@ -122,7 +123,8 @@ class NewAccountDialog(QDialog):
         form.addRow(tr("f_password"), self.pw1)
         form.addRow(tr("f_password2"), self.pw2)
         lay.addLayout(form)
-        hint = QLabel(tr("password_hint", n=secure.MIN_PASSWORD))
+        hint = QLabel(tr("password_policy", n=secure.MIN_PASSWORD))
+        hint.setWordWrap(True)
         hint.setStyleSheet(f"color:{theme.css('muted')};")
         lay.addWidget(hint)
         self.error = QLabel()
@@ -138,9 +140,12 @@ class NewAccountDialog(QDialog):
             self.error.setText(tr("err_username"))
         elif self.pw1.text() != self.pw2.text():
             self.error.setText(tr("err_mismatch"))
-        elif len(self.pw1.text()) < secure.MIN_PASSWORD:
-            self.error.setText(tr("err_short_password"))
         else:
+            try:
+                secure.check_password(self.pw1.text(), self.username.text())
+            except ValueError as e:
+                self.error.setText(_password_error(e))
+                return
             self.accept()
 
     def values(self) -> tuple[str, str, str, str]:
@@ -287,6 +292,9 @@ class ChangePasswordDialog(QDialog):
         form.addRow(tr("f_password"), self.pw1)
         form.addRow(tr("f_password2"), self.pw2)
         lay.addLayout(form)
+        hint = QLabel(tr("password_policy", n=secure.MIN_PASSWORD))
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
         self.error = QLabel()
         self.error.setStyleSheet(f"color:{theme.css('error')};")
         lay.addWidget(self.error)
@@ -404,7 +412,9 @@ class UsersDialog(QDialog):
         u = self._selected()
         if not u:
             return
-        pw, ok = QInputDialog.getText(self, tr("btn_user_password"), tr("f_password"), QLineEdit.Password)
+        pw, ok = QInputDialog.getText(self, tr("btn_user_password"),
+                                     tr("f_password") + "\n" + tr("password_policy", n=secure.MIN_PASSWORD),
+                                     QLineEdit.Password)
         if ok and self._guard(lambda: self.session.store.set_password(u.username, pw)):
             self._commit("user_password_reset", u.username)
 
