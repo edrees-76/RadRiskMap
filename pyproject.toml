@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10"]
+dev = ["pytest>=8,<10", "ruff>=0.14,<1", "mypy>=1.15,<2"]
 build = ["pyinstaller>=6,<7"]
 
 [project.scripts]
@@ -31,3 +31,19 @@ include = ["radriskmap*"]
 
 [tool.setuptools.package-data]
 radriskmap = ["core/data/*.json", "geo/data/*.json", "geo/data/*.geojson", "geo/data/*.npz", "gui/assets/*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["radriskmap/core", "radriskmap/secure.py", "radriskmap/db.py", "radriskmap/lock.py", "radriskmap/backup.py"]
+follow_imports = "silent"
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true

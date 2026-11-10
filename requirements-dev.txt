@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8,<10        # 9.2.0
+ruff>=0.14,<1
+mypy>=1.15,<2

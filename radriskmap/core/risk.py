@@ -4,14 +4,15 @@ scores, and Farmer-style risk classification.  See docs/DESIGN_ar.md §2.
 All weights and thresholds live in :class:`RiskConfig` so a technical
 committee can tune them (``risk_config.json``) without touching code.
 """
+
 from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Optional
 
 from .model import Facility, Source
 from .nuclides import decay_corrected, get_nuclide, to_tbq
@@ -31,21 +32,25 @@ CORDONS = {
 @dataclass
 class RiskConfig:
     category_consequence: dict[str, int] = field(
-        default_factory=lambda: {"1": 5, "2": 4, "3": 3, "4": 2, "5": 1})
+        default_factory=lambda: {"1": 5, "2": 4, "3": 3, "4": 2, "5": 1}
+    )
     setting_modifier: dict[str, int] = field(
-        default_factory=lambda: {"urban": 1, "suburban": 0, "rural": 0, "remote": -1})
+        default_factory=lambda: {"urban": 1, "suburban": 0, "rural": 0, "remote": -1}
+    )
     dispersible_modifier: int = 1
     security_base: dict[str, int] = field(
-        default_factory=lambda: {"adequate": 1, "partial": 3, "inadequate": 4})
+        default_factory=lambda: {"adequate": 1, "partial": 3, "inadequate": 4}
+    )
     threat_modifier: dict[str, int] = field(
-        default_factory=lambda: {"low": 0, "medium": 1, "high": 2})
+        default_factory=lambda: {"low": 0, "medium": 1, "high": 2}
+    )
     mobile_modifier: int = 1
     incident_modifier: int = 1
     # lower bound of L + C for medium, high, very high
     thresholds: list[int] = field(default_factory=lambda: [5, 7, 9])
 
     @classmethod
-    def from_dict(cls, data: dict) -> "RiskConfig":
+    def from_dict(cls, data: dict) -> RiskConfig:
         if not isinstance(data, dict):
             raise ValueError("risk configuration must be an object")
         defaults = asdict(cls())
@@ -65,9 +70,12 @@ class RiskConfig:
                 if any(type(v) is not int or not lo <= v <= hi for v in value.values()):
                     raise ValueError(f"invalid integer/range for {key}")
             elif key == "thresholds":
-                if (not isinstance(value, list) or len(value) != 3
-                        or any(type(v) is not int or not 2 <= v <= 10 for v in value)
-                        or not value[0] < value[1] < value[2]):
+                if (
+                    not isinstance(value, list)
+                    or len(value) != 3
+                    or any(type(v) is not int or not 2 <= v <= 10 for v in value)
+                    or not value[0] < value[1] < value[2]
+                ):
                     raise ValueError("thresholds must be three ascending integers in 2..10")
             elif type(value) is not int or not -3 <= value <= 5:
                 raise ValueError(f"invalid integer/range for {key}")
@@ -75,7 +83,7 @@ class RiskConfig:
         return cls(**values)
 
     @classmethod
-    def from_json(cls, text: str) -> "RiskConfig":
+    def from_json(cls, text: str) -> RiskConfig:
         try:
             return cls.from_dict(json.loads(text))
         except (ValueError, TypeError) as e:
@@ -83,7 +91,7 @@ class RiskConfig:
             return cls()
 
     @classmethod
-    def load(cls, path: Path) -> "RiskConfig":
+    def load(cls, path: Path) -> RiskConfig:
         if not path.exists():
             return cls()
         return cls.from_json(path.read_text(encoding="utf-8"))
@@ -104,12 +112,12 @@ def category_for(ad: float) -> int:
     return 5
 
 
-def source_activity_tbq(src: Source, on: Optional[date] = None) -> float:
+def source_activity_tbq(src: Source, on: date | None = None) -> float:
     nuc = get_nuclide(src.nuclide)
     return decay_corrected(to_tbq(src.activity, src.unit), nuc, src.ref_date, on or date.today())
 
 
-def source_ad(src: Source, on: Optional[date] = None) -> float:
+def source_ad(src: Source, on: date | None = None) -> float:
     return source_activity_tbq(src, on) / get_nuclide(src.nuclide).d_value_tbq
 
 
@@ -120,7 +128,7 @@ def _clamp(v: int) -> int:
 @dataclass
 class FacilityRisk:
     aggregate_ad: float
-    category: Optional[int]  # None when the facility holds no active source
+    category: int | None  # None when the facility holds no active source
     consequence: int
     likelihood: int
     level: str
@@ -142,13 +150,13 @@ class FacilityRisk:
 
 def level_for(score: int, cfg: RiskConfig) -> str:
     level = "low"
-    for name, lower in zip(LEVELS[1:], cfg.thresholds):
+    for name, lower in zip(LEVELS[1:], cfg.thresholds, strict=False):
         if score >= lower:
             level = name
     return level
 
 
-def assess(fac: Facility, cfg: Optional[RiskConfig] = None, on: Optional[date] = None) -> FacilityRisk:
+def assess(fac: Facility, cfg: RiskConfig | None = None, on: date | None = None) -> FacilityRisk:
     cfg = cfg or RiskConfig()
     # disused sources stay in: orphaned/disused material is a prime security concern
     active = fac.sources
@@ -173,19 +181,29 @@ def assess(fac: Facility, cfg: Optional[RiskConfig] = None, on: Optional[date] =
 
 
 # ---------------------------------------------------------------------- what-if
-def what_if(fac: Facility, cfg: Optional[RiskConfig] = None, on: Optional[date] = None, *,
-            security: Optional[str] = None, threat: Optional[str] = None, setting: Optional[str] = None,
-            incidents: Optional[bool] = None, remove: tuple[int, ...] = ()) -> FacilityRisk:
+def what_if(
+    fac: Facility,
+    cfg: RiskConfig | None = None,
+    on: date | None = None,
+    *,
+    security: str | None = None,
+    threat: str | None = None,
+    setting: str | None = None,
+    incidents: bool | None = None,
+    remove: tuple[int, ...] = (),
+) -> FacilityRisk:
     """Risk of ``fac`` after hypothetical changes; ``remove`` lists indexes of sources taken away
     (for example disused sources sent to central storage).  ``fac`` itself is not modified."""
     from dataclasses import replace
+
     changed = replace(
         fac,
         security=fac.security if security is None else security,
         threat=fac.threat if threat is None else threat,
         setting=fac.setting if setting is None else setting,
         incidents=fac.incidents if incidents is None else incidents,
-        sources=[s for i, s in enumerate(fac.sources) if i not in set(remove)])
+        sources=[s for i, s in enumerate(fac.sources) if i not in set(remove)],
+    )
     return assess(changed, cfg, on)
 
 
@@ -193,7 +211,7 @@ def what_if(fac: Facility, cfg: Optional[RiskConfig] = None, on: Optional[date] 
 class Improvement:
     facility: Facility
     now: FacilityRisk
-    secured: FacilityRisk          # security measures made adequate
+    secured: FacilityRisk  # security measures made adequate
     disused_removed: FacilityRisk  # disused sources taken away
     both: FacilityRisk
 
@@ -202,14 +220,22 @@ class Improvement:
         return self.now.score - self.both.score
 
 
-def improvements(items, cfg: Optional[RiskConfig] = None, on: Optional[date] = None) -> list[Improvement]:
+def improvements(
+    items: Iterable[tuple[Facility, FacilityRisk]],
+    cfg: RiskConfig | None = None,
+    on: date | None = None,
+) -> list[Improvement]:
     """Gain of the two standard measures for every facility, largest gain (then highest risk) first."""
     out = []
     for fac, now in items:
         disused = tuple(i for i, s in enumerate(fac.sources) if s.status == "disused")
-        out.append(Improvement(
-            fac, now,
-            what_if(fac, cfg, on, security="adequate"),
-            what_if(fac, cfg, on, remove=disused),
-            what_if(fac, cfg, on, security="adequate", remove=disused)))
+        out.append(
+            Improvement(
+                fac,
+                now,
+                what_if(fac, cfg, on, security="adequate"),
+                what_if(fac, cfg, on, remove=disused),
+                what_if(fac, cfg, on, security="adequate", remove=disused),
+            )
+        )
     return sorted(out, key=lambda m: (-m.best_gain, -m.now.score))

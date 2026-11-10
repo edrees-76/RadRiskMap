@@ -6,6 +6,7 @@ has not been refreshed for ``STALE_S`` seconds (the program was killed or the co
 power) may be taken over.  The lock is advisory: the encrypted store also refuses to overwrite
 a file that changed on disk since it was read (see SecureStore.save).
 """
+
 from __future__ import annotations
 
 import getpass
@@ -52,8 +53,12 @@ def read_lock(db_path: Path) -> LockInfo | None:
     for attempt in range(3):
         try:
             info = LockInfo(**json.loads(p.read_text(encoding="utf-8")))
-            if (any(not isinstance(v, str) for k, v in asdict(info).items() if k != "beat")
-                    or not info.token or type(info.beat) not in (int, float) or not math.isfinite(info.beat)):
+            if (
+                any(not isinstance(v, str) for k, v in asdict(info).items() if k != "beat")
+                or not info.token
+                or type(info.beat) not in (int, float)
+                or not math.isfinite(info.beat)
+            ):
                 raise ValueError("invalid lock")
             return info
         except FileNotFoundError:
@@ -62,13 +67,21 @@ def read_lock(db_path: Path) -> LockInfo | None:
             if attempt == 2:
                 raise OSError(f"unreadable lock: {p}") from e
             time.sleep(0.02)
+    raise OSError(f"unreadable lock: {p}")
 
 
 class FileLock:
     def __init__(self, db_path: Path, user: str, display: str):
         self.path = lock_path(db_path)
-        self.info = LockInfo(user, display, socket.gethostname(), _account(),
-                             datetime.now().isoformat(timespec="seconds"), time.time(), uuid.uuid4().hex)
+        self.info = LockInfo(
+            user,
+            display,
+            socket.gethostname(),
+            _account(),
+            datetime.now().isoformat(timespec="seconds"),
+            time.time(),
+            uuid.uuid4().hex,
+        )
         self.held = False
 
     def _write(self, exclusive: bool) -> None:
