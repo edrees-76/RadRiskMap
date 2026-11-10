@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
@@ -117,9 +118,22 @@ class Database:
         if self.on_change:
             self.on_change(self.con)
 
+    @contextmanager
+    def _transaction(self):
+        """Composable transactions: nested saves must not commit a bulk operation."""
+        self.con.execute("SAVEPOINT rrm_write")
+        try:
+            yield
+        except BaseException:
+            self.con.execute("ROLLBACK TO rrm_write")
+            self.con.execute("RELEASE rrm_write")
+            raise
+        else:
+            self.con.execute("RELEASE rrm_write")
+
     # ------------------------------------------------------------------ audit
     def log(self, action: str, target: str = "", details: str = "") -> None:
-        with self.con:
+        with self._transaction():
             self.con.execute("INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
                              (datetime.now().isoformat(timespec="seconds"), self.user, action, target,
                               details))
@@ -296,7 +310,7 @@ class Database:
         old_sources = [] if is_new else self._old_sources(fac.id)
         vals = [getattr(fac, k) for k in _FAC_COLS]
         vals[_FAC_COLS.index("incidents")] = int(fac.incidents)
-        with self.con:
+        with self._transaction():
             if fac.id is None:
                 cur = self.con.execute(
                     f"INSERT INTO facilities ({','.join(_FAC_COLS)}) VALUES ({','.join('?' * len(_FAC_COLS))})",
@@ -340,12 +354,21 @@ class Database:
     def save_many(self, facs: list[Facility], action: str, details: str = "") -> None:
         """Several facilities (an import) with one audit entry and one encrypted write."""
         hook, self.on_change = self.on_change, None
+        identities = [(f, f.id, [(s, s.id, s.facility_id) for s in f.sources]) for f in facs]
         try:
-            for f in facs:
-                self.save(f, log=False)
+            with self._transaction():
+                for f in facs:
+                    self.save(f, log=False)
+                self.log(action, f"{len(facs)}", details)
+        except BaseException:
+            for f, fid, sources in identities:
+                f.id = fid
+                for s, sid, owner in sources:
+                    s.id, s.facility_id = sid, owner
+            raise
         finally:
             self.on_change = hook
-        self.log(action, f"{len(facs)}", details)
+        self._changed()
 
     def delete(self, facility_id: int) -> None:
         row = self.con.execute("SELECT name FROM facilities WHERE id=?", (facility_id,)).fetchone()
