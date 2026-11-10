@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .audit import install_writer, verify
-from .core.model import MISSING_STATUS, SOURCE_STATUS, Facility, Source
+from .core.model import ACTION_STATUS, MISSING_STATUS, SOURCE_STATUS, Facility, Source
 from .core.validate import validate_facility
 from .migrations import check_version, migrate
 
@@ -71,6 +71,22 @@ CREATE TABLE IF NOT EXISTS inspections (
     actions TEXT NOT NULL DEFAULT '',
     due TEXT NOT NULL DEFAULT '',
     closed INTEGER NOT NULL DEFAULT 0,
+    user TEXT NOT NULL DEFAULT '',
+    ts TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS actions (
+    id INTEGER PRIMARY KEY,
+    inspection_id INTEGER NOT NULL,
+    facility_id INTEGER NOT NULL,
+    facility TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL,
+    responsible TEXT NOT NULL DEFAULT '',
+    due TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',  -- open / in_progress / done / verified
+    note TEXT NOT NULL DEFAULT '',
+    done_date TEXT NOT NULL DEFAULT '',
+    verified_date TEXT NOT NULL DEFAULT '',
+    verified_by TEXT NOT NULL DEFAULT '',
     user TEXT NOT NULL DEFAULT '',
     ts TEXT NOT NULL
 );
@@ -579,7 +595,8 @@ class Database:
             (facility_id,),
         ).fetchall()
 
-    def save_inspection(self, rec: dict) -> int:
+    def save_inspection(self, rec: dict, actions: list[dict] | None = None) -> int:
+        """Insert or update an inspection; ``actions`` (when given) replaces its action list."""
         cols = (
             "facility_id",
             "facility",
@@ -594,7 +611,7 @@ class Database:
         vals = [rec.get(c, "") for c in cols]
         vals[cols.index("closed")] = int(bool(rec.get("closed")))
         now = datetime.now().isoformat(timespec="seconds")
-        with self.con:
+        with self._transaction():
             if rec.get("id"):
                 self.con.execute(
                     f"UPDATE inspections SET {','.join(c + '=?' for c in cols)}, user=?, ts=? WHERE id=?",
@@ -606,6 +623,8 @@ class Database:
                     f"INSERT INTO inspections ({','.join(cols)}, user, ts) VALUES ({','.join('?' * len(cols))},?,?)",
                     [*vals, self.user, now],
                 ).lastrowid
+            if actions is not None:
+                self._save_actions(iid, rec, actions, now)
             self.con.execute(
                 "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
                 (now, self.user, "inspection_save", rec.get("facility", ""), rec.get("date", "")),
@@ -613,8 +632,124 @@ class Database:
         self._changed()
         return iid
 
+    # ------------------------------------------------------------------ corrective actions
+    def _stamp(self, old: dict | None, a: dict, today: str) -> tuple[str, str, str]:
+        """done date, verified date, verified by: set when the status first gets there,
+        cleared when it goes back."""
+        status = a.get("status", "open")
+        old = old or {}
+        done = old.get("done_date", "") if old.get("status") in ("done", "verified") else ""
+        if status in ("done", "verified"):
+            done = done or today
+        else:
+            done = ""
+        if status == "verified":
+            if old.get("status") == "verified":
+                return done, old["verified_date"], old["verified_by"]
+            return done, today, self.user
+        return done, "", ""
+
+    def _save_actions(self, iid: int, rec: dict, actions: list[dict], now: str) -> None:
+        today = now[:10]
+        old = {
+            r["id"]: dict(r)
+            for r in self.con.execute("SELECT * FROM actions WHERE inspection_id=?", (iid,))
+        }
+        keep = set()
+        for a in actions:
+            desc = (a.get("description") or "").strip()
+            if not desc:
+                continue
+            status = a.get("status", "open")
+            if status not in ACTION_STATUS:
+                raise ValueError(status)
+            prev = old.get(a.get("id") or -1)
+            done, vdate, vby = self._stamp(prev, a, today)
+            vals = (
+                desc,
+                (a.get("responsible") or "").strip(),
+                a.get("due") or "",
+                status,
+                (a.get("note") or "").strip(),
+                done,
+                vdate,
+                vby,
+            )
+            if prev is not None:
+                keep.add(prev["id"])
+                self.con.execute(
+                    "UPDATE actions SET description=?, responsible=?, due=?, status=?, note=?, done_date=?,"
+                    " verified_date=?, verified_by=?, facility=?, user=?, ts=? WHERE id=?",
+                    (*vals, rec.get("facility", ""), self.user, now, prev["id"]),
+                )
+            else:
+                self.con.execute(
+                    "INSERT INTO actions (description, responsible, due, status, note, done_date, verified_date,"
+                    " verified_by, inspection_id, facility_id, facility, user, ts)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (*vals, iid, rec["facility_id"], rec.get("facility", ""), self.user, now),
+                )
+        for aid in set(old) - keep:
+            self.con.execute("DELETE FROM actions WHERE id=?", (aid,))
+
+    def actions(
+        self, facility_id: int | None = None, inspection_id: int | None = None
+    ) -> list[sqlite3.Row]:
+        """Corrective actions with their inspection date, oldest due date first."""
+        q = (
+            "SELECT a.*, i.date AS inspection_date, i.inspector AS inspector FROM actions a"
+            " JOIN inspections i ON i.id = a.inspection_id"
+        )
+        conds, args = [], []
+        if facility_id is not None:
+            conds.append("a.facility_id=?")
+            args.append(facility_id)
+        if inspection_id is not None:
+            conds.append("a.inspection_id=?")
+            args.append(inspection_id)
+        if conds:
+            q += " WHERE " + " AND ".join(conds)
+        return self.con.execute(q + " ORDER BY a.due = '', a.due, a.id", args).fetchall()
+
+    def set_action_status(self, aid: int, status: str, note: str | None = None) -> None:
+        """Quick change from the actions tracker (audited)."""
+        if status not in ACTION_STATUS:
+            raise ValueError(status)
+        row = self.con.execute("SELECT * FROM actions WHERE id=?", (aid,)).fetchone()
+        if row is None:
+            raise ValueError("no such action")
+        now = datetime.now().isoformat(timespec="seconds")
+        done, vdate, vby = self._stamp(dict(row), {"status": status}, now[:10])
+        with self._transaction():
+            self.con.execute(
+                "UPDATE actions SET status=?, note=?, done_date=?, verified_date=?, verified_by=?, user=?, ts=?"
+                " WHERE id=?",
+                (
+                    status,
+                    row["note"] if note is None else note.strip(),
+                    done,
+                    vdate,
+                    vby,
+                    self.user,
+                    now,
+                    aid,
+                ),
+            )
+            self.con.execute(
+                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+                (
+                    now,
+                    self.user,
+                    "action_status",
+                    row["facility"],
+                    json.dumps({"action": aid, "from": row["status"], "to": status}),
+                ),
+            )
+        self._changed()
+
     def delete_inspection(self, iid: int, label: str = "") -> None:
         with self.con:
+            self.con.execute("DELETE FROM actions WHERE inspection_id=?", (iid,))
             self.con.execute("DELETE FROM inspections WHERE id=?", (iid,))
             self.con.execute(
                 "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",

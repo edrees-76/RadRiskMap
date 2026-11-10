@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0 — Corrective actions: follow-up and verification (unreleased)
+
+### English
+
+- Each inspection now has its own list of required actions instead of one text: the action, the responsible party, the due date, the status (open → in progress → done → verified by an inspector) and a note or evidence. The inspection list shows a summary such as “3 (2 open, 1 overdue)”.
+- Add Data › Actions Tracker (Ctrl+Shift+J): every action across the register, most overdue first, with the days late; views for open and in progress, overdue only, done awaiting verification, or all; a filter by facility or city; quick status buttons (edit permission, audited); open the inspection; print or save the list as PDF (export permission, audited).
+- Dashboard alerts count overdue actions per facility and add “Actions done, awaiting verification” for the next inspection.
+- Database schema version 4: each old inspection's action text becomes one action (“actions completed” → done). Older versions of the program refuse a version-4 database.
+
+### العربية
+
+- لكل تفتيش الآن قائمة إجراءات مطلوبة بدل نص واحد: الإجراء، والجهة المسؤولة، والموعد، والحالة (مفتوح ← قيد التنفيذ ← أُنجز ← تحقّق منه المفتش)، وملاحظة أو دليل. وتعرض قائمة التفتيشات ملخصاً مثل «3 (2 مفتوح، 1 متأخر)».
+- إضافة بيانات ← متابعة الإجراءات (Ctrl+Shift+J): كل الإجراءات في السجل، الأكثر تأخراً أولاً مع أيام التأخير؛ وعروض: المفتوحة وقيد التنفيذ، أو المتأخرة فقط، أو المنجزة بانتظار التحقق، أو الكل؛ وتصفية بالمنشأة أو المدينة؛ وأزرار سريعة لتغيير الحالة (بصلاحية التعديل، وتُسجَّل في سجل التدقيق)؛ وفتح التفتيش؛ وطباعة القائمة أو حفظها PDF (بصلاحية التصدير، وتُسجَّل).
+- تعدّ تنبيهات لوحة المتابعة الإجراءات المتأخرة لكل منشأة، وتضيف «إجراءات أُنجزت بانتظار التحقق» للتفتيش القادم.
+- إصدار مخطط قاعدة البيانات 4: نص الإجراءات القديم في كل تفتيش يصبح إجراءً واحداً («أُنجزت الإجراءات» ← أُنجز). ترفض الإصدارات الأقدم من البرنامج فتح قاعدة بيانات بالإصدار 4.
+
 ## v0.3.0 — Emergency: lost and stolen sources (unreleased)
 
 ### English

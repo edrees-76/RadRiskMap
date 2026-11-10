@@ -46,10 +46,14 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
     today = date.today()
     out = []
     last_insp = db.last_inspection_dates()
-    open_due = {}
-    for i in db.inspections():
-        if i["actions"] and not i["closed"] and i["due"] and i["due"] < today.isoformat():
-            open_due.setdefault(i["facility_id"], i["due"])
+    from .actions_dialogs import is_overdue
+    open_due: dict[int, list] = {}
+    waiting: dict[int, int] = {}
+    for a in db.actions():
+        if is_overdue(a, today):
+            open_due.setdefault(a["facility_id"], []).append(a)
+        elif a["status"] == "done":
+            waiting[a["facility_id"]] = waiting.get(a["facility_id"], 0) + 1
     last_loc = {}
     for r in db.last_locations():
         last_loc[(r["serial"], r["nuclide"])] = r["ts"]
@@ -71,7 +75,10 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
         elif d < (today - timedelta(days=INSPECTION_DUE_DAYS)).isoformat():
             out.append(("al_old_inspection", f.id, tr("al_since", name=f.name, d=d)))
         if f.id in open_due:
-            out.append(("al_overdue", f.id, tr("al_due", name=f.name, d=open_due[f.id])))
+            late = open_due[f.id]
+            out.append(("al_overdue", f.id, tr("al_due_n", name=f.name, n=len(late), d=min(a["due"] for a in late))))
+        if f.id in waiting:
+            out.append(("al_unverified", f.id, tr("al_unverified_n", name=f.name, n=waiting[f.id])))
         for s in f.sources:
             if s.mobile and s.status == "in_use":
                 ts = last_loc.get((s.serial.strip(), s.nuclide))
@@ -87,7 +94,7 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
 class Dashboard(QWidget):
     facilityClicked = Signal(int)
     GROUPS = ("al_emergency", "al_very_high", "al_overdue", "al_disused", "al_mobile", "al_never_inspected", "al_old_inspection",
-              "al_approx", "al_method")
+              "al_unverified", "al_approx", "al_method")
 
     def __init__(self, window):
         super().__init__()

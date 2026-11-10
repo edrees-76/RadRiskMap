@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import csv
-from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
@@ -156,17 +155,17 @@ class HistoryDialog(ResizableDialog):
 
 # ====================================================================== inspections
 class InspectionDialog(ResizableDialog):
-    COLS = ("insp_date", "insp_inspector", "insp_security", "insp_findings", "insp_actions", "insp_due",
-            "insp_status")
+    COLS = ("insp_date", "insp_inspector", "insp_security", "insp_findings", "insp_actions")
 
-    def __init__(self, window, facility_id: int):
+    def __init__(self, window, facility_id: int, select: int | None = None):
+        from .actions_dialogs import ActionsEditor
         super().__init__(window)
         self.window = window
         self.fac = next(f for f, _ in window.items if f.id == facility_id)
         self.editing: int | None = None
         self.changed_facility = False
         self.setWindowTitle(tr("act_inspections").replace("&", "").rstrip(".") + " — " + self.fac.name)
-        self.resize(1050, 680)
+        self.resize(1100, 760)
         lay = QVBoxLayout(self)
         self.table = _table(self.COLS)
         self.table.itemSelectionChanged.connect(self._load_selected)
@@ -174,31 +173,27 @@ class InspectionDialog(ResizableDialog):
 
         form = QFormLayout()
         self.date = QDateEdit(QDate.currentDate())
-        self.due = QDateEdit(QDate.currentDate().addMonths(3))
-        for d in (self.date, self.due):
-            d.setCalendarPopup(True)
-            d.setDisplayFormat("yyyy-MM-dd")
+        self.date.setCalendarPopup(True)
+        self.date.setDisplayFormat("yyyy-MM-dd")
+        self.date.dateChanged.connect(lambda d: setattr(self.editor, "default_due", d.addMonths(3)))
         self.inspector = QLineEdit(window.session.user.display)
         self.security = QComboBox()
         for v in SECURITY_STATUS:
             self.security.addItem(enum(v), v)
         self.security.setCurrentIndex(max(0, self.security.findData(self.fac.security)))
         self.findings = QPlainTextEdit()
-        self.actions = QPlainTextEdit()
-        for t in (self.findings, self.actions):
-            t.setMaximumHeight(70)
-        self.closed = QCheckBox(tr("insp_closed"))
+        self.findings.setMaximumHeight(70)
         self.apply_security = QCheckBox(tr("insp_apply_security"))
         self.apply_security.setChecked(True)
         form.addRow(tr("insp_date"), self.date)
         form.addRow(tr("insp_inspector"), self.inspector)
         form.addRow(tr("insp_security"), self.security)
         form.addRow(tr("insp_findings"), self.findings)
-        form.addRow(tr("insp_actions"), self.actions)
-        form.addRow(tr("insp_due"), self.due)
-        form.addRow(self.closed)
         form.addRow(self.apply_security)
         lay.addLayout(form)
+        lay.addWidget(QLabel(f"<b>{tr('insp_actions')}</b>"))
+        self.editor = ActionsEditor(window.can("edit"))
+        lay.addWidget(self.editor, 1)
 
         row = QHBoxLayout()
         self.b_new = QPushButton(tr("insp_new"))
@@ -216,17 +211,21 @@ class InspectionDialog(ResizableDialog):
         row.addWidget(bb)
         lay.addLayout(row)
         self._fill()
+        target = next((r for r, i in enumerate(self.rows) if i["id"] == select), None)
+        if target is not None:
+            self.table.setCurrentCell(target, 0)
 
     def _fill(self) -> None:
+        from .actions_dialogs import summary
         self.rows = self.window.db.inspections(self.fac.id)
+        acts: dict[int, list] = {}
+        for a in self.window.db.actions(facility_id=self.fac.id):
+            acts.setdefault(a["inspection_id"], []).append(a)
         self.table.blockSignals(True)
         self.table.setRowCount(len(self.rows))
-        today = date.today().isoformat()
         for r, i in enumerate(self.rows):
-            status = tr("insp_done") if i["closed"] else (tr("insp_overdue") if i["due"] and i["due"] < today
-                                                           else tr("insp_open"))
             vals = (i["date"], i["inspector"], enum(i["security_found"]) if i["security_found"] else "—",
-                    i["findings"].replace("\n", " "), i["actions"].replace("\n", " "), i["due"] or "—", status)
+                    i["findings"].replace("\n", " "), summary(acts.get(i["id"], [])))
             for c, v in enumerate(vals):
                 self.table.setItem(r, c, QTableWidgetItem(str(v)))
         self.table.blockSignals(False)
@@ -235,10 +234,8 @@ class InspectionDialog(ResizableDialog):
         self.editing = None
         self.table.clearSelection()
         self.date.setDate(QDate.currentDate())
-        self.due.setDate(QDate.currentDate().addMonths(3))
         self.findings.clear()
-        self.actions.clear()
-        self.closed.setChecked(False)
+        self.editor.set_actions([])
 
     def _load_selected(self) -> None:
         rows = self.table.selectionModel().selectedRows()
@@ -250,18 +247,13 @@ class InspectionDialog(ResizableDialog):
         self.inspector.setText(i["inspector"])
         self.security.setCurrentIndex(max(0, self.security.findData(i["security_found"])))
         self.findings.setPlainText(i["findings"])
-        self.actions.setPlainText(i["actions"])
-        self.due.setDate(_qdate(i["due"]))
-        self.closed.setChecked(bool(i["closed"]))
+        self.editor.set_actions(self.window.db.actions(inspection_id=i["id"]))
 
     def _save(self) -> None:
         rec = {"id": self.editing, "facility_id": self.fac.id, "facility": self.fac.name,
                "date": self.date.date().toString("yyyy-MM-dd"), "inspector": self.inspector.text().strip(),
-               "security_found": self.security.currentData(), "findings": self.findings.toPlainText().strip(),
-               "actions": self.actions.toPlainText().strip(),
-               "due": self.due.date().toString("yyyy-MM-dd") if self.actions.toPlainText().strip() else "",
-               "closed": self.closed.isChecked()}
-        self.window.db.save_inspection(rec)
+               "security_found": self.security.currentData(), "findings": self.findings.toPlainText().strip()}
+        self.window.db.save_inspection(rec, self.editor.actions())
         latest = max((r["date"] for r in self.window.db.inspections(self.fac.id)), default="")
         if self.apply_security.isChecked() and rec["date"] >= latest and self.fac.security != rec["security_found"]:
             self.fac.security = rec["security_found"]

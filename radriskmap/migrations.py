@@ -27,8 +27,21 @@ def incident_register(con: sqlite3.Connection) -> None:
     con.execute("SELECT id, state FROM incidents LIMIT 0")
 
 
+def inspection_actions(con: sqlite3.Connection) -> None:
+    """Version 4: each required action of an inspection is its own row (responsible party,
+    due date, open -> in progress -> done -> verified).  The old single text per inspection
+    becomes one action ("completed" -> done), and the old columns are emptied."""
+    con.execute(
+        "INSERT INTO actions (inspection_id, facility_id, facility, description, due, status, done_date,"
+        " user, ts) SELECT id, facility_id, facility, trim(actions), due,"
+        " CASE closed WHEN 1 THEN 'done' ELSE 'open' END, CASE closed WHEN 1 THEN substr(ts, 1, 10)"
+        " ELSE '' END, user, ts FROM inspections WHERE trim(actions) != ''"
+    )
+    con.execute("UPDATE inspections SET actions='', due='', closed=0 WHERE trim(actions) != ''")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
-    source_identity_baseline, migrate_audit_chain, incident_register,
+    source_identity_baseline, migrate_audit_chain, incident_register, inspection_actions,
 )
 
 
