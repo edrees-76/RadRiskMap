@@ -4,6 +4,8 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Sequence
 
+from .audit import migrate_audit_chain
+
 
 class SchemaVersionError(ValueError):
     """This application cannot safely open a newer database schema."""
@@ -17,7 +19,9 @@ def source_identity_baseline(con: sqlite3.Connection) -> None:
     con.execute("SELECT id, facility_id FROM sources LIMIT 0")
 
 
-MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (source_identity_baseline,)
+MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
+    source_identity_baseline, migrate_audit_chain,
+)
 
 
 def check_version(con: sqlite3.Connection) -> int:

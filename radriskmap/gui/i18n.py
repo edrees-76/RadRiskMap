@@ -11,6 +11,9 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "act_verify_audit": "Verify audit log",
+        "audit_chain_ok": "The audit hash chain is intact.",
+        "audit_chain_broken": "The audit chain is broken at row {row} (or a missing row at that position).",
         "unsaved_badge": "Unsaved changes — recover…",
         "err_lock_unreadable": "Cannot verify the database lock. Opening read-only. {err}\n\nIf nobody else is using this database, close RadRiskMap and delete the file ending in .rrm.lock next to it.",
         "unsaved_warning": "Changes have not been saved. Retry or save an encrypted copy before leaving.",
@@ -573,6 +576,9 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "act_verify_audit": "التحقق من سجل التدقيق",
+        "audit_chain_ok": "سلسلة تجزئة سجل التدقيق سليمة.",
+        "audit_chain_broken": "سلسلة سجل التدقيق غير سليمة عند الصف {row} أو يوجد صف مفقود في ذلك الموضع.",
         "unsaved_badge": "تغييرات غير محفوظة — استعادة…",
         "err_lock_unreadable": "تعذر التحقق من قفل قاعدة البيانات. ستُفتح للقراءة فقط. {err}\n\nإذا لم يكن أحد آخر يستخدم قاعدة البيانات هذه، أغلق البرنامج واحذف الملف المنتهي بـ ‎.rrm.lock‎ الموجود بجانبها.",
         "unsaved_warning": "لم تُحفظ التغييرات. أعد محاولة الحفظ أو احفظ نسخة مشفرة قبل المغادرة.",

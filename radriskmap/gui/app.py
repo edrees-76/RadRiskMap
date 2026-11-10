@@ -251,6 +251,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu(tr("menu_admin"))
         m.addAction(act("act_users", self.manage_users, perm="users"))
         m.addAction(act("act_audit", self.show_audit, perm="audit"))
+        m.addAction(act("act_verify_audit", self.verify_audit, perm="audit"))
         m.addAction(act("act_backup", self.backup_settings, perm="users"))
         m.addAction(act("act_settings", self.security_settings, perm="users"))
         self._admin_menus.append(m)
@@ -496,6 +497,15 @@ class MainWindow(QMainWindow):
 
     def show_audit(self) -> None:
         AuditDialog(self.session, self).exec()
+
+    def verify_audit(self) -> None:
+        if not self.can("audit"):
+            return
+        broken = self.db.verify_audit()
+        if broken is None:
+            QMessageBox.information(self, tr("act_verify_audit"), tr("audit_chain_ok"))
+        else:
+            QMessageBox.warning(self, tr("act_verify_audit"), tr("audit_chain_broken", row=broken))
 
     def import_overlay(self):
         """Read a HotSpot / KML / KMZ / GeoJSON file into a new layer; returns it or None."""
