@@ -15,6 +15,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 os.environ["RADRISKMAP_NO_SPLASH"] = "1"
 os.environ["RADRISKMAP_NO_AUTOBACKUP"] = "1"  # never write into the user's backup folder
+os.environ["RADRISKMAP_NO_EXIT_CONFIRM"] = "1"  # windows are closed without asking
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 TMP = Path(tempfile.mkdtemp(prefix="rrm_manual_"))

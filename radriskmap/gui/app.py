@@ -189,7 +189,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(act("act_password", self.change_password))
         m.addAction(act("act_lock_now", self.lock_screen, "Ctrl+Shift+L"))
-        m.addAction(act("act_logout", self.logout, "Ctrl+L"))
+        m.addAction(act("act_logout", self.request_logout, "Ctrl+L"))
         m.addAction(act("act_exit", self.close, "Ctrl+Q"))
 
         m = mb.addMenu(tr("menu_data"))
@@ -392,6 +392,21 @@ class MainWindow(QMainWindow):
                                            "RadRiskMap (*.rrm);;" + tr("filter_old_db") + " (*.db)")
         if p:
             self._switch(Path(p))
+
+    def _ask(self, title_key: str, text_key: str, yes_key: str) -> bool:
+        """Yes / Cancel question whose safe answer (Cancel) is the default."""
+        box = QMessageBox(QMessageBox.Question, tr(title_key).replace("&", ""), tr(text_key), parent=self)
+        yes = box.addButton(tr(yes_key).replace("&", ""), QMessageBox.AcceptRole)
+        no = box.addButton(tr("btn_cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(no)
+        box.setEscapeButton(no)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def request_logout(self) -> None:
+        """File > Log Out: confirm, then go back to the log-in screen."""
+        if self._ask("act_logout", "confirm_logout", "act_logout"):
+            self.logout()
 
     def logout(self) -> None:
         self.idle.stop()
@@ -746,6 +761,10 @@ class MainWindow(QMainWindow):
         AboutDialog(self).exec()
 
     def closeEvent(self, ev):  # noqa: N802
+        # the window's X button or File > Exit: ask first (not when logging out or rebuilding)
+        if self._closing_for is None and not os.environ.get("RADRISKMAP_NO_EXIT_CONFIRM")                 and not self._ask("act_exit", "confirm_exit", "act_exit"):
+            ev.ignore()
+            return
         if self._closing_for != "logout":
             self.idle.stop()
         if self.session and self._closing_for is None:
