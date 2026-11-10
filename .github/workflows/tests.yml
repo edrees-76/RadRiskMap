@@ -1,0 +1,34 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      RADRISKMAP_NO_SPLASH: "1"
+      RADRISKMAP_NO_AUTOBACKUP: "1"
+      RADRISKMAP_NO_EXIT_CONFIRM: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install PySide6 numpy openpyxl cryptography pytest
+      - name: Import the GUI (catches broken imports in modules the tests do not load)
+        run: python -c "import radriskmap.gui.app"
+      - name: Run tests
+        run: python -m pytest tests -q
