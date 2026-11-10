@@ -16,11 +16,12 @@ from PySide6.QtCore import QMarginsF
 from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QMessageBox, QPushButton,
-                               QTextBrowser, QVBoxLayout)
+                               QTabWidget, QTextBrowser, QVBoxLayout)
 
 from .. import __version__
 from . import theme
 from .export_dialog import ExportOptionsDialog
+from .help_dialogs import breakdown_html
 from .i18n import is_rtl, tr
 from .widgets import ResizableDialog
 
@@ -44,7 +45,13 @@ class FacilityDetailsDialog(ResizableDialog):
         self.view = QTextBrowser()
         self.view.setOpenLinks(False)
         self.view.setHtml(window._full_card_html(self.facility))
-        lay.addWidget(self.view, 1)
+        self.why = QTextBrowser()
+        self.why.setOpenLinks(False)
+        self.why.setHtml(breakdown_html(self.facility, window.cfg))
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.view, tr("details_tab"))
+        self.tabs.addTab(self.why, tr("act_why").replace("&", ""))
+        lay.addWidget(self.tabs, 1)
         box = QDialogButtonBox()
         self.print_button = QPushButton(tr("details_print"))
         self.pdf_button = QPushButton(tr("details_pdf"))
@@ -83,7 +90,9 @@ class FacilityDetailsDialog(ResizableDialog):
         doc = QTextDocument()
         doc.setDefaultStyleSheet(PRINT_CSS)
         with theme.forced("light"):  # paper keeps the light colours
-            doc.setHtml(f"<html><body>{head}{self.win._full_card_html(fac, width=None, decimals=decimals)}</body></html>")
+            card = self.win._full_card_html(fac, width=None, decimals=decimals)
+            why = breakdown_html(fac, self.win.cfg)
+            doc.setHtml(f"<html><body>{head}{card}<hr>{why}</body></html>")
         return doc
 
     def _log(self, action: str, target: str, decimals: int | None) -> None:

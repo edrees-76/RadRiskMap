@@ -183,6 +183,79 @@ def assess(fac: Facility, cfg: RiskConfig | None = None, on: date | None = None)
     return FacilityRisk(ad, category, c, lk, level_for(c + lk, cfg))
 
 
+@dataclass(frozen=True)
+class Breakdown:
+    """Every term of :func:`assess`, for the "Why this level?" explanation."""
+
+    ad: float
+    category: int | None
+    category_points: int
+    setting: str
+    setting_points: int
+    dispersible: bool
+    dispersible_points: int
+    consequence_sum: int
+    consequence: int
+    security: str
+    security_points: int
+    threat: str
+    threat_points: int
+    mobile: bool
+    mobile_points: int
+    incidents: bool
+    incident_points: int
+    likelihood_sum: int
+    likelihood: int
+    score: int
+    level: str
+    thresholds: tuple[int, int, int]
+
+
+def explain(fac: Facility, cfg: RiskConfig | None = None, on: date | None = None) -> Breakdown:
+    """The same calculation as :func:`assess`, term by term (kept equal by the tests)."""
+    cfg = cfg or RiskConfig()
+    active = fac.sources
+    ad = sum(source_ad(s, on) for s in active)
+    category = category_for(ad) if active else None
+    dispersible = any(s.form == "dispersible" for s in active)
+    mobile = any(s.mobile for s in active)
+    cat_pts = cfg.category_consequence[str(category or 5)]
+    set_pts = cfg.setting_modifier.get(fac.setting, 0)
+    disp_pts = cfg.dispersible_modifier if dispersible else 0
+    c_sum = cat_pts + set_pts + disp_pts
+    sec_pts = cfg.security_base.get(fac.security, 3)
+    thr_pts = cfg.threat_modifier.get(fac.threat, 0)
+    mob_pts = cfg.mobile_modifier if mobile else 0
+    inc_pts = cfg.incident_modifier if fac.incidents else 0
+    l_sum = sec_pts + thr_pts + mob_pts + inc_pts
+    c, lk = _clamp(c_sum), _clamp(l_sum)
+    t = cfg.thresholds
+    return Breakdown(
+        ad,
+        category,
+        cat_pts,
+        fac.setting,
+        set_pts,
+        dispersible,
+        disp_pts,
+        c_sum,
+        c,
+        fac.security,
+        sec_pts,
+        fac.threat,
+        thr_pts,
+        mobile,
+        mob_pts,
+        fac.incidents,
+        inc_pts,
+        l_sum,
+        lk,
+        c + lk,
+        level_for(c + lk, cfg),
+        (t[0], t[1], t[2]),
+    )
+
+
 # ---------------------------------------------------------------------- what-if
 def what_if(
     fac: Facility,

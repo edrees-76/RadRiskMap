@@ -322,3 +322,36 @@ def test_facility_is_caught_near_its_dot_not_only_on_it(window):
     near = centre + QPoint(MARKER_PX // 2 + 5, 0)  # outside the drawn dot, inside the catch circle
     assert isinstance(window.map.itemAt(near), _Marker)
     assert not isinstance(window.map.itemAt(centre + QPoint(HIT_PX, HIT_PX)), _Marker)
+
+
+def test_help_menu_and_why_tab(window, qtbot, monkeypatch):
+    from radriskmap.gui import help_dialogs
+    from radriskmap.gui.facility_details import FacilityDetailsDialog
+    from radriskmap.gui.i18n import tr
+    opened = []
+    monkeypatch.setattr(help_dialogs.MethodologyDialog, "exec", lambda self: opened.append("method"))
+    monkeypatch.setattr(help_dialogs.ReferencesDialog, "exec", lambda self: opened.append("refs"))
+    actions = {a.text(): a for a in window.findChildren(type(window.a_zoom))}
+    actions[tr("act_method")].trigger()
+    actions[tr("act_references")].trigger()
+    assert opened == ["method", "refs"]
+    fac = _card_facility(window)
+    seen = []
+    monkeypatch.setattr(FacilityDetailsDialog, "exec", lambda self: seen.append(self.tabs.currentIndex()))
+    window.a_why.trigger()
+    window.a_details.trigger()
+    assert seen == [1, 0]
+    dialog = FacilityDetailsDialog(window, fac.id)
+    qtbot.addWidget(dialog)
+    assert dialog.why.toPlainText() and dialog.why.toPlainText() in dialog.document(2).toPlainText()
+
+
+def test_help_category_and_calculator_menu_open_their_tabs(window, monkeypatch):
+    from radriskmap.gui import help_dialogs
+    from radriskmap.gui.i18n import tr
+    seen = []
+    monkeypatch.setattr(help_dialogs.MethodologyDialog, "exec", lambda self: seen.append(self.tabs.currentIndex()))
+    actions = {a.text(): a for a in window.findChildren(type(window.a_zoom))}
+    for key in ("act_method", "act_categories", "act_calculator"):
+        actions[tr(key)].trigger()
+    assert seen == [0, 1, 2]
