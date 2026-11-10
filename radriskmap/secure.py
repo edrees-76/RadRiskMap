@@ -20,6 +20,7 @@ Files of version 0.1 held the data key wrapped directly with the password key
 The whole header is authenticated as associated data of the ciphertext:
 editing it (for example raising a role) makes the file fail to open.
 """
+
 from __future__ import annotations
 
 import base64
@@ -31,8 +32,6 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .login_state import LoginDelayedError, LoginLedger, LoginStateError
-
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -40,16 +39,32 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from .login_state import LoginDelayedError as LoginDelayedError
+from .login_state import LoginLedger, LoginStateError
+
 MAGIC = b"RRM1\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
 ROLES = ("admin", "analyst", "viewer")
 MIN_PASSWORD = 8
-COMMON_PASSWORDS = frozenset({
-    "password", "password1", "password123", "12345678", "123456789", "1234567890",
-    "qwerty123", "qwertyuiop", "abcdefgh", "11111111", "00000000", "admin123", "letmein123",
-})
-LEGACY_SCRYPT_N = 2 ** 15
-SCRYPT_N = 2 ** 17
+COMMON_PASSWORDS = frozenset(
+    {
+        "password",
+        "password1",
+        "password123",
+        "12345678",
+        "123456789",
+        "1234567890",
+        "qwerty123",
+        "qwertyuiop",
+        "abcdefgh",
+        "11111111",
+        "00000000",
+        "admin123",
+        "letmein123",
+    }
+)
+LEGACY_SCRYPT_N = 2**15
+SCRYPT_N = 2**17
 
 
 class AuthError(Exception):
@@ -102,13 +117,13 @@ class User:
     role: str
     active: bool = True
     salt: str = ""
-    nonce: str = ""      # version 0.1: data key wrapped with the password key
+    nonce: str = ""  # version 0.1: data key wrapped with the password key
     wrapped: str = ""
     n: int = LEGACY_SCRYPT_N  # files omitting n used the original cost
-    pub: str = ""        # X25519 public key
+    pub: str = ""  # X25519 public key
     priv_nonce: str = ""
-    priv: str = ""       # X25519 private key, encrypted with the password key
-    sealed: str = ""     # data key sealed to ``pub``; empty = no access (disabled)
+    priv: str = ""  # X25519 private key, encrypted with the password key
+    sealed: str = ""  # data key sealed to ``pub``; empty = no access (disabled)
 
     def can(self, permission: str) -> bool:
         return permission in PERMISSIONS[self.role]
@@ -135,8 +150,15 @@ def kind(path: Path) -> str:
 
 
 class SecureStore:
-    def __init__(self, path: Path, users: list[User], data_key: bytes | None = None,
-                 ciphertext: bytes = b"", header_bytes: bytes = b"", nonce: bytes = b""):
+    def __init__(
+        self,
+        path: Path,
+        users: list[User],
+        data_key: bytes | None = None,
+        ciphertext: bytes = b"",
+        header_bytes: bytes = b"",
+        nonce: bytes = b"",
+    ):
         self.path = Path(path)
         self.users = users
         self._key = data_key
@@ -146,25 +168,31 @@ class SecureStore:
 
     # ------------------------------------------------------------------ open / create
     @classmethod
-    def read(cls, path: Path) -> "SecureStore":
+    def read(cls, path: Path) -> SecureStore:
         """Parse the header (user list) without decrypting anything."""
         raw = Path(path).read_bytes()
         if not raw.startswith(MAGIC) or len(raw) < len(MAGIC) + 4:
             raise FileFormatError("not a RadRiskMap secure file")
-        (hlen,) = struct.unpack(">I", raw[len(MAGIC):len(MAGIC) + 4])
+        (hlen,) = struct.unpack(">I", raw[len(MAGIC) : len(MAGIC) + 4])
         start = len(MAGIC) + 4
-        header_bytes = raw[start:start + hlen]
+        header_bytes = raw[start : start + hlen]
         try:
             header = json.loads(header_bytes.decode("utf-8"))
             users = [User(**u) for u in header["users"]]
             nonce = _unb64(header["nonce"])
         except (ValueError, KeyError, TypeError) as e:
             raise FileFormatError(f"damaged header: {e}") from None
-        return cls(path, users, None, raw[start + hlen:], header_bytes, nonce)
+        return cls(path, users, None, raw[start + hlen :], header_bytes, nonce)
 
     @classmethod
-    def create(cls, path: Path, username: str, display: str, password: str,
-               con: sqlite3.Connection | None = None) -> tuple["SecureStore", sqlite3.Connection, User]:
+    def create(
+        cls,
+        path: Path,
+        username: str,
+        display: str,
+        password: str,
+        con: sqlite3.Connection | None = None,
+    ) -> tuple[SecureStore, sqlite3.Connection, User]:
         """New secure file whose first user is an administrator; ``con`` seeds the content."""
         store = cls(path, [], AESGCM.generate_key(256))
         admin = store._new_user(username, display, "admin", password)
@@ -173,7 +201,9 @@ class SecureStore:
         store.save(con)
         return store, con, admin
 
-    def login(self, username: str, password: str, *, upgrade: bool = True) -> tuple[sqlite3.Connection, User]:
+    def login(
+        self, username: str, password: str, *, upgrade: bool = True
+    ) -> tuple[sqlite3.Connection, User]:
         ledger = LoginLedger(self.path)
         account = self.user(username)
         identity = account.username if account is not None else "<unknown>"
@@ -190,19 +220,27 @@ class SecureStore:
             raise
         return result
 
-    def _authenticate(self, username: str, password: str, *, upgrade: bool = True) -> tuple[sqlite3.Connection, User]:
+    def _authenticate(
+        self, username: str, password: str, *, upgrade: bool = True
+    ) -> tuple[sqlite3.Connection, User]:
         user = self.user(username)
         if user is None or not user.active:
             raise AuthError(username)
         kek = _kek(password, _unb64(user.salt), user.n)
         try:
             if user.priv:
-                raw = AESGCM(kek).decrypt(_unb64(user.priv_nonce), _unb64(user.priv), b"priv " + user.username.encode())
+                raw = AESGCM(kek).decrypt(
+                    _unb64(user.priv_nonce), _unb64(user.priv), b"priv " + user.username.encode()
+                )
                 if not user.sealed:
-                    raise AuthError(username)  # access withdrawn: an administrator must set a new password
+                    raise AuthError(
+                        username
+                    )  # access withdrawn: an administrator must set a new password
                 key = _unseal(user.sealed, X25519PrivateKey.from_private_bytes(raw), user.username)
             elif user.wrapped:
-                key = AESGCM(kek).decrypt(_unb64(user.nonce), _unb64(user.wrapped), user.username.encode())
+                key = AESGCM(kek).decrypt(
+                    _unb64(user.nonce), _unb64(user.wrapped), user.username.encode()
+                )
             else:
                 raise AuthError(username)
         except InvalidTag:
@@ -222,7 +260,9 @@ class SecureStore:
             new_kek = _kek(password, salt, SCRYPT_N)
             if user.priv:
                 nonce = os.urandom(12)
-                private = _b64(AESGCM(new_kek).encrypt(nonce, raw, b"priv " + user.username.encode()))
+                private = _b64(
+                    AESGCM(new_kek).encrypt(nonce, raw, b"priv " + user.username.encode())
+                )
                 user.priv_nonce, user.priv = _b64(nonce), private
             else:
                 self._set_keys(user, new_kek)
@@ -251,7 +291,7 @@ class SecureStore:
                 head = fh.read(len(MAGIC) + 4)
                 if not head.startswith(MAGIC):
                     return None
-                (hlen,) = struct.unpack(">I", head[len(MAGIC):])
+                (hlen,) = struct.unpack(">I", head[len(MAGIC) :])
                 return _unb64(json.loads(fh.read(hlen).decode("utf-8"))["nonce"])
         except FileNotFoundError:
             return None
@@ -271,10 +311,16 @@ class SecureStore:
             on_disk = self._disk_nonce()
             if on_disk is not None and on_disk != self._nonce:
                 raise ConcurrentModificationError(str(self.path))
-        header = {"version": 2, "kdf": "scrypt", "cipher": "AES-256-GCM", "seal": "X25519-HKDF-SHA256",
-                  "users": [asdict(u) for u in self.users], "nonce": _b64(os.urandom(12))}
+        nonce = os.urandom(12)
+        header = {
+            "version": 2,
+            "kdf": "scrypt",
+            "cipher": "AES-256-GCM",
+            "seal": "X25519-HKDF-SHA256",
+            "users": [asdict(u) for u in self.users],
+            "nonce": _b64(nonce),
+        }
         header_bytes = json.dumps(header, ensure_ascii=False).encode("utf-8")
-        nonce = _unb64(header["nonce"])
         ct = AESGCM(self._key).encrypt(nonce, con.serialize(), header_bytes)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(prefix=".rrm-", dir=self.path.parent)
@@ -294,6 +340,7 @@ class SecureStore:
     def save_copy(self, con: sqlite3.Connection, path: Path) -> None:
         """Recover pending edits to a new encrypted file; never overwrite a destination."""
         import copy
+
         path = Path(path)
         if path.suffix.lower() != ".rrm":
             raise ValueError("expected .rrm")
@@ -328,10 +375,14 @@ class SecureStore:
 
     def _set_keys(self, u: User, kek: bytes) -> None:
         """New key pair for ``u`` (private key under ``kek``) and the data key sealed to it."""
+        if self._key is None:
+            raise AuthError("not logged in")
         priv = X25519PrivateKey.generate()
         pn = os.urandom(12)
         u.priv_nonce = _b64(pn)
-        u.priv = _b64(AESGCM(kek).encrypt(pn, priv.private_bytes_raw(), b"priv " + u.username.encode()))
+        u.priv = _b64(
+            AESGCM(kek).encrypt(pn, priv.private_bytes_raw(), b"priv " + u.username.encode())
+        )
         u.pub = _b64(priv.public_key().public_bytes_raw())
         u.sealed = _seal(self._key, u.pub, u.username) if u.active else ""
         u.nonce = u.wrapped = ""
@@ -362,23 +413,35 @@ class SecureStore:
 
     def set_password(self, username: str, password: str) -> None:
         old = self.user(username)
+        if old is None:
+            raise ValueError("username")
         new = self._new_user(old.username, old.display, old.role, password)
         if not old.active:
             new.active, new.sealed = False, ""
         self.users[self.users.index(old)] = new
 
-    def update_user(self, username: str, *, display: str | None = None, role: str | None = None,
-                    active: bool | None = None) -> list[str]:
+    def update_user(
+        self,
+        username: str,
+        *,
+        display: str | None = None,
+        role: str | None = None,
+        active: bool | None = None,
+    ) -> list[str]:
         """Disabling a user gives the file a new data key (see rotate_key); returns the users who
         need a new password (a re-enabled 0.1 account included)."""
         u = self.user(username)
+        if u is None:
+            raise ValueError("username")
         if role is not None and role not in ROLES:
             raise ValueError(role)
         new_role = u.role if role is None else role
         new_active = u.active if active is None else active
         # never leave the file without an active administrator
-        if not any((new_role == "admin" and new_active) if x is u else (x.role == "admin" and x.active)
-                   for x in self.users):
+        if not any(
+            (new_role == "admin" and new_active) if x is u else (x.role == "admin" and x.active)
+            for x in self.users
+        ):
             raise ValueError("last_admin")
         was_active = u.active
         u.role, u.active = new_role, new_active
@@ -388,6 +451,8 @@ class SecureStore:
             return self.rotate_key()
         if new_active and not was_active:
             if u.pub:
+                if self._key is None:
+                    raise AuthError("not logged in")
                 u.sealed = _seal(self._key, u.pub, u.username)
             else:
                 return [u.username]
@@ -396,6 +461,8 @@ class SecureStore:
     def remove_user(self, username: str) -> list[str]:
         """Removes the user and gives the file a new data key (see rotate_key)."""
         u = self.user(username)
+        if u is None:
+            raise ValueError("username")
         rest = [x for x in self.users if x is not u]
         if not any(x.role == "admin" and x.active for x in rest):
             raise ValueError("last_admin")

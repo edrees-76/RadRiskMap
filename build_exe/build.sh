@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ROOT="$(pwd -W)"
+python scripts/check_build_lock.py
 python -m PyInstaller --paths . --windowed --onefile --name RadRiskMap -y \
     --icon "$ROOT/radriskmap/gui/assets/radriskmap.ico" \
     --version-file "$ROOT/build_exe/version_gui.txt" \

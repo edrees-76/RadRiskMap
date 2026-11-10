@@ -5,6 +5,7 @@ with a finite D-value: RS-G-1.9 (2005) Annex II Table II-2 for the common source
 nuclides, IAEA EPR-D-VALUES 2006 for the others (349 in all), with half-lives
 from SandiaDecay.  tests/test_nuclides.py pins the values against the IAEA tables.
 """
+
 from __future__ import annotations
 
 import json
@@ -28,7 +29,7 @@ class Nuclide:
 DATA = Path(__file__).with_name("data") / "nuclides.json"
 
 
-def _load() -> dict[str, "Nuclide"]:
+def _load() -> dict[str, Nuclide]:
     rows = json.loads(DATA.read_text(encoding="utf-8"))["nuclides"]
     return {n: Nuclide(n, float(d), float(t)) for n, d, t in rows}
 

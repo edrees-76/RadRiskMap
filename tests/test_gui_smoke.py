@@ -1,0 +1,151 @@
+from datetime import date
+
+import pytest
+from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtWidgets import QDialog, QDialogButtonBox
+
+from radriskmap import secure
+from radriskmap.core.model import Source
+from radriskmap.db import Database
+from radriskmap.gui import app, auth_dialogs
+from radriskmap.gui.auth_dialogs import Session
+from radriskmap.lock import FileLock
+from radriskmap.secure import SecureStore
+
+PW = "smoke test password 2026"
+
+
+@pytest.fixture
+def window(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(secure, "SCRYPT_N", 1024)
+    path = tmp_path / "smoke.rrm"
+    store, con, admin = SecureStore.create(path, "admin", "", PW)
+    db = Database(con=con, on_change=store.save, user=admin.username, label=path)
+    lock = FileLock(path, admin.username, admin.display)
+    assert lock.acquire() is None
+    session = Session(store, db, admin, lock)
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat)
+    win = app.MainWindow(session, settings)
+    qtbot.addWidget(win)
+    win.show()
+    qtbot.waitUntil(win.isVisible)
+    yield win
+    win._closing_for = "rebuild"
+    win._lock_timer.stop()
+    win._backup_timer.stop()
+    win.idle.stop()
+    win.close()
+    session.close()
+
+
+def test_main_window_starts_with_encrypted_temp_database(window):
+    assert window.table.rowCount() == 0 and not window.items
+    assert window.a_add.isEnabled() and window.a_zoom.shortcut().toString() == "Ctrl+Shift+F"
+    assert window.session.path.read_bytes().startswith(secure.MAGIC)
+
+
+def test_real_login_dialog_opens_writable_session(qtbot, qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(secure, "SCRYPT_N", 1024)
+    path = tmp_path / "login.rrm"
+    _, con, _ = SecureStore.create(path, "admin", "", PW)
+    Database(con=con).close()
+    # Drive the actual modal login via its public widgets and button signal.
+    def enter_credentials():
+        dialog = next(w for w in qapp.topLevelWidgets()
+                      if isinstance(w, auth_dialogs.LoginDialog))
+        dialog.password.setText(PW)
+        box = dialog.findChild(QDialogButtonBox)
+        qtbot.mouseClick(box.button(QDialogButtonBox.Ok), Qt.LeftButton)
+    QTimer.singleShot(0, enter_credentials)
+    session = auth_dialogs.open_session(path)
+    assert session is not None and session.user.username == "admin" and not session.read_only
+    assert session.lock.held and session.db.audit()[0]["action"] == "login"
+    session.close()
+
+
+def test_add_facility_updates_ranked_list_map_and_encrypted_store(window, qtbot):
+    from radriskmap.gui.facility_dialog import FacilityDialog
+    def complete_dialog():
+        dialog = next(w for w in window.window().findChildren(FacilityDialog) if w.isVisible())
+        dialog.name.setText("Fictional GUI facility")
+        dialog._add_row(Source("Co-60", 1, ref_date=date(2020, 1, 1)))
+        qtbot.mouseClick(dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok), Qt.LeftButton)
+    QTimer.singleShot(0, complete_dialog)
+    window.a_add.trigger()
+    assert window.table.rowCount() == 1
+    facility = window.items[0][0]
+    assert window.table.item(0, 1).text() == facility.name
+    assert facility.id in window.map._markers
+    con, _ = SecureStore.read(window.session.path).login("admin", PW)
+    assert Database(con=con).facilities()[0].name == facility.name
+    con.close()
+
+
+def test_read_only_disables_edit_import_and_export_actions(window):
+    window.session.read_only = True
+    window.db.on_change = None
+    window._apply_permissions()
+    window._update_title()
+    assert window.ro_label.isVisible()
+    assert not window.a_add.isEnabled() and not window.a_edit.isEnabled() and not window.a_delete.isEnabled()
+    assert all(not a.isEnabled() for a in window._guarded if a.property("perm") in ("edit", "import", "export"))
+    assert window.a_zoom.isEnabled()
+
+
+def test_idle_lock_hides_main_window_and_open_dialogs(window, monkeypatch):
+    from radriskmap.gui import session_commands
+    seen = []
+    extra = QDialog(window)
+    extra.show()
+    class Unlock:
+        logout = False
+        def __init__(self, session):
+            pass
+        def exec(self):
+            seen.append((not window.isVisible(), not extra.isVisible()))
+    monkeypatch.setattr(session_commands, "UnlockDialog", Unlock)
+    window.idle._fire()
+    assert seen == [(True, True)]
+    assert window.isVisible() and extra.isVisible() and not window.idle.locked
+    extra.close()
+
+
+def test_mouse_move_reuses_cached_map_scene(window, qtbot, qapp):
+    from PySide6.QtCore import QPoint
+    qtbot.waitUntil(lambda: window.map._cache is not None)
+    # The first coordinate readout can resize the status bar/layout. Measure
+    # steady pointer movement after that initial layout has settled.
+    qtbot.mouseMove(window.map.viewport(), QPoint(40, 40))
+    qapp.processEvents()
+    window.map.viewport().repaint()
+    before = window.map._cache.cacheKey()
+    qtbot.mouseMove(window.map.viewport(), QPoint(45, 45))
+    window.map.viewport().repaint()
+    assert window.map._cache.cacheKey() == before
+
+
+def test_extracted_menu_commands_remain_connected(window, monkeypatch):
+    from radriskmap.core.model import Facility
+    facility = window.db.save(Facility("Fictional zoom facility", 32, 13))
+    window.refresh(select_id=facility.id)
+    calls = []
+    monkeypatch.setattr(window.map, "zoom_to", lambda fac: calls.append(fac.id))
+    window.a_zoom.trigger()
+    assert calls == [facility.id]
+    assert window.a_zoom.shortcut().toString() == "Ctrl+Shift+F"
+    assert any(a.property("perm") == "import" for a in window._guarded)
+
+
+def test_extracted_export_action_writes_geojson(window, tmp_path, monkeypatch):
+    import json
+    from radriskmap.core.model import Facility
+    from radriskmap.gui import data_commands
+    window.db.save(Facility("Fictional export facility", 32, 13))
+    window.refresh()
+    target = tmp_path / "export.geojson"
+    monkeypatch.setattr(data_commands.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    monkeypatch.setattr(data_commands.QMessageBox, "information", lambda *a: None)
+    window.export_actions[1].trigger()
+    features = json.loads(target.read_text(encoding="utf-8"))["features"]
+    assert len(features) == 1 and features[0]["geometry"]["coordinates"] == [13, 32]
+    assert window.db.audit()[0]["action"] == "export_geojson"

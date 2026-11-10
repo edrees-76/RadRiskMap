@@ -59,6 +59,15 @@ training facilities.
 
 ## Building
 
+Use a dedicated Windows Python 3.13 build environment and install
+`python -m pip install -r requirements-lock.txt`. Both executable build scripts
+check installed versions against that fully pinned lock before packaging.
+To refresh the lock intentionally, use `pip-tools` and the command recorded at
+its top, then run the packaging tests. Runtime ranges in `requirements.txt`
+and development ranges in `requirements-dev.txt` match `pyproject.toml`.
+`pip install .` installs the `radriskmap` command; the project version comes from
+`radriskmap.__version__`. The existing executable builds also include the manuals.
+
 ```bash
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
@@ -69,6 +78,23 @@ bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
 file association, installs the third-party license texts, and never removes the user's
 databases or backups on uninstall.
+
+## Quality checks
+
+Install `requirements-dev.txt`, then run the same checks used by Windows CI:
+
+```bash
+python -m ruff check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m ruff format --check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m mypy
+python -m pytest tests -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
+```
+
+The Qt smoke tests use the offscreen platform and temporary fictional databases.
+Coverage includes branches and produces `coverage.xml`, `coverage.json`, and
+`coverage_html/index.html`; generated reports are ignored by Git. CI uploads them
+as a coverage artifact. The P3 quality report lists modules below 60%; coverage is
+reported without imposing a new arbitrary failure threshold.
 
 ## Data and credits
 

@@ -1,9 +1,9 @@
 """Facilities and the radioactive sources they hold."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Optional
 
 FACILITY_TYPES = ("medical", "industrial", "oil_gas", "research", "storage", "other")
 SETTINGS = ("urban", "suburban", "rural", "remote")
@@ -23,8 +23,8 @@ class Source:
     mobile: bool = False
     serial: str = ""
     status: str = "in_use"
-    id: Optional[int] = None
-    facility_id: Optional[int] = None
+    id: int | None = None
+    facility_id: int | None = None
 
 
 @dataclass
@@ -41,4 +41,4 @@ class Facility:
     incidents: bool = False
     notes: str = ""
     sources: list[Source] = field(default_factory=list)
-    id: Optional[int] = None
+    id: int | None = None

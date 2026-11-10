@@ -1,38 +1,37 @@
 """Main window: ranked facility list, risk map, Farmer chart and assessment panel."""
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QIcon, QKeySequence
+from PySide6.QtGui import QBrush, QColor, QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMenu, QMessageBox, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
-                               QTabWidget, QToolBar, QVBoxLayout, QWidget)
+                               QTabWidget, QVBoxLayout, QWidget)
 
-from .. import excel_io, export
+from .. import export
 from ..core.model import Facility
 from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess
-from .. import backup, secure
+from .. import secure
 from ..db import Database
-from ..demo import demo_facilities
 from ..excel_io import APPROX_MARK
 from . import qt_ar
-from .auth_dialogs import (AuditDialog, ChangePasswordDialog, Session, UsersDialog, open_session,
-                           role_name)
+from .auth_dialogs import (Session, open_session)
 from .about import AboutDialog, make_splash, splash_enabled
-from .manual import open_manual
-from .backup_dialog import BackupDialog, load_policy
-from .idle_lock import IdleLock, UnlockDialog
+from .idle_lock import IdleLock
 from .facility_dialog import FacilityDialog
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
 from . import theme
-from .i18n import (LANGUAGES, POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, level, pop_label,
+from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, level, pop_label,
                    set_language, sites_summary, tr)
 from .map_view import RiskMapView
+
+from .window_actions import WindowActions
+from .session_commands import SessionCommands
+from .data_commands import DataCommands
 
 ASSETS = Path(__file__).with_name("assets")
 
@@ -46,7 +45,7 @@ def default_db_path() -> Path:
     return d / "radriskmap.rrm"
 
 
-class MainWindow(QMainWindow):
+class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
     languageChanged = Signal(str)
     themeChanged = Signal(str)
     logoutRequested = Signal()
@@ -163,373 +162,32 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.user_label)
         self.statusBar().addPermanentWidget(self.credit_label)
 
-    def _build_actions(self) -> None:
-        self._guarded: list[QAction] = []
-        self._admin_menus = []
-
-        def act(key, slot, shortcut=None, perm=None):
-            a = QAction(tr(key), self)
-            a.triggered.connect(slot)
-            if shortcut:
-                a.setShortcut(QKeySequence(shortcut))
-            if perm:
-                a.setProperty("perm", perm)
-                self._guarded.append(a)
-            return a
-
-        self.a_add = act("act_add", self.add_facility, "Ctrl+N", "edit")
-        self.a_edit = act("act_edit", self.edit_facility, "Ctrl+E", "edit")
-        self.a_delete = act("act_delete", self.delete_facility, QKeySequence.Delete, "edit")
-        self.a_zoom = act("act_zoom_fac", self.zoom_selected, "Ctrl+Shift+F", "view")
-        self.a_pick = act("act_pick", self.pick_on_map, "Ctrl+M", "edit")
-
-        mb = self.menuBar()
-        m = mb.addMenu(tr("menu_file"))
-        m.addAction(act("act_new_db", self.new_db))
-        m.addAction(act("act_open_db", self.choose_db, "Ctrl+O"))
-        m.addSeparator()
-        m.addAction(act("act_report", self.make_report, "Ctrl+P", "report"))
-        m.addSeparator()
-        self.export_actions = [
-            act("act_export_csv", lambda: self.export("csv"), perm="export"),
-            act("act_export_geojson", lambda: self.export("geojson"), perm="export"),
-            act("act_export_kml", lambda: self.export("kml"), perm="export"),
-        ]
-        m.addActions(self.export_actions)
-        m.addSeparator()
-        m.addAction(act("act_password", self.change_password))
-        m.addAction(act("act_lock_now", self.lock_screen, "Ctrl+Shift+L"))
-        m.addAction(act("act_logout", self.request_logout, "Ctrl+L"))
-        m.addAction(act("act_exit", self.close, "Ctrl+Q"))
-
-        m = mb.addMenu(tr("menu_data"))
-        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete, self.a_zoom])
-        m.addSeparator()
-        m.addAction(act("act_import_xlsx", self.import_excel, "Ctrl+I", "import"))
-        m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))
-        m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
-        m.addSeparator()
-        m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
-        m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
-        m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
-        self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")
-        m.addAction(self.a_response)
-        m.addAction(act("act_export_xlsx", self.export_excel, perm="export"))
-        m.addAction(act("act_template_xlsx", self.save_template))
-        m.addSeparator()
-        m.addAction(act("act_demo", self.load_demo, perm="edit"))
-
-        m = mb.addMenu(tr("menu_view"))
-        m.addAction(act("act_overlays", self.show_overlays, "Ctrl+Shift+H"))
-        m.addAction(act("act_clear_plan", self.map.clear_plan))
-        m.addSeparator()
-        tm = m.addMenu(tr("menu_theme"))
-        tgrp = QActionGroup(self)
-        for name in theme.CHOICES:
-            a = QAction(tr(f"theme_{name}"), self, checkable=True, checked=name == theme.choice())
-            a.triggered.connect(lambda _=False, n=name: self.themeChanged.emit(n))
-            tgrp.addAction(a)
-            tm.addAction(a)
-        m.addSeparator()
-        for name in ("cities", "grid", "roads", "population", "sites", "mobile"):
-            default = "false" if name in ("population", "sites") else "true"
-            on = str(self.settings.value(f"layers/{name}", default)).lower() == "true"
-            self.map.set_layer(name, on)
-            a = QAction(tr(f"layer_{name}"), self, checkable=True, checked=on)
-            a.toggled.connect(lambda v, n=name: (self.map.set_layer(n, v),
-                                                  self.settings.setValue(f"layers/{n}", v)))
-            m.addAction(a)
-
-        m = mb.addMenu(tr("menu_language"))
-        grp = QActionGroup(self)
-        for code, name in LANGUAGES.items():
-            a = QAction(name, self, checkable=True, checked=code == language())
-            a.triggered.connect(lambda _=False, c=code: self.languageChanged.emit(c))
-            grp.addAction(a)
-            m.addAction(a)
-
-        m = mb.addMenu(tr("menu_admin"))
-        m.addAction(act("act_users", self.manage_users, perm="users"))
-        m.addAction(act("act_audit", self.show_audit, perm="audit"))
-        m.addAction(act("act_verify_audit", self.verify_audit, perm="audit"))
-        m.addAction(act("act_backup", self.backup_settings, perm="users"))
-        m.addAction(act("act_settings", self.security_settings, perm="users"))
-        self._admin_menus.append(m)
-
-        m = mb.addMenu(tr("menu_help"))
-        m.addAction(act("act_manual_ar", lambda: open_manual("ar", self)))
-        m.addAction(act("act_manual_en", lambda: open_manual("en", self)))
-        f1 = QAction(self)
-        f1.setShortcut(QKeySequence(Qt.Key_F1))
-        f1.triggered.connect(lambda: open_manual(None, self))
-        self.addAction(f1)
-        m.addSeparator()
-        m.addAction(act("act_method", lambda: QMessageBox.information(
-            self, tr("act_method").replace("&", ""), tr("method_text"))))
-        m.addAction(act("act_about", self.about))
-
-        tb = QToolBar()
-        tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.addToolBar(tb)
-        for key, a in (("tb_add", self.a_add), ("tb_pick", self.a_pick), ("tb_edit", self.a_edit),
-                       ("tb_delete", self.a_delete)):
-            b = QAction(tr(key), self)
-            b.triggered.connect(a.trigger)
-            a.enabledChanged.connect(b.setEnabled)
-            tb.addAction(b)
-        tb.addSeparator()
-        zoom = QAction(tr("tb_zoom"), self)
-        zoom.triggered.connect(self.a_zoom.trigger)
-        zoom.setToolTip(tr("act_zoom_fac").replace("&", "") + " (Ctrl+Shift+F)")
-        tb.addAction(zoom)
-        fit = QAction(tr("tb_fit"), self)
-        fit.triggered.connect(self.map.fit_country)
-        tb.addAction(fit)
-        tb.addSeparator()
-        exp = QAction(tr("tb_export"), self)
-        exp.triggered.connect(lambda: self.export("geojson"))
-        exp.setProperty("perm", "export")
-        self._guarded.append(exp)
-        tb.addAction(exp)
 
     # ================================================================ data
-    def config_path(self) -> Path:
-        return self.db.path.with_name("risk_config.json")
 
-    def set_session(self, session: Session) -> None:
-        if self.session and self.session is not session:
-            self.session.db.log("logout")
-            if not self._allow_leave():
-                session.close()
-                return
-            self.session.close()
-        self.session, self.db = session, session.db
-        if not session.read_only:
-            session.db.on_change = self._guarded_save
-        path = session.path
-        from .settings_dialog import load_config
-        self.cfg = load_config(session.db, self.config_path())
-        self.settings.setValue("db/path", str(path))
-        self.count_label.setToolTip(tr("status_db", path=path))
-        u = session.user
-        self.user_label.setText(tr("status_user", name=u.display, role=role_name(u.role)))
-        self._update_title()
-        self._apply_permissions()
-        self.overlays = self.db.overlays()
-        self.map.set_overlays(self.overlays)
-        self.map.set_mobile_locations(self.db.last_locations())
-        self.refresh()
-        self._auto_backup()
-        self.idle.restart()
 
-    def can(self, permission: str) -> bool:
-        return self.session is not None and self.session.can(permission)
 
-    def _update_title(self) -> None:
-        self.dirty_label.setText(tr("unsaved_badge") if self.session.store.dirty else "")
-        self.dirty_label.setVisible(self.session.store.dirty)
-        ro = f"  — {tr('read_only_title')}" if self.session.read_only else ""
-        self.setWindowTitle(f"{tr('app_name')} — {tr('app_subtitle')}  [{self.session.path.name}]{ro}")
-        self.ro_label.setVisible(self.session.read_only)
 
-    def _go_read_only(self, message: str) -> None:
-        """Stop writing: the file belongs to someone else now (or changed under us)."""
-        s = self.session
-        s.read_only = True
-        s.db.on_change = None
-        if s.lock:
-            s.lock.release()
-        self._apply_permissions()
-        self._update_title()
-        QMessageBox.warning(self, tr("lock_title"), message)
 
-    def _guarded_save(self, con) -> None:
-        try:
-            self.session.store.save(con)
-        except secure.ConcurrentModificationError:
-            self._go_read_only(tr("err_concurrent"))
-            self._recover_save(False)
-        except OSError as e:  # network folder unreachable, disk full ...
-            QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
-            self._recover_save(True)
-        self._update_title()
 
-    def _recover_save(self, retry: bool, leaving: bool = False) -> None:
-        """Unsaved edits: retry, save an encrypted copy, or (when leaving) discard them."""
-        self._update_title()
-        box = QMessageBox(QMessageBox.Warning, tr("lock_title"), tr("unsaved_warning"), parent=self)
-        again = box.addButton(tr("retry_save"), QMessageBox.AcceptRole) if retry else None
-        copy = box.addButton(tr("save_copy"), QMessageBox.ActionRole)
-        discard = box.addButton(tr("discard_changes"), QMessageBox.DestructiveRole) if leaving else None
-        cancel = box.addButton(tr("btn_cancel"), QMessageBox.RejectRole)
-        box.setDefaultButton(cancel)
-        box.exec()
-        if again is not None and box.clickedButton() is again:
-            self._guarded_save(self.db.con)
-        elif box.clickedButton() is copy:
-            self._save_copy()
-        elif discard is not None and box.clickedButton() is discard and self._ask(
-                "discard_changes", "confirm_discard", "discard_changes"):
-            # only offered when the session is ending: its in-memory edits go with it, and nothing
-            # more is written (no audit entry either: it could not be saved)
-            self.session.store.dirty = False
-            self.db.on_change = None
-            self._update_title()
 
-    def _save_copy(self) -> None:
-        p, _ = QFileDialog.getSaveFileName(self, tr("save_copy"),
-                                           str(self.session.path.with_stem(self.session.path.stem + "-copy")),
-                                           "RadRiskMap (*.rrm)")
-        if p:
-            try:
-                self.session.store.save_copy(self.db.con, Path(p).with_suffix(".rrm"))
-            except OSError as e:
-                QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
-        self._update_title()
 
-    def _allow_leave(self, discard: bool = False) -> bool:
-        """True when the session holds no unsaved edits (after retry / copy / discard).
-        ``discard`` offers dropping them: only when the session is certainly ending."""
-        if not self.session.store.dirty:
-            return True
-        self._recover_save(not self.session.read_only, leaving=discard)
-        return not self.session.store.dirty
 
-    def lock_screen(self) -> None:
-        """Hide the data and ask for the password again (automatic lock)."""
-        self.db.log("screen_lock")
-        hidden = [w for w in QApplication.topLevelWidgets()   # open dialogs too
-                  if w is not self and w.isVisible() and w.isWindow()]
-        for w in hidden:
-            w.hide()
-        self.hide()
-        dlg = UnlockDialog(self.session)
-        dlg.exec()
-        if dlg.logout:
-            for w in hidden:
-                w.close()
-            self.logout()
-            return
-        self.db.log("screen_unlock")
-        self.show()
-        for w in hidden:  # a dialog that was open goes on where it was
-            w.show()
 
-    def security_settings(self) -> None:
-        from .settings_dialog import SettingsDialog
-        dlg = SettingsDialog(self)
-        if dlg.exec():
-            self.idle.restart()
-            self.cfg = dlg.saved_config or self.cfg
-            self.refresh()
 
-    def _heartbeat(self) -> None:
-        s = self.session
-        if s and not s.read_only and s.lock and not s.lock.heartbeat():
-            self._go_read_only(tr("err_lock_lost"))
 
-    def _apply_permissions(self) -> None:
-        for a in self._guarded:
-            a.setEnabled(self.can(a.property("perm")))
-        for m in self._admin_menus:
-            m.menuAction().setVisible(self.can("users"))
 
-    def _switch(self, path: Path) -> None:
-        if not self._allow_leave():
-            return
-        session = open_session(path, self)
-        if session:
-            self.set_session(session)
-            self.map.fit_country()
 
-    def new_db(self) -> None:
-        p, _ = QFileDialog.getSaveFileName(self, tr("act_new_db").replace("&", ""),
-                                           str(self.db.path.parent), "RadRiskMap (*.rrm)")
-        if p:
-            path = Path(p).with_suffix(".rrm")
-            if path.exists():
-                QMessageBox.warning(self, tr("create_title"), tr("err_target_exists", path=path))
-                return
-            self._switch(path)
 
-    def choose_db(self) -> None:
-        p, _ = QFileDialog.getOpenFileName(self, tr("act_open_db").replace("&", ""),
-                                           str(self.db.path.parent),
-                                           "RadRiskMap (*.rrm);;" + tr("filter_old_db") + " (*.db)")
-        if p:
-            self._switch(Path(p))
 
-    def _ask(self, title_key: str, text_key: str, yes_key: str) -> bool:
-        """Yes / Cancel question whose safe answer (Cancel) is the default."""
-        box = QMessageBox(QMessageBox.Question, tr(title_key).replace("&", ""), tr(text_key), parent=self)
-        yes = box.addButton(tr(yes_key).replace("&", ""), QMessageBox.AcceptRole)
-        no = box.addButton(tr("btn_cancel"), QMessageBox.RejectRole)
-        box.setDefaultButton(no)
-        box.setEscapeButton(no)
-        box.exec()
-        return box.clickedButton() is yes
 
-    def request_logout(self) -> None:
-        """File > Log Out: confirm, then go back to the log-in screen."""
-        if self._ask("act_logout", "confirm_logout", "act_logout"):
-            self.logout()
 
-    def logout(self) -> None:
-        if not self._allow_leave(discard=True):
-            self.show()
-            return
-        self.idle.stop()
-        self._closing_for = "logout"
-        self.session.db.log("logout")
-        if not self._allow_leave():
-            self._closing_for = None
-            self.idle.restart()
-            return
-        self.logoutRequested.emit()
 
-    def change_password(self) -> None:
-        if ChangePasswordDialog(self.session, self).exec():
-            QMessageBox.information(self, tr("act_password").replace("&", "").rstrip("."), tr("password_changed"))
 
-    def manage_users(self) -> None:
-        UsersDialog(self.session, self).exec()
 
-    def show_audit(self) -> None:
-        AuditDialog(self.session, self).exec()
 
-    def verify_audit(self) -> None:
-        if not self.can("audit"):
-            return
-        broken = self.db.verify_audit()
-        if broken is None:
-            QMessageBox.information(self, tr("act_verify_audit"), tr("audit_chain_ok"))
-        else:
-            QMessageBox.warning(self, tr("act_verify_audit"), tr("audit_chain_broken", row=broken))
 
-    def import_overlay(self):
-        """Read a HotSpot / KML / KMZ / GeoJSON file into a new layer; returns it or None."""
-        p, _ = QFileDialog.getOpenFileName(self, tr("act_import_overlay").replace("&", "").rstrip("."),
-                                           str(self.db.path.parent), tr("ov_filter") + " (*.kml *.kmz *.geojson *.json)")
-        if not p:
-            return None
-        from ..geo.overlay import read_file
-        try:
-            ov = read_file(Path(p))
-        except Exception as e:  # malformed XML / JSON, empty file ...
-            QMessageBox.critical(self, tr("act_import_overlay").replace("&", "").rstrip("."),
-                                 tr("ov_unreadable", err=e))
-            return None
-        self.db.save_overlay(ov, f"{Path(p).name} · {len(ov.shapes)}")
-        self.overlays.append(ov)
-        self.map.set_overlays(self.overlays)
-        self.map.fit_overlay(ov)
-        self.tabs.setCurrentWidget(self.map)
-        return ov
 
-    def import_overlay_and_show(self) -> None:
-        if self.import_overlay() is not None:
-            self.show_overlays()
 
     def show_inspections(self) -> None:
         from .history_dialogs import InspectionDialog
@@ -564,30 +222,11 @@ class MainWindow(QMainWindow):
         from .overlay_dialog import OverlayDialog
         OverlayDialog(self).exec()
 
-    def backup_settings(self) -> None:
-        dlg = BackupDialog(self.session, self)
-        dlg.exec()
-        if dlg.restored:  # the file on disk changed: log in again to the restored copy
-            self._closing_for = "logout"
-            self.logoutRequested.emit()
 
     def flash(self, text: str, ms: int = 8000) -> None:
         self.msg_label.setText(text)
         self._msg_timer.start(ms)
 
-    def _auto_backup(self) -> None:
-        """Scheduled backup, checked at log-in and then every hour."""
-        if not self.session or self.session.read_only or os.environ.get("RADRISKMAP_NO_AUTOBACKUP"):
-            return  # the variable is set by test and screenshot scripts
-        pol = load_policy(self.session.db)
-        try:
-            if backup.is_due(pol, self.session.path):
-                self.session.db.log("backup_auto", pol.frequency, pol.folder)
-                path = backup.make_backup(self.session.path, Path(pol.folder))
-                backup.prune(Path(pol.folder), self.session.path.stem, pol.keep)
-                self.flash(tr("backup_auto_done", path=path), 10000)
-        except OSError as e:
-            self.flash(tr("err_backup", err=e), 15000)
 
     def refresh(self, select_id: int | None = None) -> None:
         facs = self.db.facilities()
@@ -762,143 +401,20 @@ class MainWindow(QMainWindow):
             self.db.delete(found[0].id)
             self.refresh()
 
-    def load_demo(self) -> None:
-        demo_names = {f.name for ar in (True, False) for f in demo_facilities("", ar)}
-        if any(f.name.startswith(n) for f, _ in self.items for n in demo_names):
-            QMessageBox.information(self, tr("act_demo").replace("&", ""), tr("demo_exists"))
-            return
-        if QMessageBox.question(self, tr("act_demo").replace("&", ""), tr("confirm_demo")) != QMessageBox.Yes:
-            return
-        self.db.save_many(demo_facilities(tr("demo_suffix"), language() == "ar"), "demo_load")
-        self.refresh()
-        self.map.fit_country()
 
-    def make_report(self) -> None:
-        p, _ = QFileDialog.getSaveFileName(
-            self, tr("act_report").replace("&", "").rstrip("."),
-            str(self.db.path.with_name(f"radriskmap_report_{language()}.pdf")), "PDF (*.pdf)")
-        if not p:
-            return
-        from .report import save_pdf
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            from .settings_dialog import load_approval
-            save_pdf(Path(p), self.items, self.cfg, self.db.path.name, self.overlays, load_approval(self.db))
-            self.db.log("report_pdf", Path(p).name, str(len(self.items)))
-        finally:
-            QApplication.restoreOverrideCursor()
-        QMessageBox.information(self, tr("act_report").replace("&", "").rstrip("."), tr("rep_saved", path=p))
 
     # ================================================================ Excel
-    def _xlsx_path(self, save: bool, name: str) -> Path | None:
-        if save:
-            p, _ = QFileDialog.getSaveFileName(self, tr("tb_export"), str(self.db.path.with_name(name)),
-                                               "Excel (*.xlsx)")
-        else:
-            p, _ = QFileDialog.getOpenFileName(self, tr("act_import_xlsx").replace("&", ""),
-                                               str(self.db.path.parent), "Excel (*.xlsx *.xlsm)")
-        return Path(p) if p else None
 
-    def save_template(self) -> None:
-        p = self._xlsx_path(True, tr("xlsx_template_name"))
-        if p:
-            excel_io.write_workbook(p, [], language(), template=True)
-            QMessageBox.information(self, tr("act_template_xlsx").replace("&", ""),
-                                    tr("xlsx_template_saved", path=p))
 
-    def export_excel(self) -> None:
-        p = self._xlsx_path(True, "radriskmap_register.xlsx")
-        if p:
-            facs = [f for f, _ in self.items]
-            excel_io.write_workbook(p, facs, language())
-            self.db.log("export_xlsx", p.name, str(len(facs)))
-            QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(facs), path=p))
 
-    def import_excel(self) -> None:
-        p = self._xlsx_path(False, "")
-        if not p:
-            return
-        title = tr("act_import_xlsx").replace("&", "").rstrip(".")
-        try:
-            res = excel_io.read_workbook(p)
-        except Exception as e:  # unreadable / not an Excel file
-            QMessageBox.critical(self, title, tr("xlsx_unreadable", err=e))
-            return
-        self._confirm_import(res, title, "import_excel", p.name)
 
-    def import_register(self) -> None:
-        """External register (RAIS+ export, any Excel / CSV) through the column-mapping dialog."""
-        from .register_dialog import RegisterImportDialog
-        dlg = RegisterImportDialog(self, str(self.db.path.parent))
-        if dlg.exec() and dlg.result is not None:
-            self._confirm_import(dlg.result, dlg.windowTitle(), "import_register", dlg.path.name)
 
-    def _confirm_import(self, res, title: str, action: str, filename: str) -> None:
-        """Summary (new / skipped / rows with errors), confirmation, then one audited save."""
-        existing = {f.name.strip().lower() for f, _ in self.items}
-        new = [f for f in res.facilities if f.name.strip().lower() not in existing]
-        dup = [f.name for f in res.facilities if f.name.strip().lower() in existing]
-        lines = [tr("xlsx_summary", rows=res.rows, facs=len(new), srcs=sum(len(f.sources) for f in new))]
-        lines.extend(res.review_lines())
-        if res.approximate:
-            lines.append(tr("reg_approx_note", n=res.approximate))
-        if dup:
-            lines.append(tr("xlsx_dups", n=len(dup), names="، ".join(dup[:10]) if is_rtl() else ", ".join(dup[:10])))
-        if res.errors:
-            lines.append(tr("xlsx_errors", n=len(res.errors)))
-            lines += [f"  • {tr('xlsx_row', row=r)}: {self._xlsx_error(e)}" for r, e in res.errors[:25]]
-            if len(res.errors) > 25:
-                lines.append("  …")
-        if not new:
-            QMessageBox.warning(self, title, "\n".join(lines + ["", tr("xlsx_nothing")]))
-            return
-        box = QMessageBox(QMessageBox.Question, title, "\n".join(lines + ["", tr("xlsx_confirm")]),
-                          QMessageBox.Yes | QMessageBox.No, self)
-        if box.exec() != QMessageBox.Yes:
-            return
-        self.db.save_many(new, action, filename)
-        self.refresh()
-        self.map.fit_country()
 
-    @staticmethod
-    def _xlsx_error(e: str) -> str:
-        key, _, detail = e.partition(":")
-        return tr(f"xlsx_err_{key}", detail=detail)
 
-    def export(self, kind: str) -> None:
-        filters = {"csv": "CSV (*.csv)", "geojson": "GeoJSON (*.geojson)", "kml": "KML (*.kml)"}
-        p, _ = QFileDialog.getSaveFileName(self, tr("tb_export"),
-                                           str(self.db.path.with_name(f"radriskmap.{kind}")),
-                                           filters[kind])
-        if not p:
-            return
-        getattr(export, f"to_{kind}")(self.items, Path(p))
-        self.db.log(f"export_{kind}", Path(p).name, str(len(self.items)))
-        QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(self.items), path=p))
 
     def about(self) -> None:
         AboutDialog(self).exec()
 
-    def closeEvent(self, ev):  # noqa: N802
-        # the window's X button or File > Exit: ask first (not when logging out or rebuilding),
-        # then deal with unsaved edits (retry / copy / discard)
-        if self._closing_for is None and not os.environ.get("RADRISKMAP_NO_EXIT_CONFIRM") \
-                and not self._ask("act_exit", "confirm_exit", "act_exit"):
-            ev.ignore()
-            return
-        if self._closing_for is None and not self._allow_leave(discard=True):
-            ev.ignore()
-            return
-        if self._closing_for != "logout":
-            self.idle.stop()
-        if self.session and self._closing_for is None:
-            self.session.db.log("logout")
-            if not self._allow_leave():
-                self.idle.restart()
-                ev.ignore()
-                return
-            self.session.close()
-        super().closeEvent(ev)
 
 
 def main(argv=None) -> int:

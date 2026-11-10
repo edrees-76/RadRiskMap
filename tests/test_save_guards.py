@@ -9,7 +9,7 @@ from radriskmap import secure
 @pytest.mark.parametrize("error,retry", [(OSError("offline"), True),
                                         (secure.ConcurrentModificationError("changed"), False)])
 def test_guarded_save_offers_correct_recovery(error, retry, monkeypatch):
-    from radriskmap.gui import app
+    from radriskmap.gui import session_commands as app
     monkeypatch.setattr(app.QMessageBox, "critical", lambda *a: None)
     seen = []
     def save(con):
@@ -46,7 +46,7 @@ def test_leave_requires_recovery_to_complete():
 
 def test_discard_is_offered_only_when_the_session_ends(monkeypatch):
     """Leaving (close / log out) offers Discard; it drops the edits and stops further writes."""
-    from radriskmap.gui import app
+    from radriskmap.gui import session_commands as app
     offered = []
 
     class Box:

@@ -5,6 +5,7 @@ opens only with a user's password -- named ``<stem>_YYYY-MM-DD_HHMMSS.rrm``.
 The time of the last backup is read from the newest file name in the backup
 folder, so no extra state is kept anywhere.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -31,7 +32,7 @@ class BackupPolicy:
         return json.dumps(asdict(self), ensure_ascii=False)
 
     @classmethod
-    def from_json(cls, text: str | None) -> "BackupPolicy":
+    def from_json(cls, text: str | None) -> BackupPolicy:
         if not text:
             return cls()
         d = json.loads(text)
@@ -103,7 +104,7 @@ def prune(folder: Path, stem: str, keep: int) -> list[Path]:
     Copies tagged ``_prerestore`` are kept: they are the way back from a restore.
     """
     files = [b for b in list_backups(folder, stem) if not b.path.stem.endswith("_prerestore")]
-    removed = [b.path for b in files[max(keep, 1):]]
+    removed = [b.path for b in files[max(keep, 1) :]]
     for p in removed:
         p.unlink()
     return removed
@@ -121,6 +122,7 @@ def restore(backup: Path, db_path: Path, folder: Path) -> Path:
     """Replace the database with ``backup``; the current file is kept first as a
     ``_prerestore`` copy in ``folder``, whose path is returned."""
     from .secure import SecureStore
+
     SecureStore.read(backup)  # refuse anything that is not a RadRiskMap secure file
     safety = make_backup(db_path, folder, tag="prerestore")
     tmp = db_path.with_suffix(".restore-part")
