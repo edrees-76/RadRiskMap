@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -50,22 +51,36 @@ def ranked(items: list[tuple[Facility, FacilityRisk]]) -> list[tuple[Facility, F
     return sorted(items, key=lambda it: (-it[1].score, -it[1].aggregate_ad))
 
 
-def to_csv(items, path: Path) -> None:
+def _export_items(items, coordinate_decimals: int | None):
+    if coordinate_decimals is not None and (
+        type(coordinate_decimals) is not int or not 0 <= coordinate_decimals <= 6
+    ):
+        raise ValueError("coordinate_decimals must be an integer from 0 to 6, or None")
+    return [
+        (replace(f, lat=round(f.lat, coordinate_decimals), lon=round(f.lon, coordinate_decimals)), r)
+        if coordinate_decimals is not None else (f, r)
+        for f, r in ranked(items)
+    ]
+
+
+def to_csv(items, path: Path, *, coordinate_decimals: int | None = None) -> None:
+    items = _export_items(items, coordinate_decimals)
     # utf-8-sig so Excel shows Arabic names correctly
     with open(path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=FIELDS)
         w.writeheader()
-        for f, r in ranked(items):
+        for f, r in items:
             w.writerow(csv_row(_row(f, r)))
 
 
-def to_geojson(items, path: Path) -> None:
+def to_geojson(items, path: Path, *, coordinate_decimals: int | None = None) -> None:
+    items = _export_items(items, coordinate_decimals)
     feats = [{
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [f.lon, f.lat]},
         "properties": {**_row(f, r), "color": LEVEL_COLORS[r.level],
                        **{f"cordon_{k}_m": v for k, v in CORDONS.items()}},
-    } for f, r in ranked(items)]
+    } for f, r in items]
     path.write_text(json.dumps({"type": "FeatureCollection", "features": feats},
                                ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -75,7 +90,8 @@ def _kml_color(hex_rgb: str) -> str:
     return f"ff{b}{g}{r}"  # KML is aabbggrr
 
 
-def to_kml(items, path: Path) -> None:
+def to_kml(items, path: Path, *, coordinate_decimals: int | None = None) -> None:
+    items = _export_items(items, coordinate_decimals)
     styles = "".join(
         f'<Style id="{lv}"><IconStyle><color>{_kml_color(c)}</color></IconStyle></Style>'
         for lv, c in LEVEL_COLORS.items())
@@ -83,7 +99,7 @@ def to_kml(items, path: Path) -> None:
         f"<Placemark><name>{escape(f.name)}</name><styleUrl>#{r.level}</styleUrl>"
         f"<description>{escape(f'{r.level} | A/D={r.aggregate_ad:.3g} | cat {r.category}')}</description>"
         f"<Point><coordinates>{f.lon},{f.lat},0</coordinates></Point></Placemark>"
-        for f, r in ranked(items))
+        for f, r in items)
     path.write_text(
         '<?xml version="1.0" encoding="UTF-8"?>'
         f'<kml xmlns="http://www.opengis.net/kml/2.2"><Document>{styles}{marks}</Document></kml>',

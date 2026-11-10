@@ -136,16 +136,35 @@ def test_extracted_menu_commands_remain_connected(window, monkeypatch):
     assert any(a.property("perm") == "import" for a in window._guarded)
 
 
-def test_extracted_export_action_writes_geojson(window, tmp_path, monkeypatch):
+@pytest.mark.parametrize("decimals,mode", [(2, "rounded"), (None, "exact")])
+def test_extracted_export_action_writes_geojson(window, tmp_path, monkeypatch, decimals, mode):
     import json
     from radriskmap.core.model import Facility
     from radriskmap.gui import data_commands
-    window.db.save(Facility("Fictional export facility", 32, 13))
+    from radriskmap.gui.export_dialog import ExportOptionsDialog
+    window.db.save(Facility("Fictional export facility", 32, 13, sources=[Source("Co-60", 1)]))
     window.refresh()
     target = tmp_path / "export.geojson"
     monkeypatch.setattr(data_commands.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
     monkeypatch.setattr(data_commands.QMessageBox, "information", lambda *a: None)
+    def choose_precision():
+        dialog = next(d for d in window.findChildren(ExportOptionsDialog) if d.isVisible())
+        dialog.precision.setCurrentIndex(0 if decimals == 2 else 1)
+        dialog.accept()
+    QTimer.singleShot(0, choose_precision)
     window.export_actions[1].trigger()
     features = json.loads(target.read_text(encoding="utf-8"))["features"]
     assert len(features) == 1 and features[0]["geometry"]["coordinates"] == [13, 32]
     assert window.db.audit()[0]["action"] == "export_geojson"
+    audit = json.loads(window.db.audit()[0]["details"])
+    assert audit["coordinates"] == mode and audit["decimal_places"] == decimals
+
+
+def test_cancel_export_guard_writes_nothing(window, monkeypatch):
+    from radriskmap.gui import data_commands
+    from radriskmap.gui.export_dialog import ExportOptionsDialog
+    before = len(window.db.audit())
+    monkeypatch.setattr(data_commands.QFileDialog, "getSaveFileName", lambda *a: pytest.fail("cancelled export"))
+    QTimer.singleShot(0, lambda: next(d for d in window.findChildren(ExportOptionsDialog) if d.isVisible()).reject())
+    window.export_actions[1].trigger()
+    assert len(window.db.audit()) == before

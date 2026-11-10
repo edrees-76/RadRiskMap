@@ -11,6 +11,12 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "export_guard_title": "Export coordinate precision",
+        "export_guard_hint": "CSV, GeoJSON and KML are unencrypted. Rounding reduces coordinate precision; names and other identifying information remain. Spatial statistics are recalculated at the exported coordinates.",
+        "export_rounded": "Round to 0.01° (recommended)",
+        "export_exact": "Exact coordinates",
+        "export_coordinates": "Coordinates:",
+        "export_failed": "The export could not be written: {err}",
         "err_login_delayed": "Too many failed attempts. Try again in {seconds} seconds.",
         "err_login_state": "Cannot read or save login protection records. Authentication stopped. {err}",
         "err_schema_version": "This database was saved by a newer application. Open it with a compatible version.",
@@ -582,6 +588,12 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "export_guard_title": "دقة إحداثيات التصدير",
+        "export_guard_hint": "ملفات CSV وGeoJSON وKML غير مشفرة. يقلل التقريب دقة الإحداثيات وتبقى الأسماء والمعلومات التعريفية الأخرى. تُحسب الإحصاءات المكانية مجدداً عند الإحداثيات المصدرة.",
+        "export_rounded": "التقريب إلى 0.01° (موصى به)",
+        "export_exact": "الإحداثيات الدقيقة",
+        "export_coordinates": "الإحداثيات:",
+        "export_failed": "تعذرت كتابة ملف التصدير: {err}",
         "err_login_delayed": "محاولات دخول فاشلة متكررة. أعد المحاولة بعد {seconds} ثانية.",
         "err_login_state": "تعذرت قراءة سجلات حماية الدخول أو حفظها. أوقفت المصادقة. {err}",
         "err_schema_version": "حُفظت قاعدة البيانات بتطبيق أحدث. افتحها بإصدار متوافق.",

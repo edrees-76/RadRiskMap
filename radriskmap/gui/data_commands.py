@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
@@ -185,12 +186,28 @@ class DataCommands:
         return tr(f"xlsx_err_{key}", detail=detail)
 
     def export(self, kind: str) -> None:
+        if not self.can("export"):
+            return
+        from .export_dialog import ExportOptionsDialog
+        options = ExportOptionsDialog(self)
+        if not options.exec():
+            return
         filters = {"csv": "CSV (*.csv)", "geojson": "GeoJSON (*.geojson)", "kml": "KML (*.kml)"}
         p, _ = QFileDialog.getSaveFileName(
             self, tr("tb_export"), str(self.db.path.with_name(f"radriskmap.{kind}")), filters[kind]
         )
         if not p:
             return
-        getattr(export, f"to_{kind}")(self.items, Path(p))
-        self.db.log(f"export_{kind}", Path(p).name, str(len(self.items)))
+        try:
+            getattr(export, f"to_{kind}")(
+                self.items, Path(p), coordinate_decimals=options.coordinate_decimals
+            )
+        except OSError as e:
+            QMessageBox.critical(self, tr("tb_export"), tr("export_failed", err=e))
+            return
+        self.db.log(f"export_{kind}", Path(p).name, json.dumps({
+            "facilities": len(self.items),
+            "coordinates": "exact" if options.coordinate_decimals is None else "rounded",
+            "decimal_places": options.coordinate_decimals,
+        }, sort_keys=True))
         QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(self.items), path=p))
