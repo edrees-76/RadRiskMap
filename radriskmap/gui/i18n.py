@@ -11,6 +11,11 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "dq_title": "Data quality",
+        "dq_approximate": "Facilities with approximate locations",
+        "dq_assumed": "Facilities with assumed import values",
+        "dq_inspections": "Facilities without a valid inspection in 12 months (including never inspected)",
+        "dq_old_sources": "Sources with reference dates older than 20 half-lives",
         "no_sources": "No sources",
         "empty_unranked": "No sources — excluded from risk ranking",
         "empty_facilities_note": "Facilities with no sources (not ranked): {n}",
@@ -591,6 +596,11 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "dq_title": "جودة البيانات",
+        "dq_approximate": "منشآت ذات مواقع تقريبية",
+        "dq_assumed": "منشآت بها قيم استيراد مفترضة",
+        "dq_inspections": "منشآت دون تفتيش صالح خلال 12 شهراً (بما فيها غير المفتشة سابقاً)",
+        "dq_old_sources": "مصادر يتجاوز عمر تاريخ مرجعها 20 عمر نصف",
         "no_sources": "لا توجد مصادر",
         "empty_unranked": "لا توجد مصادر — مستبعدة من ترتيب المخاطر",
         "empty_facilities_note": "منشآت دون مصادر (غير مرتبة): {n}",

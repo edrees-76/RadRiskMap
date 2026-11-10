@@ -5,10 +5,11 @@ from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont
-from PySide6.QtWidgets import (QFrame, QGridLayout, QLabel, QTreeWidget, QTreeWidgetItem,
+from PySide6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QLabel, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..core.risk import LEVEL_COLORS, LEVELS
+from ..data_quality import summarize
 from . import theme
 from .i18n import level, tr
 
@@ -90,6 +91,20 @@ class Dashboard(QWidget):
         lay = QVBoxLayout(self)
         self.cards = QGridLayout()
         lay.addLayout(self.cards)
+        self.quality_card = QGroupBox(tr("dq_title"))
+        self.quality_card.setObjectName("data_quality_card")
+        quality_layout = QGridLayout(self.quality_card)
+        self.quality_values = {}
+        for row, key in enumerate(("dq_approximate", "dq_assumed", "dq_inspections", "dq_old_sources")):
+            label = QLabel(tr(key))
+            label.setWordWrap(True)
+            value = QLabel("0")
+            value.setObjectName(key)
+            value.setAccessibleName(tr(key))
+            quality_layout.addWidget(label, row, 0)
+            quality_layout.addWidget(value, row, 1)
+            self.quality_values[key] = value
+        lay.addWidget(self.quality_card)
         title = QLabel(tr("dash_alerts"))
         f = title.font()
         f.setBold(True)
@@ -110,6 +125,12 @@ class Dashboard(QWidget):
                 w.setParent(None)
                 w.deleteLater()
         items = self.window.items
+        quality = summarize((f for f, _ in items), self.window.db.last_inspection_dates())
+        for key, value in (("dq_approximate", quality.approximate_facilities),
+                           ("dq_assumed", quality.assumed_facilities),
+                           ("dq_inspections", quality.stale_inspection_facilities),
+                           ("dq_old_sources", quality.old_sources)):
+            self.quality_values[key].setText(str(value))
         for col, lv in enumerate(reversed(LEVELS)):
             n = sum(1 for f, r in items if f.sources and r.level == lv)
             self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv]), 0, col)

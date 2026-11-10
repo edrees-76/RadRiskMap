@@ -195,3 +195,20 @@ def test_empty_facility_stays_editable_and_neutral_but_unranked(window, qtbot):
     scenario = WhatIfDialog(window, empty.id)
     qtbot.addWidget(scenario)
     assert [result.facility.id for result in scenario.ranked] == [occupied.id]
+
+
+def test_data_quality_card_updates_for_notes_sources_and_inspections(window):
+    from radriskmap.core.model import Facility
+    from radriskmap.excel_io import APPROX_MARK
+    from radriskmap.gui.i18n import STRINGS
+    note = APPROX_MARK + "\n" + STRINGS["en"]["import_assumptions"].format(row=2, detail="date")
+    facility = window.db.save(Facility("Fictional quality facility", 32, 13, notes=note,
+                                      sources=[Source("F-18", 1, ref_date=date(2020, 1, 1))]))
+    window.refresh()
+    values = window.dashboard.quality_values
+    assert window.dashboard.quality_card.title()
+    assert [values[key].text() for key in ("dq_approximate", "dq_assumed", "dq_inspections", "dq_old_sources")] == ["1", "1", "1", "1"]
+    window.db.save_inspection({"facility_id": facility.id, "date": date.today().isoformat()})
+    window.refresh()
+    assert values["dq_inspections"].text() == "0"
+    assert window.db.facilities()[0].notes == note
