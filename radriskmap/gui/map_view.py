@@ -28,6 +28,9 @@ COS0 = math.cos(math.radians(LAT0))
 MARKER_PX = 14
 LAYERS = ("cities", "grid", "roads", "population", "sites", "mobile")
 # road classes (geo/roads.CLASSES order): colour, width, smallest scale (scene px per metre) shown
+# below this scale (scene px per metre, ~650 m per pixel: the whole country or a region) roads
+# are drawn 1 px wide: wider antialiased strokes of the whole network take ~0.5 s per redraw
+ROAD_THIN_SCALE = 0.0015
 ROAD_STYLE = (("#e8590c", 2.2, 0), ("#f08c00", 1.8, 0), ("#f59f00", 1.4, 0),
               ("#fab005", 1.1, 0.0004), ("#adb5bd", 0.9, 0.002), ("#adb5bd", 0.8, 0.002))
 ROAD_STYLE_DARK = (("#ff922b", 2.2, 0), ("#ffa94d", 1.8, 0), ("#ffc078", 1.4, 0),
@@ -117,6 +120,12 @@ class RiskMapView(QGraphicsView):
         self._layers = {k: True for k in LAYERS}
         self._city_dots: list[QGraphicsEllipseItem] = []
         self._land_rect = QRectF()
+        # the scene is drawn once into a pixmap per view position; mouse moves only redraw the
+        # crosshair / legend on top of it (a full redraw of the roads takes ~0.5 s)
+        self._cache: QPixmap | None = None
+        self._cache_key = None
+        self._no_foreground = False
+        self.scene().changed.connect(self._invalidate_cache)
         self._draw_base()
         self.setSceneRect(self.scene().itemsBoundingRect().adjusted(-300_000, -300_000, 300_000, 300_000))
 
@@ -284,33 +293,39 @@ class RiskMapView(QGraphicsView):
             x = net.lon.astype(float) * (M_PER_DEG * COS0)
             y = -net.lat.astype(float) * M_PER_DEG
             ends = list(net.edge_start[1:]) + [len(x)]
+            style = ROAD_STYLE_DARK if theme.is_dark() else ROAD_STYLE
             paths = [QPainterPath() for _ in net.classes]
             for i, (s0, e0) in enumerate(zip(net.edge_start, ends)):
                 path = paths[net.edge_class[i]]
                 path.moveTo(x[s0], y[s0])
                 for k in range(s0 + 1, e0):
                     path.lineTo(x[k], y[k])
-            style = ROAD_STYLE_DARK if theme.is_dark() else ROAD_STYLE
             self._road_items = []
-            for c, path in enumerate(paths):
-                it = QGraphicsPathItem(path)
-                pen = QPen(QColor(style[c][0]), style[c][1])
-                pen.setCosmetic(True)
-                pen.setCapStyle(Qt.RoundCap)
-                pen.setJoinStyle(Qt.RoundJoin)
-                it.setPen(pen)
-                it.setZValue(0.4 - c * 0.01)  # main roads over minor ones
-                it.setData(0, style[c][2])
-                self.scene().addItem(it)
-                self._road_items.append(it)
+            # "thin": 1 px copy of the classes visible when zoomed far out (see ROAD_THIN_SCALE)
+            thin = [(c, p) for c, p in enumerate(paths) if style[c][2] < ROAD_THIN_SCALE]
+            for lod, items in (("full", enumerate(paths)), ("thin", thin)):
+                for c, path in items:
+                    it = QGraphicsPathItem(path)
+                    pen = QPen(QColor(style[c][0]), 1.0 if lod == "thin" else style[c][1])
+                    pen.setCosmetic(True)
+                    pen.setCapStyle(Qt.RoundCap)
+                    pen.setJoinStyle(Qt.RoundJoin)
+                    it.setPen(pen)
+                    it.setZValue(0.4 - c * 0.01)  # main roads over minor ones
+                    it.setData(0, style[c][2])
+                    it.setData(1, lod)
+                    it.setVisible(False)
+                    self.scene().addItem(it)
+                    self._road_items.append(it)
         return self._road_items
 
     def _update_roads(self) -> None:
         if not self._layers["roads"] and self._road_items is None:
             return
         scale = self.transform().m11()
+        thin = scale < ROAD_THIN_SCALE
         for it in self._roads_items():
-            it.setVisible(self._layers["roads"] and scale >= it.data(0))
+            it.setVisible(self._layers["roads"] and scale >= it.data(0) and (it.data(1) == "thin") == thin)
 
     def clear_plan(self) -> None:
         for it in self._plan_items:
@@ -609,8 +624,42 @@ class RiskMapView(QGraphicsView):
             return
         super().keyPressEvent(ev)
 
+    # ---------------------------------------------------------------- drawing
+    def _invalidate_cache(self, *_):
+        self._cache = None
+        self.viewport().update()
+
+    def paintEvent(self, ev):  # noqa: N802
+        """Scene from the cached pixmap (redrawn only when the view or the scene changed), then
+        the legend, scale bar and crosshair on top."""
+        vp = self.viewport()
+        dpr = vp.devicePixelRatioF()
+        t = self.transform()
+        key = (t.m11(), t.m12(), t.m21(), t.m22(), t.dx(), t.dy(), self.horizontalScrollBar().value(),
+               self.verticalScrollBar().value(), vp.width(), vp.height(), dpr)
+        if self._cache is None or self._cache_key != key:
+            pm = QPixmap(max(1, round(vp.width() * dpr)), max(1, round(vp.height() * dpr)))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.transparent)
+            p = QPainter(pm)
+            p.setRenderHints(self.renderHints())
+            self._no_foreground = True
+            try:
+                self.render(p, QRectF(0, 0, vp.width(), vp.height()), vp.rect())
+            finally:
+                self._no_foreground = False
+                p.end()
+            self._cache, self._cache_key = pm, key
+        p = QPainter(vp)
+        p.drawPixmap(0, 0, self._cache)
+        p.setRenderHints(self.renderHints())
+        self.drawForeground(p, QRectF(vp.rect()))
+        p.end()
+
     def drawForeground(self, painter: QPainter, rect) -> None:  # noqa: N802
         """Legend in the bottom corner, in viewport pixels."""
+        if self._no_foreground:
+            return
         painter.save()
         painter.resetTransform()
         rtl = language() == "ar"
