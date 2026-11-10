@@ -22,6 +22,9 @@ from .core.nuclides import NUCLIDES, UNITS
 from .gui.i18n import ENUMS
 
 # key, English header, Arabic header, allowed values (None = free / numeric)
+# start of the note on facilities placed at their city because coordinates were missing
+APPROX_MARK = "Approximate location"
+
 COLUMNS = [
     ("name", "Facility name", "اسم المنشأة", None),
     ("type", "Facility type", "نوع المنشأة", FACILITY_TYPES),
@@ -176,7 +179,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
     res = ImportResult()
     allowed = {k: a for k, _, _, a in COLUMNS if a is not None and k != "nuclide"}
     groups: dict[tuple, Facility] = {}
-    approx_note = "Approximate location (city centre) - check the coordinates."
+    approx_note = f"{APPROX_MARK} (city centre) - check the coordinates."
     for r, rec in records:
         if all(v in (None, "") for v in rec.values()):
             continue

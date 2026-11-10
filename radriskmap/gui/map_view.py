@@ -31,6 +31,7 @@ LAYERS = ("cities", "grid", "roads", "population", "sites", "mobile")
 # below this scale (scene px per metre, ~650 m per pixel: the whole country or a region) roads
 # are drawn 1 px wide: wider antialiased strokes of the whole network take ~0.5 s per redraw
 ROAD_THIN_SCALE = 0.0015
+ZOOM_RADIUS_M = 1000  # zoom to a facility: about 1 km around it (the population radius)
 ROAD_STYLE = (("#e8590c", 2.2, 0), ("#f08c00", 1.8, 0), ("#f59f00", 1.4, 0),
               ("#fab005", 1.1, 0.0004), ("#adb5bd", 0.9, 0.002), ("#adb5bd", 0.8, 0.002))
 ROAD_STYLE_DARK = (("#ff922b", 2.2, 0), ("#ffa94d", 1.8, 0), ("#ffc078", 1.4, 0),
@@ -94,6 +95,7 @@ class _Marker(QGraphicsEllipseItem):
 
 class RiskMapView(QGraphicsView):
     facilityClicked = Signal(int)
+    facilityDoubleClicked = Signal(int)  # zoom to that facility
     locationPicked = Signal(float, float)
     cursorMoved = Signal(float, float)
 
@@ -574,6 +576,13 @@ class RiskMapView(QGraphicsView):
     def center_on(self, fac: Facility) -> None:
         self.centerOn(project(fac.lat, fac.lon))
 
+    def zoom_to(self, fac: Facility, radius_m: float = ZOOM_RADIUS_M) -> None:
+        """Close view of a facility: about ``radius_m`` around it fills the map."""
+        c = project(fac.lat, fac.lon)
+        rx = radius_m * COS0 / math.cos(math.radians(fac.lat))
+        self.fitInView(QRectF(c.x() - rx, c.y() - radius_m, 2 * rx, 2 * radius_m), Qt.KeepAspectRatio)
+        self._view_changed()
+
     def fit_country(self) -> None:
         # the national outline only: the graticule path grows with the view
         r = self._land_rect.adjusted(-40_000, -40_000, 40_000, 40_000)
@@ -605,6 +614,14 @@ class RiskMapView(QGraphicsView):
                 self.facilityClicked.emit(item.facility_id)
                 return
         super().mousePressEvent(ev)
+
+    def mouseDoubleClickEvent(self, ev):  # noqa: N802
+        if ev.button() == Qt.LeftButton and not self._picking:
+            item = self.itemAt(ev.position().toPoint())
+            if isinstance(item, _Marker):
+                self.facilityDoubleClicked.emit(item.facility_id)
+                return
+        super().mouseDoubleClickEvent(ev)
 
     def mouseMoveEvent(self, ev):  # noqa: N802
         lat, lon = unproject(self.mapToScene(ev.position().toPoint()))
