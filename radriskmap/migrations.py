@@ -1,0 +1,46 @@
+"""Ordered, transactional SQLite migrations for encrypted and plain stores."""
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable, Sequence
+
+
+class SchemaVersionError(ValueError):
+    """This application cannot safely open a newer database schema."""
+
+
+def source_identity_baseline(con: sqlite3.Connection) -> None:
+    """P1 source identity uses the existing INTEGER PRIMARY KEY; preserve it as-is.
+
+    Version 1 records this baseline without rewriting IDs or historical events.
+    """
+    con.execute("SELECT id, facility_id FROM sources LIMIT 0")
+
+
+MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (source_identity_baseline,)
+
+
+def check_version(con: sqlite3.Connection) -> int:
+    version = con.execute("PRAGMA user_version").fetchone()[0]
+    if version > len(MIGRATIONS):
+        raise SchemaVersionError(f"unsupported schema version {version}")
+    return version
+
+
+def migrate(con: sqlite3.Connection,
+            migrations: Sequence[Callable[[sqlite3.Connection], None]] | None = None) -> None:
+    steps = MIGRATIONS if migrations is None else migrations
+    version = con.execute("PRAGMA user_version").fetchone()[0]
+    if version > len(steps):
+        raise SchemaVersionError(f"unsupported schema version {version}")
+    con.execute("SAVEPOINT rrm_migrate")
+    try:
+        for number, step in enumerate(steps, start=1):
+            if number > version:
+                step(con)
+                con.execute(f"PRAGMA user_version = {number}")
+        con.execute("RELEASE rrm_migrate")
+    except BaseException:
+        con.execute("ROLLBACK TO rrm_migrate")
+        con.execute("RELEASE rrm_migrate")
+        raise

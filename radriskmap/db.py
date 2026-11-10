@@ -9,6 +9,7 @@ from typing import Callable
 
 from .core.model import Facility, Source
 from .core.validate import validate_facility
+from .migrations import check_version, migrate
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facilities (
@@ -107,8 +108,10 @@ class Database:
         self.path = Path(label or path or ":memory:")
         self.con = con if con is not None else sqlite3.connect(path)
         self.con.row_factory = sqlite3.Row
+        check_version(self.con)
         self.con.execute("PRAGMA foreign_keys = ON")
         self.con.executescript(SCHEMA)
+        migrate(self.con)
         self.on_change = on_change
         self.user = user
 
