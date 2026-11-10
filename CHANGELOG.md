@@ -7,12 +7,20 @@
 - Add a show/hide eye to every password field (login, new account, change password, admin reset, unlock). The password is hidden again when the field is cleared or the window closes.
 - Add a maximize button to the large dialogs (users, audit log, facility, history, register, settings, backup, response, what-if, overlays).
 - Give the login window minimize and maximize buttons; when maximized it shows a softly blurred map of Libya (public geography only, no facilities or sources) behind a centred login card.
+- Show a short facility card when the mouse rests on a facility on the map (level, category, sources, last inspection); the coordinate read-out is hidden over a facility so the two do not overlap. The mouse now catches a facility within a wider circle around its dot, and the card appears at once.
+- Add a Facility Details window (right-click a facility on the map or in the list, the Details button under the assessment, or Ctrl+D) with everything about the facility, a maximize button, Print and Save as PDF. Printing is guarded like an export: export permission, a coordinate precision choice (rounded by default, surroundings recalculated at the printed position), an official-use marking with the user and time, and an audit entry for every print or PDF.
+- Add a map button (and View menu item, Ctrl+0) that returns the map to the whole of Libya after zooming.
+- Escape facility names and cities shown in the details panel.
 
 ### العربية
 
 - إضافة زر العين لإظهار أو إخفاء كلمة المرور في كل حقولها (الدخول، الحساب الجديد، تغيير كلمة المرور، إعادة تعيين المدير، فك القفل). تعود كلمة المرور مخفية عند مسح الحقل أو إغلاق النافذة.
 - إضافة زر التكبير إلى النوافذ الكبيرة (المستخدمون، سجل التدقيق، المنشأة، السجل التاريخي، السجل الوطني، الإعدادات، النسخ الاحتياطي، الاستجابة، ماذا لو، الطبقات).
 - إضافة زري التصغير والتكبير لنافذة الدخول؛ عند التكبير تظهر خريطة ليبيا مموهة قليلاً (جغرافيا عامة فقط دون منشآت أو مصادر) خلف بطاقة الدخول في الوسط.
+- عرض بطاقة مختصرة للمنشأة عند وقوف المؤشر عليها في الخريطة (المستوى، والفئة، والمصادر، وآخر تفتيش)، مع إخفاء مربع الإحداثيات فوق المنشأة حتى لا يتداخلا. صار المؤشر يلتقط المنشأة ضمن دائرة أوسع حول النقطة، وتظهر البطاقة فوراً.
+- إضافة نافذة «تفاصيل المنشأة» (زر الفأرة الأيمن على المنشأة في الخريطة أو الجدول، أو زر التفاصيل تحت التقييم، أو Ctrl+D) فيها كل بيانات المنشأة وزر تكبير وطباعة وحفظ PDF. تُعامل الطباعة كالتصدير: تحتاج صلاحية التصدير، ويُختار قبلها مستوى دقة الإحداثيات (مقرّبة افتراضياً مع إعادة حساب المحيط عند الموقع المطبوع)، وتحمل الورقة عبارة «للاستخدام الرسمي فقط» واسم المستخدم والوقت، وتُسجَّل كل طباعة أو ملف PDF في سجل التدقيق.
+- إضافة زر على الخريطة (وأمر في قائمة العرض، Ctrl+0) يعيد الخريطة لعرض ليبيا كاملة بعد التكبير أو التصغير.
+- معالجة أسماء المنشآت والمدن قبل عرضها في لوحة التفاصيل حتى لا تُفسَّر كتنسيق.
 
 ## v0.3.0 — P4 features (unreleased)
 
