@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0 — P4 features (unreleased)
+
+### English
+
+- Add a spatial-export precision choice, defaulting to 0.01° rounding, with exact/rounded policy recorded in the audit log and spatial statistics calculated at the exported coordinates.
+- Retain facilities with no sources as neutral, editable register entries while excluding them from operational risk rankings, charts and ranked exports. Keep approved numerical scoring unchanged pending the recorded methodology TODO.
+- Add a bilingual data-quality dashboard card for approximate locations, assumed import values, missing/old inspections, and reference dates older than 20 half-lives.
+
+### العربية
+
+- إضافة اختيار دقة التصدير المكاني مع التقريب الافتراضي إلى 0.01° وتسجيل اختيار الدقة في سجل التدقيق وحساب الإحصاءات المكانية عند الإحداثيات المصدرة.
+- إبقاء المنشآت دون مصادر كسجلات محايدة قابلة للتحرير مع استبعادها من ترتيب المخاطر والمخططات والتصدير المرتب، والإبقاء على الحسابات المعتمدة دون تغيير حتى حسم ملاحظة المنهجية المسجلة.
+- إضافة بطاقة ثنائية اللغة لجودة البيانات تعرض المواقع التقريبية وقيم الاستيراد المفترضة والتفتيش الغائب أو القديم وتواريخ المرجع الأقدم من 20 عمر نصف.
+
 ## v0.3.0 — P3 engineering quality (unreleased)
 
 ### English
