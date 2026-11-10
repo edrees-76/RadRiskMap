@@ -16,6 +16,8 @@ from .. import secure
 from ..db import Database
 from ..lock import FileLock
 from ..secure import ROLES, AuthError, FileFormatError, SecureStore
+from ..login_state import flush_login_failures
+from ..migrations import SchemaVersionError
 from . import theme
 from .i18n import tr
 
@@ -48,6 +50,14 @@ class Session:
         if self.lock:
             self.lock.release()
         self.db.close()
+
+
+def reauthenticate(session: Session, password: str) -> None:
+    """Verify through the same throttle, retaining the session's current database."""
+    con, _ = session.store.login(session.user.username, password, upgrade=not session.read_only)
+    con.close()
+    if not session.read_only:
+        flush_login_failures(session.store, session.db)
 
 
 def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | None, bool] | None:
@@ -83,7 +93,8 @@ def role_name(role: str) -> str:
 
 
 def _password_error(e: ValueError) -> str:
-    return tr(f"err_{e}") if str(e) in ("short_password", "exists", "last_admin", "username") else str(e)
+    return tr(f"err_{e}") if str(e) in ("short_password", "exists", "last_admin", "username",
+                                       "password_username", "common_password") else str(e)
 
 
 # ---------------------------------------------------------------------- dialogs
@@ -122,7 +133,8 @@ class NewAccountDialog(QDialog):
         form.addRow(tr("f_password"), self.pw1)
         form.addRow(tr("f_password2"), self.pw2)
         lay.addLayout(form)
-        hint = QLabel(tr("password_hint", n=secure.MIN_PASSWORD))
+        hint = QLabel(tr("password_policy", n=secure.MIN_PASSWORD))
+        hint.setWordWrap(True)
         hint.setStyleSheet(f"color:{theme.css('muted')};")
         lay.addWidget(hint)
         self.error = QLabel()
@@ -138,9 +150,12 @@ class NewAccountDialog(QDialog):
             self.error.setText(tr("err_username"))
         elif self.pw1.text() != self.pw2.text():
             self.error.setText(tr("err_mismatch"))
-        elif len(self.pw1.text()) < secure.MIN_PASSWORD:
-            self.error.setText(tr("err_short_password"))
         else:
+            try:
+                secure.check_password(self.pw1.text(), self.username.text())
+            except ValueError as e:
+                self.error.setText(_password_error(e))
+                return
             self.accept()
 
     def values(self) -> tuple[str, str, str, str]:
@@ -198,6 +213,13 @@ class LoginDialog(QDialog):
         username = self.username.currentData() or ""
         try:
             self.result_session = self.store.login(username, self.password.text())
+        except secure.LoginDelayedError as e:
+            self.password.clear()
+            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            return
+        except secure.LoginStateError as e:
+            self.error.setText(tr("err_login_state", err=e))
+            return
         except AuthError:
             self.attempts += 1
             self.password.clear()
@@ -264,12 +286,22 @@ def open_session(path: Path, parent=None) -> Session | None:
     if got is None:
         return None
     lk, read_only = got
+    if read_only:
+        store.defer_login_upgrade()
+        user = store.user(user.username)
     # read-only: changes stay in memory and are never written over the other user's file
-    db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path)
-    if not read_only:
-        if dlg.attempts:
-            db.log("login_failed", user.username, str(dlg.attempts))
-        db.log("login")
+    try:
+        db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path)
+        if not read_only:
+            flush_login_failures(store, db)
+            db.log("login")
+    except (OSError, secure.ConcurrentModificationError, SchemaVersionError) as e:
+        if lk:
+            lk.release()
+        con.close()
+        QMessageBox.warning(parent, tr("login_title"),
+                            tr("err_schema_version") if isinstance(e, SchemaVersionError) else tr("err_login_state", err=e))
+        return None
     return Session(store, db, user, lk, read_only)
 
 
@@ -287,6 +319,9 @@ class ChangePasswordDialog(QDialog):
         form.addRow(tr("f_password"), self.pw1)
         form.addRow(tr("f_password2"), self.pw2)
         lay.addLayout(form)
+        hint = QLabel(tr("password_policy", n=secure.MIN_PASSWORD))
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
         self.error = QLabel()
         self.error.setStyleSheet(f"color:{theme.css('error')};")
         lay.addWidget(self.error)
@@ -298,7 +333,13 @@ class ChangePasswordDialog(QDialog):
     def _ok(self) -> None:
         s = self.session
         try:
-            s.store.login(s.user.username, self.old.text())
+            reauthenticate(s, self.old.text())
+        except secure.LoginDelayedError as e:
+            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            return
+        except (OSError, secure.ConcurrentModificationError) as e:
+            self.error.setText(tr("err_login_state", err=e))
+            return
         except (AuthError, FileFormatError):
             self.error.setText(tr("err_old_password"))
             return
@@ -404,7 +445,9 @@ class UsersDialog(QDialog):
         u = self._selected()
         if not u:
             return
-        pw, ok = QInputDialog.getText(self, tr("btn_user_password"), tr("f_password"), QLineEdit.Password)
+        pw, ok = QInputDialog.getText(self, tr("btn_user_password"),
+                                     tr("f_password") + "\n" + tr("password_policy", n=secure.MIN_PASSWORD),
+                                     QLineEdit.Password)
         if ok and self._guard(lambda: self.session.store.set_password(u.username, pw)):
             self._commit("user_password_reset", u.username)
 

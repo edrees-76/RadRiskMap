@@ -11,6 +11,15 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
+        "err_login_delayed": "Too many failed attempts. Try again in {seconds} seconds.",
+        "err_login_state": "Cannot read or save login protection records. Authentication stopped. {err}",
+        "err_schema_version": "This database was saved by a newer application. Open it with a compatible version.",
+        "password_policy": "Use at least {n} characters. Passwords must differ from the username and must not be common passwords.",
+        "err_password_username": "The password must differ from the username.",
+        "err_common_password": "Choose a password that is not common or easily guessed.",
+        "act_verify_audit": "Verify audit log",
+        "audit_chain_ok": "The audit hash chain is intact.",
+        "audit_chain_broken": "The audit chain is broken at row {row} (or a missing row at that position).",
         "unsaved_badge": "Unsaved changes — recover…",
         "err_lock_unreadable": "Cannot verify the database lock. Opening read-only. {err}\n\nIf nobody else is using this database, close RadRiskMap and delete the file ending in .rrm.lock next to it.",
         "unsaved_warning": "Changes have not been saved. Retry or save an encrypted copy before leaving.",
@@ -573,6 +582,15 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
+        "err_login_delayed": "محاولات دخول فاشلة متكررة. أعد المحاولة بعد {seconds} ثانية.",
+        "err_login_state": "تعذرت قراءة سجلات حماية الدخول أو حفظها. أوقفت المصادقة. {err}",
+        "err_schema_version": "حُفظت قاعدة البيانات بتطبيق أحدث. افتحها بإصدار متوافق.",
+        "password_policy": "استخدم {n} أحرف على الأقل. يجب أن تختلف كلمة المرور عن اسم المستخدم وألا تكون من كلمات المرور الشائعة.",
+        "err_password_username": "يجب أن تختلف كلمة المرور عن اسم المستخدم.",
+        "err_common_password": "اختر كلمة مرور غير شائعة ويصعب تخمينها.",
+        "act_verify_audit": "التحقق من سجل التدقيق",
+        "audit_chain_ok": "سلسلة تجزئة سجل التدقيق سليمة.",
+        "audit_chain_broken": "سلسلة سجل التدقيق غير سليمة عند الصف {row} أو يوجد صف مفقود في ذلك الموضع.",
         "unsaved_badge": "تغييرات غير محفوظة — استعادة…",
         "err_lock_unreadable": "تعذر التحقق من قفل قاعدة البيانات. ستُفتح للقراءة فقط. {err}\n\nإذا لم يكن أحد آخر يستخدم قاعدة البيانات هذه، أغلق البرنامج واحذف الملف المنتهي بـ ‎.rrm.lock‎ الموجود بجانبها.",
         "unsaved_warning": "لم تُحفظ التغييرات. أعد محاولة الحفظ أو احفظ نسخة مشفرة قبل المغادرة.",

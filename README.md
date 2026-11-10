@@ -87,3 +87,32 @@ Designed & developed by **Edrees F. Hery** (2026).
 
 Source locations are security-sensitive. Keep databases on controlled, offline machines. Results
 support expert judgement; they do not replace it.
+
+## P2 security behavior (v0.3 hardening)
+
+New accounts use scrypt N=2^17, r=8, p=1. Older accounts retain their stored cost for
+authentication; a successful login prepares an upgrade saved at the next authorized write.
+New or changed passwords need at least eight characters, must differ from the username,
+and must not match the built-in common-password list. Existing passwords remain usable.
+
+Failed password attempts are recorded locally before the encrypted database can be opened.
+The fifth consecutive failure imposes a two-second delay; further failures double it up to
+five minutes. Successful authentication resets that account's delay. The local SQLite ledger
+is under `%APPDATA%\RadRiskMap\auth` on Windows and is scoped to the OS account and resolved
+database path. It contains usernames, timestamps and counters, never passwords, keys or
+register contents. Pending failures transfer to the encrypted audit log at a writable login
+or reauthentication; read-only sessions defer that transfer. Protection-state errors stop
+authentication. Keep the app-data directory protected with the operating system's permissions.
+
+This local throttle persists across restarts but is not shared across computers or OS accounts.
+Moving/copying the database or deleting/editing local state can bypass it. An offline attacker
+who possesses the encrypted file can derive password guesses directly and is slowed only by
+scrypt, not by the application's retry delay.
+
+Administration > Verify audit log checks all audit rows, including beyond the displayed limit.
+The SHA-256 chain detects altered rows and broken links; its stored head also detects tail
+deletion, with a retained marker if logging continues afterward. It is not a digital signature:
+someone able to rewrite the complete decrypted log and its metadata can recompute the chain.
+The first migration establishes an integrity baseline for pre-existing audit rows; it cannot
+prove their earlier history. Schema migrations run transactionally in memory and persist in
+the encrypted file at the next authorized save. Read-only opening does not modify that file.

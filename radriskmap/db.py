@@ -9,6 +9,8 @@ from typing import Callable
 
 from .core.model import Facility, Source
 from .core.validate import validate_facility
+from .migrations import check_version, migrate
+from .audit import install_writer, verify
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facilities (
@@ -107,8 +109,11 @@ class Database:
         self.path = Path(label or path or ":memory:")
         self.con = con if con is not None else sqlite3.connect(path)
         self.con.row_factory = sqlite3.Row
+        check_version(self.con)
         self.con.execute("PRAGMA foreign_keys = ON")
         self.con.executescript(SCHEMA)
+        migrate(self.con)
+        install_writer(self.con)
         self.on_change = on_change
         self.user = user
 
@@ -180,6 +185,9 @@ class Database:
 
     def audit(self, limit: int = 5000) -> list[sqlite3.Row]:
         return self.con.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    def verify_audit(self) -> int | None:
+        return verify(self.con)
 
     def facilities(self) -> list[Facility]:
         facs = {}

@@ -31,6 +31,8 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .login_state import LoginDelayedError, LoginLedger, LoginStateError
+
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -42,7 +44,12 @@ MAGIC = b"RRM1\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
 ROLES = ("admin", "analyst", "viewer")
 MIN_PASSWORD = 8
-SCRYPT_N = 2 ** 15
+COMMON_PASSWORDS = frozenset({
+    "password", "password1", "password123", "12345678", "123456789", "1234567890",
+    "qwerty123", "qwertyuiop", "abcdefgh", "11111111", "00000000", "admin123", "letmein123",
+})
+LEGACY_SCRYPT_N = 2 ** 15
+SCRYPT_N = 2 ** 17
 
 
 class AuthError(Exception):
@@ -97,7 +104,7 @@ class User:
     salt: str = ""
     nonce: str = ""      # version 0.1: data key wrapped with the password key
     wrapped: str = ""
-    n: int = SCRYPT_N
+    n: int = LEGACY_SCRYPT_N  # files omitting n used the original cost
     pub: str = ""        # X25519 public key
     priv_nonce: str = ""
     priv: str = ""       # X25519 private key, encrypted with the password key
@@ -166,7 +173,24 @@ class SecureStore:
         store.save(con)
         return store, con, admin
 
-    def login(self, username: str, password: str) -> tuple[sqlite3.Connection, User]:
+    def login(self, username: str, password: str, *, upgrade: bool = True) -> tuple[sqlite3.Connection, User]:
+        ledger = LoginLedger(self.path)
+        account = self.user(username)
+        identity = account.username if account is not None else "<unknown>"
+        ledger.check(identity)
+        try:
+            result = self._authenticate(username, password, upgrade=upgrade)
+        except AuthError:
+            ledger.failed(identity)
+            raise
+        try:
+            ledger.succeeded(identity)
+        except LoginStateError:
+            result[0].close()
+            raise
+        return result
+
+    def _authenticate(self, username: str, password: str, *, upgrade: bool = True) -> tuple[sqlite3.Connection, User]:
         user = self.user(username)
         if user is None or not user.active:
             raise AuthError(username)
@@ -191,10 +215,33 @@ class SecureStore:
         if plain:
             con.deserialize(plain)
         self._key = key
-        if not user.priv:  # version 0.1 account: give it a key pair now
+        if upgrade and user.n < SCRYPT_N:
+            # Rewrap the existing private key; do not rotate the user's identity
+            # or the shared data key. Persist on the next authorized store save.
+            salt = os.urandom(16)
+            new_kek = _kek(password, salt, SCRYPT_N)
+            if user.priv:
+                nonce = os.urandom(12)
+                private = _b64(AESGCM(new_kek).encrypt(nonce, raw, b"priv " + user.username.encode()))
+                user.priv_nonce, user.priv = _b64(nonce), private
+            else:
+                self._set_keys(user, new_kek)
+            user.salt, user.n = _b64(salt), SCRYPT_N
+            self.upgraded = self.dirty = True
+        elif upgrade and not user.priv:  # version 0.1 account: give it a key pair now
             self._set_keys(user, kek)
-            self.upgraded = True
+            self.upgraded = self.dirty = True
         return con, user
+
+    def defer_login_upgrade(self) -> None:
+        """Initial read-only opening: defer credential changes until a writable login.
+
+        Call only before exposing a newly authenticated session to editing.
+        The authenticated on-disk header is the original credential snapshot.
+        """
+        if self.upgraded:
+            self.users = [User(**u) for u in json.loads(self._header_bytes)["users"]]
+            self.upgraded = self.dirty = False
 
     # ------------------------------------------------------------------ save
     def _disk_nonce(self) -> bytes | None:
@@ -270,10 +317,10 @@ class SecureStore:
     def _new_user(self, username: str, display: str, role: str, password: str) -> User:
         if role not in ROLES:
             raise ValueError(role)
-        check_password(password)
         username = username.strip()
         if not username:
             raise ValueError("username")
+        check_password(password, username)
         salt = os.urandom(16)
         u = User(username, display.strip() or username, role, True, _b64(salt), n=SCRYPT_N)
         self._set_keys(u, _kek(password, salt, SCRYPT_N))
@@ -356,9 +403,14 @@ class SecureStore:
         return self.rotate_key()
 
 
-def check_password(password: str) -> None:
+def check_password(password: str, username: str = "") -> None:
     if len(password) < MIN_PASSWORD:
         raise ValueError("short_password")
+    normalized = password.strip().casefold()
+    if username and normalized == username.strip().casefold():
+        raise ValueError("password_username")
+    if normalized in COMMON_PASSWORDS:
+        raise ValueError("common_password")
 
 
 def import_plain(path: Path) -> sqlite3.Connection:
