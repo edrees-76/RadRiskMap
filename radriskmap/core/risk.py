@@ -7,6 +7,7 @@ committee can tune them (``risk_config.json``) without touching code.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
@@ -44,10 +45,48 @@ class RiskConfig:
     thresholds: list[int] = field(default_factory=lambda: [5, 7, 9])
 
     @classmethod
+    def from_dict(cls, data: dict) -> "RiskConfig":
+        if not isinstance(data, dict):
+            raise ValueError("risk configuration must be an object")
+        defaults = asdict(cls())
+        logger = logging.getLogger(__name__)
+        for key in data.keys() - defaults.keys():
+            logger.warning("Ignoring unknown risk configuration key: %s", key)
+        values = {}
+        for key, default in defaults.items():
+            value = data.get(key, default)
+            if isinstance(default, dict):
+                if not isinstance(value, dict):
+                    raise ValueError(f"{key} must be an object")
+                for unknown in value.keys() - default.keys():
+                    logger.warning("Ignoring unknown risk configuration key: %s.%s", key, unknown)
+                value = {k: value.get(k, v) for k, v in default.items()}
+                lo, hi = (1, 5) if key in ("category_consequence", "security_base") else (-3, 5)
+                if any(type(v) is not int or not lo <= v <= hi for v in value.values()):
+                    raise ValueError(f"invalid integer/range for {key}")
+            elif key == "thresholds":
+                if (not isinstance(value, list) or len(value) != 3
+                        or any(type(v) is not int or not 2 <= v <= 10 for v in value)
+                        or not value[0] < value[1] < value[2]):
+                    raise ValueError("thresholds must be three ascending integers in 2..10")
+            elif type(value) is not int or not -3 <= value <= 5:
+                raise ValueError(f"invalid integer/range for {key}")
+            values[key] = value
+        return cls(**values)
+
+    @classmethod
+    def from_json(cls, text: str) -> "RiskConfig":
+        try:
+            return cls.from_dict(json.loads(text))
+        except (ValueError, TypeError) as e:
+            logging.getLogger(__name__).warning("Invalid risk configuration; using defaults: %s", e)
+            return cls()
+
+    @classmethod
     def load(cls, path: Path) -> "RiskConfig":
         if not path.exists():
             return cls()
-        return cls(**json.loads(path.read_text(encoding="utf-8")))
+        return cls.from_json(path.read_text(encoding="utf-8"))
 
     def save(self, path: Path) -> None:
         path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")

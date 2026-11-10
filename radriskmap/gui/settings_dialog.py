@@ -22,7 +22,7 @@ def load_config(db, legacy_path=None) -> RiskConfig:
     """Weights kept in the (encrypted) database; an old risk_config.json is read once."""
     text = db.get_setting(CONFIG_KEY)
     if text:
-        return RiskConfig(**json.loads(text))
+        return RiskConfig.from_json(text)
     if legacy_path is not None and legacy_path.exists():
         return RiskConfig.load(legacy_path)
     return RiskConfig()
