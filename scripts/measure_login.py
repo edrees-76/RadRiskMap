@@ -10,10 +10,12 @@ from pathlib import Path
 
 from radriskmap.db import Database
 from radriskmap.secure import SCRYPT_N, SecureStore
+from radriskmap import login_state
 
 
 def main():
     with tempfile.TemporaryDirectory(prefix="rrm-login-benchmark-") as folder:
+        login_state.state_root = lambda: Path(folder) / "auth-state"
         path = Path(folder) / "fictional.rrm"
         store, con, _ = SecureStore.create(path, "benchmark", "Fictional benchmark", "benchmark pass 2026")
         Database(con=con, on_change=store.save).log("benchmark")

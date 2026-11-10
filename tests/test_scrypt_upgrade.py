@@ -58,3 +58,21 @@ def test_pre_p2_v02_fixture_opens_migrates_and_reopens(tmp_path, monkeypatch):
     db.log("upgraded")
     opened, _ = SecureStore.read(p).login(fixture["username"], fixture["password"])
     assert Database(con=opened).audit()[0]["action"] == "upgraded"
+
+
+def test_read_only_session_defers_upgrade_without_dirty_badge(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from radriskmap.gui.auth_dialogs import reauthenticate
+    monkeypatch.setattr(secure, "SCRYPT_N", 1024)
+    p = tmp_path / "readonly.rrm"
+    SecureStore.create(p, "admin", "", "admin pass 1")
+    original = p.read_bytes()
+    monkeypatch.setattr(secure, "SCRYPT_N", 2048)
+    store = SecureStore.read(p)
+    con, user = store.login("admin", "admin pass 1")
+    assert store.dirty
+    store.defer_login_upgrade()
+    session = SimpleNamespace(store=store, user=store.user(user.username), read_only=True)
+    reauthenticate(session, "admin pass 1")
+    assert not store.dirty and not store.upgraded and store.user("admin").n == 1024
+    assert p.read_bytes() == original

@@ -5,9 +5,9 @@ from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
                                QVBoxLayout)
 
-from ..secure import AuthError, FileFormatError
+from ..secure import AuthError, FileFormatError, LoginDelayedError, ConcurrentModificationError
 from . import theme
-from .auth_dialogs import MAX_ATTEMPTS
+from .auth_dialogs import MAX_ATTEMPTS, reauthenticate
 from .i18n import tr
 
 SETTING_KEY = "auto_lock_minutes"
@@ -54,7 +54,14 @@ class UnlockDialog(QDialog):
     def _unlock(self) -> None:
         s = self.session
         try:
-            s.store.login(s.user.username, self.password.text())
+            reauthenticate(s, self.password.text())
+        except LoginDelayedError as e:
+            self.password.clear()
+            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            return
+        except (OSError, ConcurrentModificationError) as e:
+            self.error.setText(tr("err_login_state", err=e))
+            return
         except (AuthError, FileFormatError):
             self.attempts += 1
             self.password.clear()

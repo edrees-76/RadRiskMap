@@ -31,6 +31,8 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .login_state import LoginDelayedError, LoginLedger, LoginStateError
+
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -171,7 +173,24 @@ class SecureStore:
         store.save(con)
         return store, con, admin
 
-    def login(self, username: str, password: str) -> tuple[sqlite3.Connection, User]:
+    def login(self, username: str, password: str, *, upgrade: bool = True) -> tuple[sqlite3.Connection, User]:
+        ledger = LoginLedger(self.path)
+        account = self.user(username)
+        identity = account.username if account is not None else "<unknown>"
+        ledger.check(identity)
+        try:
+            result = self._authenticate(username, password, upgrade=upgrade)
+        except AuthError:
+            ledger.failed(identity)
+            raise
+        try:
+            ledger.succeeded(identity)
+        except LoginStateError:
+            result[0].close()
+            raise
+        return result
+
+    def _authenticate(self, username: str, password: str, *, upgrade: bool = True) -> tuple[sqlite3.Connection, User]:
         user = self.user(username)
         if user is None or not user.active:
             raise AuthError(username)
@@ -196,7 +215,7 @@ class SecureStore:
         if plain:
             con.deserialize(plain)
         self._key = key
-        if user.n < SCRYPT_N:
+        if upgrade and user.n < SCRYPT_N:
             # Rewrap the existing private key; do not rotate the user's identity
             # or the shared data key. Persist on the next authorized store save.
             salt = os.urandom(16)
@@ -209,10 +228,20 @@ class SecureStore:
                 self._set_keys(user, new_kek)
             user.salt, user.n = _b64(salt), SCRYPT_N
             self.upgraded = self.dirty = True
-        elif not user.priv:  # version 0.1 account: give it a key pair now
+        elif upgrade and not user.priv:  # version 0.1 account: give it a key pair now
             self._set_keys(user, kek)
             self.upgraded = self.dirty = True
         return con, user
+
+    def defer_login_upgrade(self) -> None:
+        """Initial read-only opening: defer credential changes until a writable login.
+
+        Call only before exposing a newly authenticated session to editing.
+        The authenticated on-disk header is the original credential snapshot.
+        """
+        if self.upgraded:
+            self.users = [User(**u) for u in json.loads(self._header_bytes)["users"]]
+            self.upgraded = self.dirty = False
 
     # ------------------------------------------------------------------ save
     def _disk_nonce(self) -> bytes | None:

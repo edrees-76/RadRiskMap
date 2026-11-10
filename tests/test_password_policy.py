@@ -31,8 +31,7 @@ def test_policy_covers_create_add_reset_and_keeps_old_password_login(tmp_path, m
     assert store.user("admin").active
     SecureStore.read(p).login("admin", "strong pass 2026")
     # Existing accounts are authenticated, not retroactively subjected to policy.
-    monkeypatch.setattr(secure, "check_password", lambda *args: None)
-    old, oldcon, _ = SecureStore.create(tmp_path / "old.rrm", "legacy", "", "password")
-    monkeypatch.undo()
-    monkeypatch.setattr(secure, "SCRYPT_N", 1024)
+    with monkeypatch.context() as patch:
+        patch.setattr(secure, "check_password", lambda *args: None)
+        old, oldcon, _ = SecureStore.create(tmp_path / "old.rrm", "legacy", "", "password")
     assert old.login("legacy", "password")[1].username == "legacy"
