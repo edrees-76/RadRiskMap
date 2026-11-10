@@ -130,7 +130,7 @@ class User:
 
 
 PERMISSIONS = {
-    "admin": {"view", "report", "edit", "import", "export", "users", "audit"},
+    "admin": {"view", "report", "edit", "import", "export", "users", "audit", "close_incident"},
     "analyst": {"view", "report", "edit", "import", "export"},
     "viewer": {"view", "report"},
 }

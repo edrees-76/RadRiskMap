@@ -74,8 +74,17 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     # ================================================================ UI
     def _build_ui(self) -> None:
+        from .incident_dialogs import EmergencyBanner
+        central = QWidget()
+        cv = QVBoxLayout(central)
+        cv.setContentsMargins(0, 0, 0, 0)
+        cv.setSpacing(0)
+        self.banner = EmergencyBanner(self)
+        cv.addWidget(self.banner)
         split = QSplitter(Qt.Horizontal)
-        self.setCentralWidget(split)
+        cv.addWidget(split, 1)
+        self.setCentralWidget(central)
+        self._pick_handler = None  # set while a dialog waits for a point on the map
 
         left = QWidget()
         lv = QVBoxLayout(left)
@@ -130,6 +139,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.map.facilityDoubleClicked.connect(self._zoom_facility)
         self.map.card_provider = self._facility_card
         self.map.facilityMenuRequested.connect(self._map_menu)
+        self.map.incidentMenuRequested.connect(self._incident_menu)
         self.map.locationPicked.connect(self._on_location_picked)
         self.map.cursorMoved.connect(
             lambda lat, lon: self.coord_label.setText(tr("status_coord", lat=lat, lon=lon)))
@@ -260,6 +270,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.table.blockSignals(False)
         self.map.set_facilities(self.items)
         self.farmer.set_data(self.items, self.cfg)
+        self._refresh_incidents()
         self.dashboard.refresh()
         counts = {lv: sum(1 for f, r in self.items if f.sources and r.level == lv) for lv in LEVEL_COLORS}
         self.count_label.setText(tr("status_count", n=len(self.items), vh=counts["very_high"],
@@ -269,6 +280,29 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             self.count_label.setText(self.count_label.text() + " · " + tr("empty_facilities_note", n=empty_count))
         self._apply_filter(self.filter.text())
         self.select_facility(keep, center=False)
+
+    # ================================================================ emergency
+    def _refresh_incidents(self) -> None:
+        from .incident_dialogs import card_html
+        open_incidents = self.db.incidents(open_only=True)
+        self.map.set_incidents([(i["id"], i["lat"], i["lon"], card_html(i)) for i in open_incidents])
+        self.banner.update_from_db()
+
+    def report_incident(self) -> None:
+        from .incident_dialogs import ReportIncidentDialog
+        ReportIncidentDialog(self, self.selected_id()).show()
+
+    def show_incidents(self) -> None:
+        from .incident_dialogs import IncidentsDialog
+        IncidentsDialog(self).show()
+
+    def show_incidents_on_map(self) -> None:
+        from .incident_dialogs import show_on_map
+        show_on_map(self)
+
+    def _incident_menu(self, iid: int, global_pos) -> None:
+        from .incident_dialogs import incident_menu
+        incident_menu(self, iid, global_pos)
 
     def _dashboard_select(self, fid: int) -> None:
         self.select_facility(fid, center=False)
@@ -412,6 +446,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         menu.addActions([self.a_edit, self.a_delete])
         menu.addSeparator()
         menu.addAction(self.a_response)
+        menu.addAction(self.a_report_incident)
         menu.exec(global_pos)
 
     def _details_html(self, found, pop: str | None = None) -> str:
@@ -478,6 +513,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         menu.addActions([self.a_edit, self.a_delete])
         menu.addSeparator()
         menu.addAction(self.a_response)
+        menu.addAction(self.a_report_incident)
         menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def _show_cordon(self, zoom: bool) -> None:
@@ -497,13 +533,29 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self._edit(None)
 
     def pick_on_map(self) -> None:
+        self._pick_handler = None  # a new facility
         self.tabs.setCurrentWidget(self.map)
         self.map.set_picking(True)
         self.map.setFocus()
         self.flash(tr("status_pick"), 15000)
 
+    def start_pick(self, handler) -> None:
+        """The next click on the map goes to ``handler(lat, lon)`` instead of a new facility."""
+        self._pick_handler = handler
+        self.tabs.setCurrentWidget(self.map)
+        self.map.set_picking(True)
+        self.map.setFocus()
+
+    def cancel_pick(self) -> None:
+        self._pick_handler = None
+        self.map.set_picking(False)
+
     def _on_location_picked(self, lat: float, lon: float) -> None:
         self.statusBar().clearMessage()
+        handler, self._pick_handler = self._pick_handler, None
+        if handler is not None:
+            handler(lat, lon)
+            return
         from .. import geo
         self._edit(Facility(name="", lat=round(lat, 5), lon=round(lon, 5),
                             city=geo.nearest_city(lat, lon, language())))

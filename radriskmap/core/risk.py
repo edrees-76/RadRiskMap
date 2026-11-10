@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 
-from .model import Facility, Source
+from .model import Facility, Source, held
 from .nuclides import decay_corrected, get_nuclide, to_tbq
 
 LEVELS = ("low", "medium", "high", "very_high")
@@ -158,8 +158,9 @@ def level_for(score: int, cfg: RiskConfig) -> str:
 
 def assess(fac: Facility, cfg: RiskConfig | None = None, on: date | None = None) -> FacilityRisk:
     cfg = cfg or RiskConfig()
-    # disused sources stay in: orphaned/disused material is a prime security concern
-    active = fac.sources
+    # disused sources stay in: orphaned/disused material is a prime security concern;
+    # lost / stolen ones are out (an open incident covers them, not the facility)
+    active = held(fac.sources)
     ad = sum(source_ad(s, on) for s in active)
     category = category_for(ad) if active else None
 
@@ -214,7 +215,7 @@ class Breakdown:
 def explain(fac: Facility, cfg: RiskConfig | None = None, on: date | None = None) -> Breakdown:
     """The same calculation as :func:`assess`, term by term (kept equal by the tests)."""
     cfg = cfg or RiskConfig()
-    active = fac.sources
+    active = held(fac.sources)
     ad = sum(source_ad(s, on) for s in active)
     category = category_for(ad) if active else None
     dispersible = any(s.form == "dispersible" for s in active)

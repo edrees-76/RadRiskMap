@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -10,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .audit import install_writer, verify
-from .core.model import Facility, Source
+from .core.model import MISSING_STATUS, SOURCE_STATUS, Facility, Source
 from .core.validate import validate_facility
 from .migrations import check_version, migrate
 
@@ -72,6 +73,33 @@ CREATE TABLE IF NOT EXISTS inspections (
     closed INTEGER NOT NULL DEFAULT 0,
     user TEXT NOT NULL DEFAULT '',
     ts TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS incidents (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,             -- lost / stolen
+    state TEXT NOT NULL DEFAULT 'open',  -- open / found / written_off
+    source_id INTEGER,
+    facility_id INTEGER,
+    facility TEXT NOT NULL DEFAULT '',
+    nuclide TEXT NOT NULL,
+    serial TEXT NOT NULL DEFAULT '',
+    activity REAL NOT NULL,
+    unit TEXT NOT NULL,
+    ref_date TEXT NOT NULL,
+    form TEXT NOT NULL DEFAULT 'sealed',
+    discovered TEXT NOT NULL,       -- when the loss / theft was discovered
+    lat REAL NOT NULL,              -- last known location
+    lon REAL NOT NULL,
+    location_note TEXT NOT NULL DEFAULT '',
+    circumstances TEXT NOT NULL DEFAULT '',
+    reported_to TEXT NOT NULL DEFAULT '',
+    user TEXT NOT NULL DEFAULT '',
+    ts TEXT NOT NULL,
+    closed TEXT NOT NULL DEFAULT '',
+    closed_by TEXT NOT NULL DEFAULT '',
+    outcome_note TEXT NOT NULL DEFAULT '',
+    found_lat REAL,
+    found_lon REAL
 );
 CREATE TABLE IF NOT EXISTS overlays (
     id INTEGER PRIMARY KEY,
@@ -373,6 +401,172 @@ class Database:
             "SELECT e.* FROM source_events e JOIN (SELECT serial, nuclide, MAX(id) AS mid FROM source_events "
             "WHERE event='location' GROUP BY serial, nuclide) m ON e.id = m.mid ORDER BY e.ts DESC"
         ).fetchall()
+
+    # ------------------------------------------------------------------ incidents
+    def incidents(self, open_only: bool = False) -> list[sqlite3.Row]:
+        """Lost / stolen source incidents, open ones first, newest first."""
+        where = " WHERE state='open'" if open_only else ""
+        return self.con.execute(
+            f"SELECT * FROM incidents{where} ORDER BY state='open' DESC, discovered DESC, id DESC"
+        ).fetchall()
+
+    def incident(self, iid: int) -> sqlite3.Row | None:
+        return self.con.execute("SELECT * FROM incidents WHERE id=?", (iid,)).fetchone()
+
+    def report_incident(
+        self,
+        fac: Facility,
+        src: Source,
+        kind: str,
+        discovered: datetime,
+        lat: float,
+        lon: float,
+        *,
+        location_note: str = "",
+        circumstances: str = "",
+        reported_to: str = "",
+        mark_incidents: bool = True,
+    ) -> int:
+        """Record a lost / stolen source: the source leaves the facility's assessment and the
+        emergency stays open until :meth:`close_incident`."""
+        if kind not in MISSING_STATUS:
+            raise ValueError(kind)
+        if src.id is None or fac.id is None:
+            raise ValueError("saved facility and source required")
+        row = self.con.execute(
+            "SELECT status FROM sources WHERE id=? AND facility_id=?", (src.id, fac.id)
+        ).fetchone()
+        if row is None or row["status"] in MISSING_STATUS:
+            raise ValueError("source is not held by this facility")
+        now = datetime.now().isoformat(timespec="seconds")
+        when = discovered.isoformat(timespec="minutes")
+        with self._transaction():
+            self.con.execute("UPDATE sources SET status=? WHERE id=?", (kind, src.id))
+            if mark_incidents:
+                self.con.execute("UPDATE facilities SET incidents=1 WHERE id=?", (fac.id,))
+            self._event(
+                "status",
+                src,
+                fac.id,
+                fac.name,
+                row["status"],
+                kind,
+                lat,
+                lon,
+                f"{when} {circumstances}".strip(),
+            )
+            iid = self.con.execute(
+                "INSERT INTO incidents (kind, source_id, facility_id, facility, nuclide, serial, activity,"
+                " unit, ref_date, form, discovered, lat, lon, location_note, circumstances, reported_to,"
+                " user, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    kind,
+                    src.id,
+                    fac.id,
+                    fac.name,
+                    src.nuclide,
+                    src.serial.strip(),
+                    src.activity,
+                    src.unit,
+                    src.ref_date.isoformat(),
+                    src.form,
+                    when,
+                    lat,
+                    lon,
+                    location_note,
+                    circumstances,
+                    reported_to,
+                    self.user,
+                    now,
+                ),
+            ).lastrowid
+            self.con.execute(
+                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+                (
+                    now,
+                    self.user,
+                    "incident_report",
+                    f"{fac.id}: {fac.name}",
+                    json.dumps(
+                        {
+                            "incident": iid,
+                            "kind": kind,
+                            "nuclide": src.nuclide,
+                            "serial": src.serial.strip(),
+                        }
+                    ),
+                ),
+            )
+        self._changed()
+        assert iid is not None
+        return iid
+
+    def close_incident(
+        self,
+        iid: int,
+        outcome: str,
+        note: str,
+        *,
+        found_lat: float | None = None,
+        found_lon: float | None = None,
+        status_after: str = "stored",
+    ) -> None:
+        """Close an open incident: the source was found (it returns to its facility with
+        ``status_after``) or it is written off as permanently lost."""
+        if outcome not in ("found", "written_off") or not note.strip():
+            raise ValueError("outcome and note required")
+        if outcome == "found" and status_after not in SOURCE_STATUS:
+            raise ValueError(status_after)
+        inc = self.incident(iid)
+        if inc is None or inc["state"] != "open":
+            raise ValueError("no open incident")
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._transaction():
+            self.con.execute(
+                "UPDATE incidents SET state=?, closed=?, closed_by=?, outcome_note=?, found_lat=?,"
+                " found_lon=? WHERE id=?",
+                (outcome, now, self.user, note.strip(), found_lat, found_lon, iid),
+            )
+            row = self.con.execute(
+                "SELECT * FROM sources WHERE id=? AND status=?", (inc["source_id"], inc["kind"])
+            ).fetchone()
+            if outcome == "found" and row is not None:
+                self.con.execute(
+                    "UPDATE sources SET status=? WHERE id=?", (status_after, row["id"])
+                )
+                fac = self.con.execute(
+                    "SELECT name FROM facilities WHERE id=?", (row["facility_id"],)
+                ).fetchone()
+                src = Source(nuclide=row["nuclide"], activity=row["activity"], serial=row["serial"])
+                self._event(
+                    "status",
+                    src,
+                    row["facility_id"],
+                    fac["name"] if fac else "",
+                    inc["kind"],
+                    status_after,
+                    found_lat,
+                    found_lon,
+                    note.strip(),
+                )
+            self.con.execute(
+                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+                (
+                    now,
+                    self.user,
+                    "incident_close",
+                    f"{inc['facility_id']}: {inc['facility']}",
+                    json.dumps(
+                        {
+                            "incident": iid,
+                            "outcome": outcome,
+                            "nuclide": inc["nuclide"],
+                            "serial": inc["serial"],
+                        }
+                    ),
+                ),
+            )
+        self._changed()
 
     # ------------------------------------------------------------------ inspections
     def inspections(self, facility_id: int | None = None) -> list[sqlite3.Row]:

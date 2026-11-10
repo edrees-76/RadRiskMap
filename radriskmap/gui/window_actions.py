@@ -69,6 +69,13 @@ class WindowActions:
         m.addSeparator()
         m.addAction(act("act_demo", self.load_demo, perm="edit"))
 
+        m = mb.addMenu(tr("menu_emergency"))
+        self.a_report_incident = act("act_report_incident", self.report_incident, perm="edit")
+        m.addAction(self.a_report_incident)
+        m.addSeparator()
+        m.addAction(act("act_incidents", self.show_incidents, perm="view"))
+        m.addAction(act("act_incidents_map", self.show_incidents_on_map, perm="view"))
+
         m = mb.addMenu(tr("menu_view"))
         m.addAction(act("act_map_home", self.show_whole_country, "Ctrl+0"))
         m.addAction(act("act_overlays", self.show_overlays, "Ctrl+Shift+H"))

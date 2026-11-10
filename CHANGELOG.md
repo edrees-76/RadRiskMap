@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.0 — Emergency: lost and stolen sources (unreleased)
+
+### English
+
+- Add an Emergency menu. “Report a Lost or Stolen Source” (analysts and administrators) records the source, lost or stolen, when it was discovered, its last known location (the facility, the last field location of a mobile source, typed coordinates or a point picked on the map), the circumstances and who was informed.
+- While any incident is open the program is in emergency mode: a red banner across the main window (source, category today, time since discovery), a pulsing red marker at the last known location on the map (hover card, right-click menu), and an “EMERGENCY” group at the top of the dashboard alerts.
+- A lost or stolen source no longer counts in its facility's assessment (it is not there any more); the report can also record that the facility has had security incidents, which raises its likelihood. Its status is locked in the facility window and changes only by closing the incident.
+- Incidents register: every incident with its state, the response plan from the last known location, and the incident sheet. Only an administrator closes an incident: the source was found (where, and its status after recovery) or it is written off; a note is required.
+- Incident sheet (print or PDF, export permission, coordinate precision choice, “for official use only” header, audited): the source and its category today, the last known location, instructions for the police and first responders, the safety cordons, and what the source may look like.
+- Database schema version 3 (incidents table). Older versions of the program refuse a version-3 database instead of mishandling lost or stolen sources: upgrade every computer sharing a database together.
+
+### العربية
+
+- إضافة قائمة «طوارئ». يسجّل أمر «الإبلاغ عن فقد أو سرقة مصدر» (للمحلل والمدير): المصدر، وهل فُقد أم سُرق، ووقت الاكتشاف، وآخر موقع معروف (موقع المنشأة، أو آخر موقع ميداني للمصدر المتنقل، أو إحداثيات تُكتب، أو نقطة تُختار من الخريطة)، والظروف، والجهات التي أُبلغت.
+- ما دامت هناك حادثة مفتوحة يبقى البرنامج في وضع الطوارئ: شريط أحمر أعلى النافذة (المصدر، وفئته اليوم، والوقت منذ الاكتشاف)، وعلامة حمراء نابضة عند آخر موقع معروف على الخريطة (بطاقة عند المرور وقائمة بالزر الأيمن)، ومجموعة «طوارئ» في أعلى تنبيهات لوحة المتابعة.
+- المصدر المفقود أو المسروق لا يُحسب في تقييم منشأته (لم يعد فيها)، ويمكن أن يسجّل البلاغ أن المنشأة تعرّضت لحوادث أمنية فترتفع درجة الاحتمال. وتُقفل حالته في نافذة المنشأة ولا تتغير إلا بإغلاق الحادثة.
+- سجل الحوادث: كل الحوادث بحالتها، وخطة الاستجابة من آخر موقع معروف، وورقة الحادث. لا يُغلق الحادثة إلا المدير: عُثر على المصدر (أين، وحالته بعد استرجاعه) أو شُطب نهائياً، مع ملاحظة إلزامية.
+- ورقة الحادث (طباعة أو PDF، بصلاحية التصدير، مع اختيار دقة الإحداثيات وترويسة «للاستخدام الرسمي فقط»، وتُسجَّل في سجل التدقيق): المصدر وفئته اليوم، وآخر موقع معروف، وتعليمات للشرطة والمستجيبين الأوائل، وأطواق السلامة، وكيف قد يبدو المصدر.
+- إصدار مخطط قاعدة البيانات 3 (جدول الحوادث). ترفض الإصدارات الأقدم من البرنامج فتح قاعدة بيانات بالإصدار 3 بدل أن تسيء التعامل مع المصادر المفقودة أو المسروقة: حدّث كل الأجهزة التي تشترك في قاعدة بيانات واحدة معاً.
+
 ## v0.3.0 — Help: risk method and IAEA references (unreleased)
 
 ### English

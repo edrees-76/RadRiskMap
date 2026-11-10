@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
                                QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURCE_STATUS,
+from ..core.model import (ALL_SOURCE_STATUS, FACILITY_TYPES, FORMS, MISSING_STATUS, SECURITY_STATUS, SETTINGS,
+                          SOURCE_STATUS,
                           THREAT_LEVELS, Facility, Source)
 from ..core.nuclides import NUCLIDES, UNITS
 from ..core.risk import LEVEL_COLORS, RiskConfig, assess, source_ad
@@ -179,7 +180,12 @@ class FacilityDialog(ResizableDialog):
         ml.addWidget(mobile)
         mob.checkbox = mobile
         serial = QLineEdit(s.serial)
-        status = _enum_combo(SOURCE_STATUS, s.status)
+        if s.status in MISSING_STATUS:  # changed only by closing its incident (Emergency menu)
+            status = _enum_combo(ALL_SOURCE_STATUS, s.status)
+            status.setEnabled(False)
+            status.setToolTip(tr("status_by_incident"))
+        else:
+            status = _enum_combo(SOURCE_STATUS, s.status)
         for c, w in enumerate((nuc, act, unit, d, form, mob, serial, status)):
             self.table.setCellWidget(r, c, w)
         now = QTableWidgetItem("")

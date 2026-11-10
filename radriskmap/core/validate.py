@@ -10,11 +10,11 @@ import math
 from datetime import date
 
 from .model import (
+    ALL_SOURCE_STATUS,
     FACILITY_TYPES,
     FORMS,
     SECURITY_STATUS,
     SETTINGS,
-    SOURCE_STATUS,
     THREAT_LEVELS,
     Facility,
     Source,
@@ -43,7 +43,7 @@ def source_errors(src: Source, today: date | None = None) -> list[str]:
         ("nuclide", NUCLIDES),
         ("unit", UNITS),
         ("form", FORMS),
-        ("status", SOURCE_STATUS),
+        ("status", ALL_SOURCE_STATUS),
     ):
         if getattr(src, key) not in allowed:
             errors.append("nuclide" if key == "nuclide" else f"value:{key}={getattr(src, key)}")
