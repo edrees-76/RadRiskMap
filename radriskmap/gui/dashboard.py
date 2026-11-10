@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QLabel, QTreeWidg
 from ..core.risk import LEVEL_COLORS, LEVELS
 from ..data_quality import summarize
 from . import theme
-from .i18n import level, tr
+from .i18n import is_rtl, level, tr
 
 APPROX_MARK = "Approximate location"
 INSPECTION_DUE_DAYS = 365
@@ -101,9 +101,18 @@ class Dashboard(QWidget):
             value = QLabel("0")
             value.setObjectName(key)
             value.setAccessibleName(tr(key))
-            quality_layout.addWidget(label, row, 0)
-            quality_layout.addWidget(value, row, 1)
+            bold = value.font()
+            bold.setBold(True)
+            value.setFont(bold)
+            value.setMinimumWidth(36)
+            value.setAlignment(Qt.AlignCenter)
+            # count first, then its description, both from the reading start (right in Arabic)
+            quality_layout.addWidget(value, row, 0)
+            quality_layout.addWidget(label, row, 1)
             self.quality_values[key] = value
+        quality_layout.setColumnStretch(1, 1)
+        if is_rtl():
+            self.quality_card.setLayoutDirection(Qt.RightToLeft)
         lay.addWidget(self.quality_card)
         title = QLabel(tr("dash_alerts"))
         f = title.font()
