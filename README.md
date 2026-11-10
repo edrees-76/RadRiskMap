@@ -68,6 +68,23 @@ and development ranges in `requirements-dev.txt` match `pyproject.toml`.
 `pip install .` installs the `radriskmap` command; the project version comes from
 `radriskmap.__version__`. The existing executable builds also include the manuals.
 
+## Quality checks
+
+Install `requirements-dev.txt`, then run the same checks used by Windows CI:
+
+```bash
+python -m ruff check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m ruff format --check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m mypy
+python -m pytest tests -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
+```
+
+The Qt smoke tests use the offscreen platform and temporary fictional databases.
+Coverage includes branches and produces `coverage.xml`, `coverage.json`, and
+`coverage_html/index.html`; generated reports are ignored by Git. CI uploads them
+as a coverage artifact. The P3 quality report lists modules below 60%; coverage is
+reported without imposing a new arbitrary failure threshold.
+
 ```bash
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)

@@ -3,3 +3,4 @@ pytest>=8,<10        # 9.2.0
 ruff>=0.14,<1
 mypy>=1.15,<2
 pytest-qt>=4.4,<5
+pytest-cov>=6,<8
