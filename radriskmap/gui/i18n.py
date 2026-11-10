@@ -12,10 +12,12 @@ DEFAULT_LANGUAGE = "ar"
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
         "unsaved_badge": "Unsaved changes — recover…",
-        "err_lock_unreadable": "Cannot verify the database lock. Opening read-only. {err}",
+        "err_lock_unreadable": "Cannot verify the database lock. Opening read-only. {err}\n\nIf nobody else is using this database, close RadRiskMap and delete the file ending in .rrm.lock next to it.",
         "unsaved_warning": "Changes have not been saved. Retry or save an encrypted copy before leaving.",
         "retry_save": "Retry save",
         "save_copy": "Save a copy as…",
+        "discard_changes": "Discard changes",
+        "confirm_discard": "Close without saving? The unsaved changes will be lost.",
         "coords_review": "Location is near or outside the national bounding rectangle; verify the coordinates.",
         "import_warning": "Row {row}: {warning}",
         "import_assumptions": "Assumed values, row {row}: {detail}",
@@ -572,10 +574,12 @@ STRINGS: dict[str, dict[str, str]] = {
     },
     "ar": {
         "unsaved_badge": "تغييرات غير محفوظة — استعادة…",
-        "err_lock_unreadable": "تعذر التحقق من قفل قاعدة البيانات. ستُفتح للقراءة فقط. {err}",
+        "err_lock_unreadable": "تعذر التحقق من قفل قاعدة البيانات. ستُفتح للقراءة فقط. {err}\n\nإذا لم يكن أحد آخر يستخدم قاعدة البيانات هذه، أغلق البرنامج واحذف الملف المنتهي بـ ‎.rrm.lock‎ الموجود بجانبها.",
         "unsaved_warning": "لم تُحفظ التغييرات. أعد محاولة الحفظ أو احفظ نسخة مشفرة قبل المغادرة.",
         "retry_save": "إعادة محاولة الحفظ",
         "save_copy": "حفظ نسخة باسم…",
+        "discard_changes": "تجاهل التغييرات",
+        "confirm_discard": "الإغلاق دون حفظ؟ ستُفقد التغييرات غير المحفوظة.",
         "coords_review": "الموقع قريب من حدود النطاق الوطني أو خارجه؛ تحقق من الإحداثيات.",
         "import_warning": "الصف {row}: {warning}",
         "import_assumptions": "قيم مفترضة، الصف {row}: {detail}",

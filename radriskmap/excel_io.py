@@ -82,6 +82,13 @@ def _enum(raw, allowed) -> str | None:
     return None
 
 
+def _is_sealed(raw) -> bool:
+    """Register wordings of a sealed source ("Sealed radioactive source", "sealed (Cat. 3)" ...);
+    "unsealed" / "non-sealed" mean the opposite and are left for the user to classify."""
+    n = _norm(raw)
+    return "seal" in n and not re.search(r"\b(un|non|not)[\s-]*seal", n)
+
+
 def _number(raw) -> float | None:
     if isinstance(raw, (int, float)):
         return float(raw)
@@ -225,7 +232,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             code = _enum(raw, opts)
             if code is None and k == "status":
                 code = _STATUS_ALIASES.get(_norm(raw))
-            if code is None and k == "form" and _norm(raw) in ("sealed source", "sealed sources"):
+            if code is None and k == "form" and _is_sealed(raw):
                 code = "sealed"
             if code is None:
                 errs.append(f"value:{k}={raw}")

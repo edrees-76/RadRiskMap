@@ -354,11 +354,13 @@ class MainWindow(QMainWindow):
             self._recover_save(True)
         self._update_title()
 
-    def _recover_save(self, retry: bool) -> None:
+    def _recover_save(self, retry: bool, leaving: bool = False) -> None:
+        """Unsaved edits: retry, save an encrypted copy, or (when leaving) discard them."""
         self._update_title()
         box = QMessageBox(QMessageBox.Warning, tr("lock_title"), tr("unsaved_warning"), parent=self)
         again = box.addButton(tr("retry_save"), QMessageBox.AcceptRole) if retry else None
         copy = box.addButton(tr("save_copy"), QMessageBox.ActionRole)
+        discard = box.addButton(tr("discard_changes"), QMessageBox.DestructiveRole) if leaving else None
         cancel = box.addButton(tr("btn_cancel"), QMessageBox.RejectRole)
         box.setDefaultButton(cancel)
         box.exec()
@@ -366,6 +368,13 @@ class MainWindow(QMainWindow):
             self._guarded_save(self.db.con)
         elif box.clickedButton() is copy:
             self._save_copy()
+        elif discard is not None and box.clickedButton() is discard and self._ask(
+                "discard_changes", "confirm_discard", "discard_changes"):
+            # only offered when the session is ending: its in-memory edits go with it, and nothing
+            # more is written (no audit entry either: it could not be saved)
+            self.session.store.dirty = False
+            self.db.on_change = None
+            self._update_title()
 
     def _save_copy(self) -> None:
         p, _ = QFileDialog.getSaveFileName(self, tr("save_copy"),
@@ -378,10 +387,12 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
         self._update_title()
 
-    def _allow_leave(self) -> bool:
+    def _allow_leave(self, discard: bool = False) -> bool:
+        """True when the session holds no unsaved edits (after retry / copy / discard).
+        ``discard`` offers dropping them: only when the session is certainly ending."""
         if not self.session.store.dirty:
             return True
-        self._recover_save(not self.session.read_only)
+        self._recover_save(not self.session.read_only, leaving=discard)
         return not self.session.store.dirty
 
     def lock_screen(self) -> None:
@@ -464,7 +475,7 @@ class MainWindow(QMainWindow):
             self.logout()
 
     def logout(self) -> None:
-        if not self._allow_leave():
+        if not self._allow_leave(discard=True):
             self.show()
             return
         self.idle.stop()
@@ -859,11 +870,13 @@ class MainWindow(QMainWindow):
         AboutDialog(self).exec()
 
     def closeEvent(self, ev):  # noqa: N802
-        if self._closing_for is None and not self._allow_leave():
+        # the window's X button or File > Exit: ask first (not when logging out or rebuilding),
+        # then deal with unsaved edits (retry / copy / discard)
+        if self._closing_for is None and not os.environ.get("RADRISKMAP_NO_EXIT_CONFIRM") \
+                and not self._ask("act_exit", "confirm_exit", "act_exit"):
             ev.ignore()
             return
-        # the window's X button or File > Exit: ask first (not when logging out or rebuilding)
-        if self._closing_for is None and not os.environ.get("RADRISKMAP_NO_EXIT_CONFIRM")                 and not self._ask("act_exit", "confirm_exit", "act_exit"):
+        if self._closing_for is None and not self._allow_leave(discard=True):
             ev.ignore()
             return
         if self._closing_for != "logout":

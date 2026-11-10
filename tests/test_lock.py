@@ -82,3 +82,23 @@ def test_transient_read_retried_and_refresh_atomic(tmp_path, monkeypatch):
     assert a.heartbeat() and replaced
     a.path.unlink()
     assert not a.heartbeat() and not a.path.exists()
+
+
+def test_refresh_retries_while_the_lock_is_open_elsewhere(tmp_path, monkeypatch):
+    """Windows: os.replace fails while another program reads the lock; that is not a lost lock."""
+    db = tmp_path / "x.rrm"
+    a = lock.FileLock(db, "sara", "Sara")
+    assert a.acquire() is None
+    real, calls = lock.os.replace, []
+
+    def busy_twice(src, dst):
+        calls.append(dst)
+        if len(calls) <= 2:
+            raise PermissionError(13, "in use")
+        real(src, dst)
+
+    monkeypatch.setattr(lock, "REPLACE_WAIT_S", 0)
+    monkeypatch.setattr(lock.os, "replace", busy_twice)
+    assert a.heartbeat() is True and len(calls) == 3
+    assert lock.read_lock(db).token == a.info.token
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".rrm-lock-")]

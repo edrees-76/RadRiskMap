@@ -101,3 +101,11 @@ def test_defaults_are_traced_per_row_and_kept_in_notes(tmp_path):
     ("سيزيوم 137", "Cs-137"), ("كوبالت-60", "Co-60"), ("Xx-1", None), ("", None)])
 def test_nuclide_spellings(raw, code):
     assert excel_io.nuclide_code(raw) == code
+
+
+def test_sealed_wordings_from_registers():
+    from radriskmap.excel_io import _is_sealed
+    for text in ("Sealed source", "Sealed radioactive source", "SEALED (cat. 3)", "sealed sources"):
+        assert _is_sealed(text), text
+    for text in ("Unsealed", "unsealed source", "Non-sealed", "non sealed", "not sealed", "liquid"):
+        assert not _is_sealed(text), text

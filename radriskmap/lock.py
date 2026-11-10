@@ -21,6 +21,10 @@ from datetime import datetime
 from pathlib import Path
 
 STALE_S = 120
+# Windows refuses to replace a file that another program has open (a second user reading the
+# lock, an antivirus scan): retry for up to about one second before giving up.
+REPLACE_TRIES = 20
+REPLACE_WAIT_S = 0.05
 
 
 @dataclass
@@ -81,7 +85,14 @@ class FileLock:
                 fh.write(data)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp, self.path)
+            for attempt in range(REPLACE_TRIES):
+                try:
+                    os.replace(tmp, self.path)
+                    break
+                except PermissionError:
+                    if attempt == REPLACE_TRIES - 1:
+                        raise
+                    time.sleep(REPLACE_WAIT_S)
         finally:
             Path(tmp).unlink(missing_ok=True)
 
