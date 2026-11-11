@@ -61,6 +61,7 @@ class WindowActions:
         m.addSeparator()
         m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
         m.addAction(act("act_actions", self.show_actions, "Ctrl+Shift+J", "view"))
+        m.addAction(act("act_plan", self.show_plan, "Ctrl+Shift+I", "view"))
         m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
         m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
         self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")

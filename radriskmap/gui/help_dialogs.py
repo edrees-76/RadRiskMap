@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QDialogButtonBox, QHBoxLayout, QHeaderView, QLabe
 
 from ..core.model import Facility, Source
 from ..core.risk import LEVEL_COLORS, LEVELS, RiskConfig, explain, what_if
-from .i18n import enum, fmt_ad, is_rtl, language, level, tr
+from .i18n import enum, fmt_ad, language, level, rtl_html, tr
 from .widgets import ResizableDialog
 
 # ------------------------------------------------------------------ text
@@ -151,7 +151,7 @@ def t(key: str, **kw):
 
 
 def _wrap(body: str) -> str:
-    return f"<div dir='rtl'>{body}</div>" if is_rtl() else body
+    return rtl_html(body)
 
 
 TABLE = "<table width='100%' border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse'>"

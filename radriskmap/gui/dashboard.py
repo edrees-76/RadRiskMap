@@ -57,6 +57,8 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
     last_loc = {}
     for r in db.last_locations():
         last_loc[(r["serial"], r["nuclide"])] = r["ts"]
+    from .plan_dialog import current_plan
+    plan_due = {p.facility_id: p.due for p in current_plan(window, today)}
     for inc in db.incidents(open_only=True):
         out.append(("al_emergency", inc["facility_id"],
                     f"{enum(inc['kind'])}: {inc['nuclide']} {inc['serial'] or '—'} — {inc['facility']}"
@@ -72,8 +74,8 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
         d = last_insp.get(f.id)
         if d is None:
             out.append(("al_never_inspected", f.id, f.name))
-        elif d < (today - timedelta(days=INSPECTION_DUE_DAYS)).isoformat():
-            out.append(("al_old_inspection", f.id, tr("al_since", name=f.name, d=d)))
+        elif f.id in plan_due and plan_due[f.id] <= today:
+            out.append(("al_old_inspection", f.id, tr("al_plan_due", name=f.name, d=d, due=plan_due[f.id])))
         if f.id in open_due:
             late = open_due[f.id]
             out.append(("al_overdue", f.id, tr("al_due_n", name=f.name, n=len(late), d=min(a["due"] for a in late))))

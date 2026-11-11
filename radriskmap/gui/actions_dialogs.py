@@ -21,7 +21,7 @@ from .. import __version__
 from ..core.model import ACTION_STATUS, PENDING_ACTION
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
-from .i18n import is_rtl, language, tr
+from .i18n import language, rtl_html, tr
 from .widgets import ResizableDialog
 
 OVERDUE_COLOR = "#e03131"
@@ -338,8 +338,7 @@ class ActionsTracker(ResizableDialog):
                 f"<p>{t('p_date', d=today.isoformat())}<br>{escape(self.count.text())}</p>"
                 f"<table width='100%' border='1' cellspacing='0' cellpadding='3'><tr>{cells}</tr>{''.join(body)}"
                 "</table>")
-        if is_rtl():
-            html = f"<div dir='rtl'>{html}</div>"
+        html = rtl_html(html)
         doc = QTextDocument()
         doc.setDefaultStyleSheet(PRINT_CSS)
         with theme.forced("light"):

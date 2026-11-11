@@ -6,6 +6,8 @@ keys fall back to the key itself.
 """
 from __future__ import annotations
 
+import re
+
 LANGUAGES = {"ar": "العربية", "en": "English"}
 DEFAULT_LANGUAGE = "ar"
 
@@ -145,6 +147,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "details_tab": "Details",
         "act_references": "IAEA &References...",
         "act_actions": "&Actions Tracker...",
+        "act_plan": "Suggested Inspection &Plan...",
+        "audit_plan_print": "Inspection plan printed",
+        "audit_plan_pdf": "Inspection plan saved as PDF",
+        "tab_plan": "Inspection Plan",
+        "plan_months_title": "Inspect every (months), by risk level",
+        "plan_unranked": "Facilities without sources",
+        "plan_caps_title": "At most every (months) when",
+        "plan_cap_inadequate": "Security inadequate",
+        "plan_cap_partial": "Security partial",
+        "plan_cap_disused": "Disused sources held",
+        "plan_cap_mobile": "Mobile sources in use",
+        "plan_hint": "Never inspected, overdue corrective actions or an open lost / stolen source incident make a facility due at once. These are proposed values: the technical committee approves them with the weights.",
         "audit_action_status": "Corrective action status changed",
         "audit_actions_print": "Actions list printed",
         "audit_actions_pdf": "Actions list saved as PDF",
@@ -244,7 +258,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "al_disused": "Facilities holding disused sources",
         "al_mobile": "Mobile sources without a recent location (30 days)",
         "al_never_inspected": "Never inspected",
-        "al_old_inspection": "Not inspected for more than 12 months",
+        "al_old_inspection": "Inspection due under the plan",
+        "al_plan_due": "{name} — last inspection {d}, due {due}",
         "al_approx": "Approximate locations to check",
         "al_method": "Methodology",
         "al_disused_n": "{name} — {n} disused",
@@ -774,6 +789,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "details_tab": "التفاصيل",
         "act_references": "&مراجع الوكالة الدولية للطاقة الذرية...",
         "act_actions": "&متابعة الإجراءات...",
+        "act_plan": "&خطة التفتيش المقترحة...",
+        "audit_plan_print": "طباعة خطة التفتيش",
+        "audit_plan_pdf": "حفظ خطة التفتيش PDF",
+        "tab_plan": "خطة التفتيش",
+        "plan_months_title": "التفتيش كل (شهر) حسب مستوى الخطر",
+        "plan_unranked": "منشآت بلا مصادر",
+        "plan_caps_title": "بحد أقصى كل (شهر) عندما",
+        "plan_cap_inadequate": "التأمين غير كافٍ",
+        "plan_cap_partial": "التأمين جزئي",
+        "plan_cap_disused": "توجد مصادر مهملة",
+        "plan_cap_mobile": "توجد مصادر متنقلة قيد الاستخدام",
+        "plan_hint": "المنشأة التي لم تُفتَّش أبداً، أو لديها إجراءات تصحيحية متأخرة، أو حادثة مصدر مفقود / مسروق مفتوحة، تصبح مستحقة فوراً. هذه قيم مقترحة تعتمدها اللجنة الفنية مع الأوزان.",
         "audit_action_status": "تغيير حالة إجراء تصحيحي",
         "audit_actions_print": "طباعة قائمة الإجراءات",
         "audit_actions_pdf": "حفظ قائمة الإجراءات PDF",
@@ -873,7 +900,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "al_disused": "منشآت تحتفظ بمصادر مهملة",
         "al_mobile": "مصادر متنقلة بلا موقع حديث (30 يوماً)",
         "al_never_inspected": "لم تُفتَّش أبداً",
-        "al_old_inspection": "لم تُفتَّش منذ أكثر من 12 شهراً",
+        "al_old_inspection": "تفتيش مستحق حسب الخطة",
+        "al_plan_due": "{name} — آخر تفتيش {d}، المستحق {due}",
         "al_approx": "مواقع تقريبية تحتاج تصحيحاً",
         "al_method": "المنهجية",
         "al_disused_n": "{name} — {n} مهمل",
@@ -1309,6 +1337,42 @@ def language() -> str:
 
 def is_rtl() -> bool:
     return _lang == "ar"
+
+
+_INNER_TABLE = re.compile(r"<table\b[^>]*>(?:(?!<table\b).)*?</table>", re.S | re.I)
+_ROW = re.compile(r"(<tr\b[^>]*>)(.*?)(</tr>)", re.S | re.I)
+_CELL = re.compile(r"<t([dh])\b[^>]*>.*?</t\1>", re.S | re.I)
+_SAVED = re.compile("(\\d+)")
+
+
+def rtl_tables(html: str) -> str:
+    """Reverse the cells of every table row.
+
+    Qt's rich text lays table columns out left to right even inside ``dir='rtl'``, so Arabic
+    tables are built in reverse to read from the right.  Nested tables are handled innermost
+    first (set aside, then put back) so each row is reversed exactly once."""
+    saved: list[str] = []
+
+    def row(m: re.Match) -> str:
+        cells = [c.group(0) for c in _CELL.finditer(m.group(2))]
+        return m.group(1) + "".join(reversed(cells)) + m.group(3)
+
+    def table(m: re.Match) -> str:
+        saved.append(_ROW.sub(row, m.group(0)))
+        return f"{len(saved) - 1}"
+
+    n = 1
+    while n:
+        html, n = _INNER_TABLE.subn(table, html)
+    n = 1
+    while n:
+        html, n = _SAVED.subn(lambda m: saved[int(m.group(1))], html)
+    return html
+
+
+def rtl_html(html: str) -> str:
+    """``html`` in a right-to-left block with its tables reading from the right, in Arabic."""
+    return f"<div dir='rtl'>{rtl_tables(html)}</div>" if is_rtl() else html
 
 
 def tr(key: str, **kw) -> str:

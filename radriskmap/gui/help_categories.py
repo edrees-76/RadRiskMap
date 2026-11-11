@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QDoubleSpinBox,
 
 from ..core.nuclides import NUCLIDES, UNITS, decay_corrected, get_nuclide, to_tbq
 from ..core.risk import category_for
-from .i18n import is_rtl, language
+from .i18n import is_rtl, language, rtl_html
 
 CI_TBQ = UNITS["Ci"]
 # lower A/D bound of categories 1-4 (RS-G-1.9); category 5 is below 0.01
@@ -245,7 +245,7 @@ def categories_html(extra_nuclides: list[str] | tuple[str, ...] = ()) -> str:
            f"<h3>{c('c_table')}</h3>{cat_table}"
            f"<h3>{c('c_act')}</h3><p>{c('c_act_text')}</p>{TABLE}{head}{body}</table>"
            f"<h3>{c('c_points')}</h3><ul>{points}</ul>")
-    return f"<div dir='rtl'>{out}</div>" if is_rtl() else out
+    return rtl_html(out)
 
 
 # ------------------------------------------------------------------ calculator
@@ -319,4 +319,4 @@ class CategoryCalculator(QWidget):
         else:
             text += "<br><br>" + c("k_drop", next=r.category + 1, when=r.drop_date.isoformat())
         text += f"<br><br><i>{c('k_note')}</i>"
-        self.result.setText(f"<div dir='rtl'>{text}</div>" if is_rtl() else text)
+        self.result.setText(rtl_html(text))

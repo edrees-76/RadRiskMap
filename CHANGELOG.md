@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0 — Suggested inspection plan (unreleased)
+
+### English
+
+- Add Data › Suggested Inspection Plan (Ctrl+Shift+I): every facility with its last inspection, how often it should be inspected, the due date, how late or how soon, and why. Views: due now and overdue, within 30 / 90 days, within a year, or all; a city filter and grouping by city for planning trips; ring the listed facilities on the map; open a facility's inspections; print or save the plan as PDF (export permission, audited).
+- Intervals follow the risk level (proposed: very high 6 months, high 12, medium 24, low 36, no sources 36) and are only ever shortened: inadequate security at most 6 months, partial security, disused sources or mobile sources in use at most 12. A facility never inspected, with overdue corrective actions or an open lost / stolen source incident is due at once.
+- The intervals are set in Administration › Settings › Inspection Plan; changing them clears the method approval, like the weights.
+- The dashboard alert “Not inspected for more than 12 months” becomes “Inspection due under the plan”.
+
+### العربية
+
+- إضافة بيانات ← خطة التفتيش المقترحة (Ctrl+Shift+I): كل منشأة مع آخر تفتيش لها، وكل كم شهراً يجب تفتيشها، والموعد المستحق، وكم تأخرت أو كم بقي، والسبب. العروض: المستحقة الآن والمتأخرة، أو خلال 30 / 90 يوماً، أو خلال سنة، أو الكل؛ مع تصفية بالمدينة وتجميع حسب المدينة لتخطيط الرحلات؛ وتحديد المنشآت المعروضة بدوائر على الخريطة؛ وفتح سجل تفتيش المنشأة؛ وطباعة الخطة أو حفظها PDF (بصلاحية التصدير، وتُسجَّل).
+- المدد حسب مستوى الخطر (مقترحة: مرتفع جداً 6 أشهر، مرتفع 12، متوسط 24، منخفض 36، بلا مصادر 36) ولا تُقصَّر إلا عند الحاجة: التأمين غير الكافي بحد أقصى 6 أشهر، والتأمين الجزئي أو المصادر المهملة أو المتنقلة قيد الاستخدام بحد أقصى 12. والمنشأة التي لم تُفتَّش أبداً، أو لديها إجراءات تصحيحية متأخرة، أو حادثة مصدر مفقود / مسروق مفتوحة، مستحقة فوراً.
+- تُضبط المدد من الإدارة ← الإعدادات ← خطة التفتيش، وتغييرها يلغي اعتماد المنهجية كما في الأوزان.
+- تنبيه «لم تُفتَّش منذ أكثر من 12 شهراً» في لوحة المتابعة يصبح «تفتيش مستحق حسب الخطة».
+
 ## v0.3.0 — Corrective actions: follow-up and verification (unreleased)
 
 ### English

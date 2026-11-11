@@ -491,3 +491,50 @@ def test_inspection_window_edits_actions_and_tracker_follows_them(window, qtbot,
     assert out.read_bytes().startswith(b"%PDF")
     entry = window.db.audit(1)[0]
     assert entry["action"] == "actions_pdf" and json.loads(entry["details"])["rows"] == 2
+
+
+def test_inspection_plan_window_rings_due_facilities_and_prints(window, qtbot, tmp_path):
+    import json
+
+    from radriskmap.core.model import Facility
+    from radriskmap.gui.dashboard import alerts
+    from radriskmap.gui.plan_dialog import PlanDialog, current_plan
+    old = window.db.save(Facility("Fictional old", 32.4, 15.1, city="Fictional A",
+                                  sources=[Source("Co-60", 100, ref_date=date(2025, 1, 1))]))
+    fresh = window.db.save(Facility("Fictional fresh", 32.5, 15.2, city="Fictional B",
+                                    sources=[Source("Cs-137", 0.0001, ref_date=date(2025, 1, 1))]))
+    window.db.save_inspection({"facility_id": old.id, "facility": old.name, "date": "2024-01-01"})
+    window.db.save_inspection({"facility_id": fresh.id, "facility": fresh.name, "date": date.today().isoformat()})
+    window.refresh()
+    p = {x.facility_id: x for x in current_plan(window)}
+    assert p[old.id].due < date.today() < p[fresh.id].due
+    assert any(k == "al_old_inspection" and fid == old.id for k, fid, _ in alerts(window))
+    dlg = PlanDialog(window)
+    qtbot.addWidget(dlg)
+    assert [r.facility_id for r in dlg.rows] == [old.id]  # within 90 days: only the overdue one
+    dlg.period.setCurrentIndex(len(dlg.PERIODS) - 1)
+    assert len(dlg.rows) == 2
+    dlg.show_on_map()
+    assert set(window.map.due_ids()) == {old.id, fresh.id}
+    out = tmp_path / "plan.pdf"
+    dlg.save_pdf(out)
+    assert out.read_bytes().startswith(b"%PDF")
+    assert json.loads(window.db.audit(1)[0]["details"])["rows"] == 2
+    dlg.close()
+    assert window.map.due_ids() == []
+
+
+def test_settings_save_inspection_intervals_and_clear_approval(window, qtbot, monkeypatch):
+    import json
+
+    from radriskmap.gui import settings_dialog
+    from radriskmap.gui.plan_dialog import load_plan_config
+    from radriskmap.gui.settings_dialog import APPROVAL_KEY, SettingsDialog
+    window.db.set_setting(APPROVAL_KEY, json.dumps({"ref": "FX-1", "by": "Fictional", "date": "2026-01-01"}))
+    monkeypatch.setattr(settings_dialog.QMessageBox, "information", lambda *a, **k: None)
+    dlg = SettingsDialog(window)
+    qtbot.addWidget(dlg)
+    dlg.plan_months["very_high"].setValue(3)
+    dlg._save()
+    assert load_plan_config(window.db).months["very_high"] == 3
+    assert json.loads(window.db.get_setting(APPROVAL_KEY))["ref"] == ""  # approval covered the old values

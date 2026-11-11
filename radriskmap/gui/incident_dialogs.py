@@ -27,7 +27,7 @@ from .export_dialog import ExportOptionsDialog
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
-from .i18n import enum, is_rtl, language, tr
+from .i18n import enum, is_rtl, language, rtl_html, tr
 from .widgets import ResizableDialog
 
 BANNER_BG = "#c92a2a"
@@ -490,8 +490,7 @@ def sheet_html(window, inc, decimals: int | None) -> str:
     out.append(f"<h3>{t('sh_cordons')}</h3><ul>"
                + "".join(f"<li>{tr(f'cordon_{k}')}</li>" for k in CORDONS) + "</ul>")
     out.append(f"<h3>{t('sh_looks')}</h3><p>{t('sh_looks_text')}</p>")
-    body = "".join(out)
-    return f"<div dir='rtl'>{body}</div>" if rtl else body
+    return rtl_html("".join(out))
 
 
 def sheet_document(window, inc, decimals: int | None) -> QTextDocument:
