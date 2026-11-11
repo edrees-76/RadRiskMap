@@ -31,8 +31,8 @@ def plain(text: str) -> str:
     return text.replace("&", "").rstrip(".").rstrip("…").strip()
 
 
-def icon(name: str, color: str | None = None, size: int = 22) -> QIcon:
-    """Icon drawn from the Windows icon font; empty (text only) when the font is missing."""
+def icon(name: str, color: str | None = None, size: int = 22, badge: int = 0) -> QIcon:
+    """Icon drawn from the Windows icon font (with a red count ``badge``); empty when the font is missing."""
     if ICON_FONT not in QFontDatabase.families():
         return QIcon()
     result = QIcon()
@@ -47,6 +47,20 @@ def icon(name: str, color: str | None = None, size: int = 22) -> QIcon:
         p.setFont(f)
         p.setPen(QColor(theme.css(key)) if not key.startswith("#") else QColor(key))
         p.drawText(0, 0, size, size, Qt.AlignCenter, GLYPH[name])
+        if badge > 0:
+            text = str(badge) if badge < 100 else "99+"
+            r = size * 0.36
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(theme.css("danger")))
+            w = r * 2 if len(text) == 1 else r * 2 + (len(text) - 1) * r * 0.7
+            p.drawRoundedRect(size - w, 0, w, r * 2, r, r)
+            bf = QFont("Segoe UI")
+            bf.setPixelSize(int(r * 1.45))
+            bf.setBold(True)
+            p.setFont(bf)
+            p.setPen(QColor(theme.css("on_danger")))
+            p.drawText(int(size - w), 0, int(w), int(r * 2), Qt.AlignCenter, text)
         p.end()
         result.addPixmap(pm, mode, QIcon.Off)
         if mode == QIcon.Selected:
@@ -175,6 +189,18 @@ class NavRail(QWidget):
         b.setPopupMode(QToolButton.InstantPopup)
         b.setStyleSheet("QToolButton::menu-indicator{image:none;width:0;}")
         return b
+
+    def set_badge(self, key: str, n: int) -> None:
+        """Red count on a button's icon (0 removes it); the count is also in the tooltip and name."""
+        b = self.buttons.get(key)
+        if b is None or b.property("badge") == n:
+            return
+        b.setProperty("badge", n)
+        b.setIcon(icon(key, badge=n))
+        base = b.property("base_tip") or b.toolTip()
+        b.setProperty("base_tip", base)
+        b.setToolTip(f"{base} — {n}" if n else base)
+        b.setAccessibleName(f"{b.text()} ({n})" if n else b.text())
 
     def check(self, key: str) -> None:
         b = self.buttons.get(key)

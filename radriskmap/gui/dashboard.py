@@ -18,9 +18,23 @@ INSPECTION_DUE_DAYS = 365
 LOCATION_DUE_DAYS = 30
 
 
-def _card(title: str, value: str, color: str | None = None) -> QFrame:
+class _ClickCard(QFrame):
+    def __init__(self, on_click=None):
+        super().__init__()
+        self._on_click = on_click
+        if on_click:
+            self.setCursor(Qt.PointingHandCursor)
+            self.setToolTip(tr("card_click_tip"))
+
+    def mouseReleaseEvent(self, ev) -> None:
+        if self._on_click and ev.button() == Qt.LeftButton:
+            self._on_click()
+        super().mouseReleaseEvent(ev)
+
+
+def _card(title: str, value: str, color: str | None = None, on_click=None) -> QFrame:
     """Rounded figure card; ``color`` (a risk level) marks the top edge and the figure."""
-    f = QFrame()
+    f = _ClickCard(on_click)
     f.setObjectName("Card")
     f.setAttribute(Qt.WA_StyledBackground, True)
     if color:
@@ -101,6 +115,7 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
 
 class Dashboard(QWidget):
     facilityClicked = Signal(int)
+    filterRequested = Signal(str)  # a card was clicked: show those facilities in the list
     GROUPS = ("al_emergency", "al_very_high", "al_overdue", "al_disused", "al_mobile", "al_never_inspected", "al_old_inspection",
               "al_unverified", "al_approx", "al_method")
 
@@ -161,16 +176,17 @@ class Dashboard(QWidget):
             self.quality_values[key].setText(str(value))
         for col, lv in enumerate(reversed(LEVELS)):
             n = sum(1 for f, r in items if f.sources and r.level == lv)
-            self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv]), 0, col)
+            self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv],
+                                       lambda k=lv: self.filterRequested.emit(k)), 0, col)
         srcs = [s for f, _ in items for s in f.sources]
         from ..core.risk import category_for, source_ad
         cats = [category_for(source_ad(s)) for s in srcs]
-        stats = [(tr("dash_facilities"), len(items)), (tr("dash_sources"), len(srcs)),
-                 (tr("dash_cat12"), sum(1 for c in cats if c <= 2)),
-                 (tr("dash_disused"), sum(1 for s in srcs if s.status == "disused")),
-                 (tr("dash_mobile"), sum(1 for s in srcs if s.mobile))]
-        for col, (t, v) in enumerate(stats):
-            self.cards.addWidget(_card(t, str(v)), 1, col)
+        stats = [(tr("dash_facilities"), len(items), "all"), (tr("dash_sources"), len(srcs), "all"),
+                 (tr("dash_cat12"), sum(1 for c in cats if c <= 2), "cat12"),
+                 (tr("dash_disused"), sum(1 for s in srcs if s.status == "disused"), "disused"),
+                 (tr("dash_mobile"), sum(1 for s in srcs if s.mobile), "mobile")]
+        for col, (t, v, key) in enumerate(stats):
+            self.cards.addWidget(_card(t, str(v), on_click=lambda k=key: self.filterRequested.emit(k)), 1, col)
         self.tree.clear()
         groups = {}
         for key, fid, text in alerts(self.window):

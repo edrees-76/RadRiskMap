@@ -9,6 +9,12 @@
 - Quick search (Ctrl+F or the search box): type part of a facility name or city, or of any command, then Enter. Ctrl+K stays the category calculator.
 - New colours: a light look in the Windows 11 style and a dark “operations centre” look; the classic menu bar is hidden, but every menu is still under ⋯ and every keyboard shortcut works as before.
 - The facility list and the assessment below it share the height (drag the handle); the assessment scrolls. The dashboard figures are rounded cards.
+- Menus grouped by task: File, Facilities, Follow-up (inspections, actions, plan, quarterly review), Analysis (what-if, response plan), Emergency, Import / Export (imports, PDF report, CSV / GeoJSON / KML, Excel), View (layers, theme, text size, language), Administration, Help. Shortcuts are unchanged.
+- Demo data moved to Administration and loads only into an empty database, so fictional facilities never mix with the real register.
+- Quick filters above the facility list (All, each risk level, No sources, Inspection due, Category 1–2, Disused, Mobile) with their counts; a click on a dashboard card applies the same filter.
+- Red counts on the side bar: overdue corrective actions, inspections due under the plan, open incidents.
+- Buttons for the selected facility next to Facility Details: Why?, Inspections, Response, Report lost; they wait for a selection and follow the permissions.
+- View › Text size: normal, large (115%) or larger (130%), remembered on the computer.
 - No change to the data, the method or the database: the database stays at version 5.
 
 ### العربية
@@ -18,6 +24,12 @@
 - البحث السريع (Ctrl+F أو خانة البحث): اكتب جزءاً من اسم منشأة أو مدينة أو أي أمر ثم Enter. ويبقى Ctrl+K لحاسبة الفئة.
 - ألوان جديدة: مظهر فاتح بأسلوب Windows 11، ومظهر داكن بأسلوب «مركز العمليات». شريط القوائم التقليدي مخفي، لكن كل القوائم موجودة تحت ⋯، وكل اختصارات لوحة المفاتيح تعمل كما كانت.
 - قائمة المنشآت ولوحة التقييم أسفلها تتقاسمان الارتفاع (اسحب الفاصل)، ولوحة التقييم قابلة للتمرير. وأرقام لوحة المتابعة صارت بطاقات بزوايا دائرية.
+- القوائم مرتبة حسب المهمة: ملف، المنشآت، المتابعة (التفتيش، والإجراءات، والخطة، والمراجعة الربعية)، التحليل (ماذا لو، وخطة الاستجابة)، الطوارئ، الاستيراد والتصدير (الاستيراد، وتقرير PDF، وCSV / GeoJSON / KML، وExcel)، عرض (الطبقات، والمظهر، وحجم الخط، واللغة)، الإدارة، المساعدة. الاختصارات لم تتغير.
+- انتقل أمر البيانات التجريبية إلى الإدارة، ولا يعمل إلا في قاعدة بيانات فارغة، حتى لا تختلط منشآت وهمية بالسجل الحقيقي.
+- أزرار تصفية سريعة فوق قائمة المنشآت (الكل، وكل مستوى خطر، وبلا مصادر، وتفتيش مستحق، والفئتان 1–2، ومهملة، ومتنقلة) مع عددها، والنقر على بطاقة في لوحة المتابعة يطبّق التصفية نفسها.
+- أرقام حمراء على الشريط الجانبي: الإجراءات التصحيحية المتأخرة، والتفتيش المستحق حسب الخطة، والحوادث المفتوحة.
+- أزرار للمنشأة المحددة بجانب «تفاصيل المنشأة»: لماذا؟، والتفتيش، والاستجابة، وإبلاغ فقد؛ تعمل بعد تحديد منشأة وتتبع الصلاحيات.
+- عرض ← حجم الخط: عادي، أو كبير (115%)، أو أكبر (130%)، ويُحفظ على الجهاز.
 - لا تغيير في البيانات ولا في المنهجية ولا في قاعدة البيانات: تبقى بالإصدار 5.
 
 ## v0.3.0 — Users' notes and the quarterly OODA review (unreleased)
