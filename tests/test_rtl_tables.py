@@ -1,5 +1,5 @@
 from radriskmap.gui import i18n
-from radriskmap.gui.i18n import rtl_html, rtl_tables
+from radriskmap.gui.i18n import ltr_dates, rtl_html, rtl_tables
 
 
 def test_cells_reversed_once_with_nested_tables():
@@ -18,5 +18,19 @@ def test_rtl_html_only_in_arabic():
         assert rtl_html(html) == html
         i18n.set_language("ar")
         assert rtl_html(html) == "<div dir='rtl'><table><tr><td>b</td><td>a</td></tr></table></div>"
+    finally:
+        i18n.set_language(old)
+
+
+def test_dates_isolated_in_arabic_sentences_only():
+    old = i18n.language()
+    try:
+        i18n.set_language("ar")
+        assert ltr_dates("في 2026-12-17 الساعة 2026-11-11 10:53") == (
+            "في ⁦2026-12-17⁩ الساعة ⁦2026-11-11 10:53⁩")
+        once = ltr_dates("2026-01-02")
+        assert ltr_dates(once) == once  # not isolated twice
+        i18n.set_language("en")
+        assert ltr_dates("on 2026-12-17") == "on 2026-12-17"
     finally:
         i18n.set_language(old)

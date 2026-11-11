@@ -18,6 +18,9 @@ from .migrations import check_version, migrate
 if TYPE_CHECKING:
     from .geo.overlay import Overlay
 
+FEEDBACK_KIND = ("problem", "suggestion", "data", "question")
+FEEDBACK_STATUS = ("new", "review", "done", "declined")
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facilities (
     id INTEGER PRIMARY KEY,
@@ -116,6 +119,36 @@ CREATE TABLE IF NOT EXISTS incidents (
     outcome_note TEXT NOT NULL DEFAULT '',
     found_lat REAL,
     found_lon REAL
+);
+CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY,
+    ts TEXT NOT NULL,
+    user TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,             -- problem / suggestion / data / question
+    area TEXT NOT NULL DEFAULT 'other',
+    priority TEXT NOT NULL DEFAULT 'normal',  -- normal / high
+    text TEXT NOT NULL,
+    context TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new',  -- new / review / done / declined
+    response TEXT NOT NULL DEFAULT '',
+    responded_by TEXT NOT NULL DEFAULT '',
+    responded TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY,
+    year INTEGER NOT NULL,
+    quarter INTEGER NOT NULL,
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    snapshot TEXT NOT NULL DEFAULT '{}',  -- the figures as they were when the review was saved
+    attendees TEXT NOT NULL DEFAULT '',
+    observations TEXT NOT NULL DEFAULT '',
+    decisions TEXT NOT NULL DEFAULT '',
+    followup TEXT NOT NULL DEFAULT '',
+    next_date TEXT NOT NULL DEFAULT '',
+    user TEXT NOT NULL DEFAULT '',
+    ts TEXT NOT NULL,
+    UNIQUE (year, quarter)
 );
 CREATE TABLE IF NOT EXISTS overlays (
     id INTEGER PRIMARY KEY,
@@ -762,6 +795,166 @@ class Database:
                 ),
             )
         self._changed()
+
+    # ------------------------------------------------------------------ users' notes
+    def add_feedback(
+        self, kind: str, area: str, priority: str, text: str, context: str = ""
+    ) -> int:
+        if kind not in FEEDBACK_KIND or priority not in ("normal", "high"):
+            raise ValueError("unknown feedback kind or priority")
+        if not text.strip():
+            raise ValueError("feedback text is required")
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._transaction():
+            cur = self.con.execute(
+                "INSERT INTO feedback (ts, user, kind, area, priority, text, context) VALUES (?,?,?,?,?,?,?)",
+                (now, self.user, kind, area, priority, text.strip(), context),
+            )
+            fid = int(cur.lastrowid or 0)
+            self.con.execute(
+                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+                (
+                    now,
+                    self.user,
+                    "feedback_add",
+                    f"FB-{fid:04d}",
+                    json.dumps({"kind": kind, "area": area}),
+                ),
+            )
+        self._changed()
+        return fid
+
+    def feedback(self, user: str | None = None) -> list[sqlite3.Row]:
+        """Every note, newest first; only ``user``'s own when given."""
+        if user is None:
+            return self.con.execute("SELECT * FROM feedback ORDER BY id DESC").fetchall()
+        return self.con.execute(
+            "SELECT * FROM feedback WHERE user=? ORDER BY id DESC", (user,)
+        ).fetchall()
+
+    def respond_feedback(self, fid: int, status: str, response: str) -> None:
+        if status not in FEEDBACK_STATUS:
+            raise ValueError(f"unknown feedback status {status!r}")
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._transaction():
+            cur = self.con.execute(
+                "UPDATE feedback SET status=?, response=?, responded_by=?, responded=? WHERE id=?",
+                (status, response.strip(), self.user, now, fid),
+            )
+            if not cur.rowcount:
+                raise ValueError(f"no feedback {fid}")
+            self.con.execute(
+                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+                (now, self.user, "feedback_status", f"FB-{fid:04d}", status),
+            )
+        self._changed()
+
+    # ------------------------------------------------------------------ quarterly OODA reviews
+    def reviews(self) -> list[sqlite3.Row]:
+        return self.con.execute("SELECT * FROM reviews ORDER BY year DESC, quarter DESC").fetchall()
+
+    def review(self, year: int, quarter: int) -> sqlite3.Row | None:
+        return self.con.execute(
+            "SELECT * FROM reviews WHERE year=? AND quarter=?", (year, quarter)
+        ).fetchone()
+
+    def save_review(self, rec: dict) -> int:
+        """Insert or replace the review of ``rec['year']`` / ``rec['quarter']``."""
+        if rec.get("quarter") not in (1, 2, 3, 4):
+            raise ValueError("quarter must be 1..4")
+        now = datetime.now().isoformat(timespec="seconds")
+        cols = (
+            "period_start",
+            "period_end",
+            "snapshot",
+            "attendees",
+            "observations",
+            "decisions",
+            "followup",
+            "next_date",
+        )
+        vals = tuple(str(rec.get(c, "")) for c in cols)
+        with self._transaction():
+            old = self.review(rec["year"], rec["quarter"])
+            if old is None:
+                cur = self.con.execute(
+                    f"INSERT INTO reviews (year, quarter, {','.join(cols)}, user, ts) VALUES (?,?,{','.join('?' * len(cols))},?,?)",
+                    (rec["year"], rec["quarter"], *vals, self.user, now),
+                )
+                rid = int(cur.lastrowid or 0)
+            else:
+                rid = old["id"]
+                self.con.execute(
+                    f"UPDATE reviews SET {','.join(c + '=?' for c in cols)}, user=?, ts=? WHERE id=?",
+                    (*vals, self.user, now, rid),
+                )
+            self.con.execute(
+                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+                (
+                    now,
+                    self.user,
+                    "quarterly_review",
+                    f"{rec['year']}-Q{rec['quarter']}",
+                    "updated" if old else "created",
+                ),
+            )
+        self._changed()
+        return rid
+
+    def period_counts(self, start: str, end: str) -> dict[str, int]:
+        """What happened between ``start`` and ``end`` (ISO dates, both included)."""
+        last = end + "T99"  # timestamps of the last day sort before this
+
+        def one(sql: str, *args: str) -> int:
+            return int(self.con.execute(sql, args).fetchone()[0] or 0)
+
+        audit = "SELECT count(*) FROM audit WHERE action=? AND ts>=? AND ts<?"
+        events = "SELECT count(*) FROM source_events WHERE event=? AND ts>=? AND ts<?"
+        return {
+            "fac_created": one(audit, "facility_create", start, last),
+            "fac_updated": one(audit, "facility_update", start, last),
+            "fac_deleted": one(audit, "facility_delete", start, last),
+            "src_added": one(events, "added", start, last),
+            "src_removed": one(events, "removed", start, last),
+            "src_status": one(events, "status", start, last),
+            "inspections": one(
+                "SELECT count(*) FROM inspections WHERE date>=? AND date<=?", start, end
+            ),
+            "inspected_facilities": one(
+                "SELECT count(DISTINCT facility_id) FROM inspections WHERE date>=? AND date<=?",
+                start,
+                end,
+            ),
+            "actions_new": one(
+                "SELECT count(*) FROM actions a JOIN inspections i ON i.id=a.inspection_id"
+                " WHERE i.date>=? AND i.date<=?",
+                start,
+                end,
+            ),
+            "actions_done": one(
+                "SELECT count(*) FROM actions WHERE done_date>=? AND done_date<=?", start, end
+            ),
+            "actions_verified": one(
+                "SELECT count(*) FROM actions WHERE verified_date>=? AND verified_date<=?",
+                start,
+                end,
+            ),
+            "incidents_opened": one(
+                "SELECT count(*) FROM incidents WHERE discovered>=? AND discovered<?", start, last
+            ),
+            "incidents_closed": one(
+                "SELECT count(*) FROM incidents WHERE closed!='' AND closed>=? AND closed<?",
+                start,
+                last,
+            ),
+            "feedback": one("SELECT count(*) FROM feedback WHERE ts>=? AND ts<?", start, last),
+            "feedback_done": one(
+                "SELECT count(*) FROM feedback WHERE status IN ('done','declined')"
+                " AND responded>=? AND responded<?",
+                start,
+                last,
+            ),
+        }
 
     def last_inspection_dates(self) -> dict[int, str]:
         return {

@@ -148,6 +148,19 @@ STRINGS: dict[str, dict[str, str]] = {
         "act_references": "IAEA &References...",
         "act_actions": "&Actions Tracker...",
         "act_plan": "Suggested Inspection &Plan...",
+        "act_review": "&Quarterly Review (OODA)...",
+        "act_feedback": "Send a &Note or Suggestion...",
+        "act_my_feedback": "&My Notes...",
+        "act_feedback_register": "&Notes and Suggestions...",
+        "feedback_button": "✉ Note / suggestion",
+        "feedback_tip": "Send a note or suggestion about the program (F8)",
+        "audit_feedback_add": "Note or suggestion sent",
+        "audit_feedback_status": "Note answered",
+        "audit_feedback_print": "Notes printed",
+        "audit_feedback_pdf": "Notes saved as PDF",
+        "audit_quarterly_review": "Quarterly review saved",
+        "audit_review_print": "Quarterly review printed",
+        "audit_review_pdf": "Quarterly review saved as PDF",
         "audit_plan_print": "Inspection plan printed",
         "audit_plan_pdf": "Inspection plan saved as PDF",
         "tab_plan": "Inspection Plan",
@@ -790,6 +803,19 @@ STRINGS: dict[str, dict[str, str]] = {
         "act_references": "&مراجع الوكالة الدولية للطاقة الذرية...",
         "act_actions": "&متابعة الإجراءات...",
         "act_plan": "&خطة التفتيش المقترحة...",
+        "act_review": "المراجعة ال&ربعية (OODA)...",
+        "act_feedback": "إرسال &ملاحظة أو اقتراح...",
+        "act_my_feedback": "م&لاحظاتي...",
+        "act_feedback_register": "ال&ملاحظات والاقتراحات...",
+        "feedback_button": "✉ ملاحظة / اقتراح",
+        "feedback_tip": "أرسل ملاحظة أو اقتراحاً عن البرنامج (F8)",
+        "audit_feedback_add": "إرسال ملاحظة أو اقتراح",
+        "audit_feedback_status": "الرد على ملاحظة",
+        "audit_feedback_print": "طباعة الملاحظات",
+        "audit_feedback_pdf": "حفظ الملاحظات PDF",
+        "audit_quarterly_review": "حفظ المراجعة الربعية",
+        "audit_review_print": "طباعة المراجعة الربعية",
+        "audit_review_pdf": "حفظ المراجعة الربعية PDF",
         "audit_plan_print": "طباعة خطة التفتيش",
         "audit_plan_pdf": "حفظ خطة التفتيش PDF",
         "tab_plan": "خطة التفتيش",
@@ -1370,9 +1396,21 @@ def rtl_tables(html: str) -> str:
     return html
 
 
+_ISO_DATE = re.compile(r"(?<![\d⁦])(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?)(?![\d⁩])")
+
+
+def ltr_dates(text: str) -> str:
+    """Isolate ISO dates (and times) so they keep their order inside Arabic sentences.
+
+    Qt draws "2026-12-17" as "17-12-2026" after Arabic words; a left-to-right isolate
+    (U+2066 … U+2069) keeps it whole.  Unchanged outside Arabic."""
+    return _ISO_DATE.sub("⁦\\1⁩", text) if is_rtl() else text
+
+
 def rtl_html(html: str) -> str:
-    """``html`` in a right-to-left block with its tables reading from the right, in Arabic."""
-    return f"<div dir='rtl'>{rtl_tables(html)}</div>" if is_rtl() else html
+    """``html`` in a right-to-left block, its tables reading from the right and its dates
+    kept in order, in Arabic."""
+    return f"<div dir='rtl'>{ltr_dates(rtl_tables(html))}</div>" if is_rtl() else html
 
 
 def tr(key: str, **kw) -> str:
