@@ -2,13 +2,38 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QDateTimeEdit, QDialog, QLineEdit
+from PySide6.QtWidgets import QDateTimeEdit, QDialog, QHeaderView, QLineEdit, QTableWidget
 
 from . import theme
 from .i18n import tr
+
+
+@contextmanager
+def bulk_fill(table: QTableWidget) -> Iterator[None]:
+    """Fill a large table quickly.
+
+    A column set to fit its contents is measured again over every row each time a cell changes,
+    so filling hundreds of rows grows with the square of the row count and freezes the window
+    (606 facilities: minutes). While filling, the columns keep their width; they are fitted once
+    at the end, and each column gets back its own resize mode."""
+    hdr = table.horizontalHeader()
+    modes = [hdr.sectionResizeMode(c) for c in range(hdr.count())]
+    stretch = hdr.stretchLastSection()
+    table.setUpdatesEnabled(False)
+    for c in range(hdr.count()):
+        hdr.setSectionResizeMode(c, QHeaderView.Interactive)
+    try:
+        yield
+    finally:
+        for c, m in enumerate(modes[: hdr.count()]):
+            hdr.setSectionResizeMode(c, m)
+        hdr.setStretchLastSection(stretch)
+        table.setUpdatesEnabled(True)
 
 
 _DATE_SECTION = re.compile(r"(yyyy|MM|dd|HH|mm|ss)")

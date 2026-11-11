@@ -58,3 +58,44 @@ def test_rough_flag_and_bearing_names():
     assert Route(10_000, 3_000).rough and not Route(10_000, 500).rough
     assert bearing_name(0) == "N" and bearing_name(100) == "E" and bearing_name(350) == "N"
     assert math.isclose(network().nearest_node(*TRIPOLI)[1], network().nearest_node(*TRIPOLI)[1])
+
+
+def _nearest_full_search(lat, lon, places):
+    """The reference method (before v0.4): search until every candidate is reached, keep the least
+    total, ties to the candidate nearer in a straight line."""
+    import numpy as np
+
+    from radriskmap.geo.roads import CANDIDATES
+    net = network()
+    lats = np.array([p[1] for p in places])
+    lons = np.array([p[2] for p in places])
+    near = np.argsort(net._dist(lat, lon, lats, lons))[:CANDIDATES]
+    a, sa = net.nearest_node(lat, lon)
+    snaps = {int(i): net.nearest_node(lats[i], lons[i]) for i in near}
+    dist, _ = net._dijkstra(a, {n for n, _ in snaps.values()})
+    best = None
+    for i, (n, sb) in snaps.items():
+        if n in dist and (best is None or dist[n] + sb < best[1]):
+            best = (i, dist[n] + sb)
+    return None if best is None else (places[best[0]][0], best[1] + sa)
+
+
+def test_one_bounded_search_gives_the_same_nearest_responders_as_full_searches():
+    import numpy as np
+
+    from radriskmap.geo.sites import RESPONDERS, index
+    idx = index()
+    rng = np.random.default_rng(11)
+    pts = [(32.85, 13.05), (32.1167, 20.0667), (27.05, 14.44), (24.2, 23.3)]
+    pts += list(zip(rng.uniform(20, 33, 25), rng.uniform(10, 25, 25)))
+    for lat, lon in pts:
+        got = nearest_responders.__wrapped__(float(lat), float(lon))
+        for t in RESPONDERS:
+            places = [(i, idx.lat[i], idx.lon[i]) for i in np.nonzero(idx.kind == idx.types.index(t))[0]]
+            ref = _nearest_full_search(float(lat), float(lon), places)
+            if ref is None:
+                assert t not in got
+                continue
+            site, route = got[t]
+            assert site == idx.site(int(ref[0]))
+            assert math.isclose(route.metres, ref[1], rel_tol=0, abs_tol=1e-6)

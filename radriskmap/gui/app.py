@@ -29,6 +29,7 @@ from . import theme
 from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, ltr_dates, rtl_html, rtl_tables, level, pop_label,
                    set_language, sites_summary, tr)
 from .map_view import RiskMapView
+from .widgets import bulk_fill
 
 from .window_actions import WindowActions
 from .session_commands import SessionCommands
@@ -329,22 +330,23 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.items = export.ranked(assessed) + [item for item in assessed if not item[0].sources]
         keep = select_id if select_id is not None else self.selected_id()
         self.table.blockSignals(True)
-        self.table.setRowCount(len(self.items))
-        for r, (f, risk) in enumerate(self.items):
-            vals = [r + 1, f.name, f.city, enum(f.type), len(f.sources), fmt_ad(risk.aggregate_ad),
-                    risk.category or tr("category_none"), risk.likelihood, risk.consequence,
-                    level(risk.level)]
-            if not f.sources:
-                vals[0], vals[6], vals[7], vals[8], vals[9] = "—", tr("no_sources"), "—", "—", tr("no_sources")
-            for c, v in enumerate(vals):
-                it = QTableWidgetItem(str(v))
-                it.setData(Qt.UserRole, f.id)
-                if c not in (1, 2, 3):
-                    it.setTextAlignment(Qt.AlignCenter)
-                if c == len(vals) - 1 and f.sources:
-                    it.setBackground(QBrush(QColor(LEVEL_COLORS[risk.level])))
-                    it.setForeground(QBrush(QColor("#111111")))  # readable on the level colour in both themes
-                self.table.setItem(r, c, it)
+        with bulk_fill(self.table):
+            self.table.setRowCount(len(self.items))
+            for r, (f, risk) in enumerate(self.items):
+                vals = [r + 1, f.name, f.city, enum(f.type), len(f.sources), fmt_ad(risk.aggregate_ad),
+                        risk.category or tr("category_none"), risk.likelihood, risk.consequence,
+                        level(risk.level)]
+                if not f.sources:
+                    vals[0], vals[6], vals[7], vals[8], vals[9] = "—", tr("no_sources"), "—", "—", tr("no_sources")
+                for c, v in enumerate(vals):
+                    it = QTableWidgetItem(str(v))
+                    it.setData(Qt.UserRole, f.id)
+                    if c not in (1, 2, 3):
+                        it.setTextAlignment(Qt.AlignCenter)
+                    if c == len(vals) - 1 and f.sources:
+                        it.setBackground(QBrush(QColor(LEVEL_COLORS[risk.level])))
+                        it.setForeground(QBrush(QColor("#111111")))  # readable on the level colour in both themes
+                    self.table.setItem(r, c, it)
         self.table.blockSignals(False)
         self.map.set_facilities(self.items)
         self.farmer.set_data(self.items, self.cfg)

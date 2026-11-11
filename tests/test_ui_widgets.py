@@ -65,3 +65,32 @@ def test_login_dialog_maximizes_with_centred_card(qtbot, tmp_path, monkeypatch):
     qtbot.waitUntil(lambda: not dialog.isMaximized())
     qtbot.waitUntil(lambda: dialog.card.maximumWidth() > 480)
     dialog.close()
+
+
+def test_bulk_fill_keeps_column_modes_and_is_fast_on_a_large_visible_table(qtbot):
+    import time
+
+    from PySide6.QtWidgets import QHeaderView, QTableWidget, QTableWidgetItem
+
+    from radriskmap.gui.widgets import bulk_fill
+    t = QTableWidget(0, 6)
+    hdr = t.horizontalHeader()
+    hdr.setSectionResizeMode(QHeaderView.ResizeToContents)
+    hdr.setSectionResizeMode(1, QHeaderView.Interactive)
+    hdr.setStretchLastSection(True)
+    qtbot.addWidget(t)
+    t.show()
+    qtbot.waitExposed(t)
+    start = time.perf_counter()
+    with bulk_fill(t):
+        t.setRowCount(600)
+        for r in range(600):
+            for c in range(6):
+                t.setItem(r, c, QTableWidgetItem(f"row {r} col {c} " + "x" * (r % 7)))
+    assert time.perf_counter() - start < 5
+    assert [hdr.sectionResizeMode(c) for c in range(6)] == [
+        QHeaderView.ResizeToContents, QHeaderView.Interactive] + [QHeaderView.ResizeToContents] * 4
+    assert hdr.stretchLastSection() and t.updatesEnabled()
+    assert t.item(599, 5).text().startswith("row 599 col 5")
+    # columns fitted once at the end: the widest text of column 0 is not cut
+    assert t.columnWidth(0) >= t.fontMetrics().horizontalAdvance("row 599 col 0 xxxxxx")

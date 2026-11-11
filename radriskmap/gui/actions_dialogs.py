@@ -22,7 +22,7 @@ from ..core.model import ACTION_STATUS, PENDING_ACTION
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, rtl_html, tr
-from .widgets import ResizableDialog, set_date_format
+from .widgets import ResizableDialog, bulk_fill, set_date_format
 
 OVERDUE_COLOR = "#e03131"
 STATUS_COLORS = {"open": "#f59f00", "in_progress": "#1c7ed6", "done": "#7048e8", "verified": "#2f9e44"}
@@ -267,19 +267,20 @@ class ActionsTracker(ResizableDialog):
         rows.sort(key=lambda a: (-days_late(a, today), a["due"] or "9999", a["facility"]))
         self.rows = rows
         self.cities = {a["id"]: facs[a["facility_id"]].city for a in rows}
-        self.table.setRowCount(len(rows))
-        for r, a in enumerate(rows):
-            late = days_late(a, today)
-            vals = (a["facility"], facs[a["facility_id"]].city, a["inspection_date"], a["description"],
-                    a["responsible"] or "—", a["due"] or "—",
-                    t("overdue") if late else status_text(a["status"]), str(late) if late else "")
-            for c, v in enumerate(vals):
-                it = QTableWidgetItem(v)
-                it.setData(Qt.UserRole, a["id"])
-                if c == 6:
-                    it.setForeground(QBrush(QColor("#ffffff")))
-                    it.setBackground(QBrush(QColor(OVERDUE_COLOR if late else STATUS_COLORS[a["status"]])))
-                self.table.setItem(r, c, it)
+        with bulk_fill(self.table):
+            self.table.setRowCount(len(rows))
+            for r, a in enumerate(rows):
+                late = days_late(a, today)
+                vals = (a["facility"], facs[a["facility_id"]].city, a["inspection_date"], a["description"],
+                        a["responsible"] or "—", a["due"] or "—",
+                        t("overdue") if late else status_text(a["status"]), str(late) if late else "")
+                for c, v in enumerate(vals):
+                    it = QTableWidgetItem(v)
+                    it.setData(Qt.UserRole, a["id"])
+                    if c == 6:
+                        it.setForeground(QBrush(QColor("#ffffff")))
+                        it.setBackground(QBrush(QColor(OVERDUE_COLOR if late else STATUS_COLORS[a["status"]])))
+                    self.table.setItem(r, c, it)
         self.count.setText(t("t_count", n=len(rows), late=sum(is_overdue(a, today) for a in everything),
                              waiting=sum(a["status"] == "done" for a in everything)))
         target = next((i for i, a in enumerate(rows) if a["id"] == keep), 0 if rows else -1)

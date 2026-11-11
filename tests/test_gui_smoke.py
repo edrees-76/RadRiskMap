@@ -786,3 +786,25 @@ def test_text_size_scales_the_font_and_style_sheet():
         assert theme.scale() == 100 and "15.0pt" in theme.style_sheet()
     finally:
         theme.set_scale(100)
+
+
+def test_main_window_refresh_stays_fast_with_a_national_size_register(window):
+    """606 facilities froze the window for minutes on every save: the table columns were measured
+    again over every row for each cell written (found in the national simulation)."""
+    import time
+
+    from PySide6.QtWidgets import QHeaderView
+
+    from radriskmap.core.model import Facility
+    facs = [Facility(f"Sim facility {i:03d}", 32.0 + (i % 50) * 0.01, 13.0 + (i // 50) * 0.01, "industrial",
+                     city="Tripoli", sources=[Source("Cs-137", 1 + i % 9, "GBq", date(2020, 1, 1))])
+            for i in range(300)]
+    window.db.save_many(facs, "demo_load")
+    window.refresh()
+    start = time.perf_counter()
+    window.refresh()
+    assert time.perf_counter() - start < 15
+    assert window.table.rowCount() == 300
+    hdr = window.table.horizontalHeader()
+    assert hdr.sectionResizeMode(0) == QHeaderView.ResizeToContents
+    assert hdr.sectionResizeMode(1) == QHeaderView.Interactive
