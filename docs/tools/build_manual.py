@@ -37,7 +37,10 @@ CHROME = [os.environ.get("RRM_CHROME", ""),
           r"C:\Program Files\Google\Chrome\Application\chrome.exe",
           r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
           r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-          r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"]
+          r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+          # per-user installs
+          os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "Application", "chrome.exe"),
+          os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Edge", "Application", "msedge.exe")]
 
 T = {
     "en": {"title": "RadRiskMap — User Manual", "sub": "National Radiological Risk Map — Libya",
@@ -54,6 +57,8 @@ CAPTIONS = {
     "create_admin": ("Creating the administrator account on first start", "إنشاء حساب المدير عند التشغيل الأول"),
     "login": ("Log-in: list of users and “Remember me”", "تسجيل الدخول: قائمة المستخدمين و«تذكّرني»"),
     "main": ("Main window with the demo facilities", "النافذة الرئيسية بالمنشآت التجريبية"),
+    "palette": ("Quick search: facilities and commands in one box (Ctrl+F)",
+                "البحث السريع: المنشآت والأوامر في مربع واحد (Ctrl+F)"),
     "facility_dialog": ("Facility and its radioactive sources", "بيانات المنشأة ومصادرها المشعة"),
     "map_cursor": ("Grid, city names and the cursor read-out", "الشبكة وأسماء المدن وبيانات المؤشر"),
     "map_population": ("Population density layer", "طبقة الكثافة السكانية"),
@@ -101,9 +106,10 @@ CAPTIONS = {
     "incidents": ("Incidents register", "سجل الحوادث"),
     "dashboard_v3": ("Dashboard with an emergency and follow-up alerts", "لوحة المتابعة مع حالة طوارئ وتنبيهات المتابعة"),
 }
-SMALL = {"create_admin", "login", "users", "export_options", "note_send"}
+SMALL = {"create_admin", "login", "users", "export_options", "note_send", "palette"}
 
 SHORTCUTS = [
+    ("Ctrl + F", "Quick search for a facility or a command", "البحث السريع عن منشأة أو أمر"),
     ("Ctrl + N", "Add facility", "إضافة منشأة"),
     ("Ctrl + M", "Add a facility by clicking on the map (Esc cancels)", "إضافة منشأة بالنقر على الخريطة (Esc للإلغاء)"),
     ("Ctrl + E / double-click", "Edit the selected facility", "تعديل المنشأة المختارة"),

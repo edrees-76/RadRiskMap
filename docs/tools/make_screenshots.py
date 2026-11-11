@@ -109,6 +109,14 @@ def shoot(lang: str) -> None:
     w.select_facility(first.id, center=False)
     save(w, lang, "main")
 
+    # quick search (Ctrl+F): facilities and commands in one box
+    from radriskmap.gui.shell import open_palette
+    pal = open_palette(w)
+    pal.edit.setText(tr("act_inspections").replace("&", "")[:4])
+    pump()
+    save(pal, lang, "palette")
+    pal.close()
+
     # map: cursor read-out, zoomed on the north-west
     w.map.scale(4, 4)
     w.map._view_changed()

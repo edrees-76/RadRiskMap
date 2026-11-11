@@ -23,7 +23,9 @@ It works <b>without the internet</b>, and its data is stored encrypted.</p>
   <li>Each chapter answers "How do I…?". Look up the task you need in the contents.</li>
   <li>Steps are numbered, and each step is one action. Do them in order.</li>
   <li>Menu and button names are written <span class="menu">like this</span>; the arrow › means "then choose".
-      Example: <span class="menu">Data › Add Facility</span> means: open the Data menu, then choose Add Facility.</li>
+      Example: <span class="menu">Facilities › Add Facility</span> means: open the Facilities menu, then choose Add Facility.</li>
+  <li>All the menus are under the <b>⋯</b> (All menus) button in the top bar. Easier still: press <kbd>Ctrl</kbd>+<kbd>F</kbd>
+      and type part of the command's name (see <a href="#search">Quick search</a>).</li>
   <li>Keys are written like this: <kbd>Ctrl</kbd>+<kbd>N</kbd>, meaning hold Ctrl down and press N.</li>
   <li>If a word is unclear, look it up in the <a href="#glossary">Glossary</a>.</li>
   <li>If you see a message you do not understand, look for its text in <a href="#faq">FAQ and troubleshooting</a>.</li>
@@ -44,10 +46,11 @@ must approve the assessment weights and inspection intervals before official use
   <li>Move the mouse over a marker on the map to see the facility card.</li>
   <li>To add a facility: press <kbd>Ctrl</kbd>+<kbd>N</kbd>, fill in the data, add its sources, then press <b>OK</b>.</li>
   <li>To see why a facility has its level: right-click it and choose <b>Why This Level?</b></li>
-  <li>To see what needs attention: open the <b>Dashboard</b> tab.</li>
+  <li>To see what needs attention: press <b>Home</b> on the side bar (the dashboard). Red numbers on the side bar tell you what is waiting.</li>
+  <li>To reach any facility or command quickly: press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type part of its name.</li>
   <li>To print a full report: press <kbd>Ctrl</kbd>+<kbd>P</kbd>.</li>
   <li>If you find a problem or have an idea: press <b>✉ Note / suggestion</b> at the bottom of the window.</li>
-  <li>When you finish: <span class="menu">File › Exit</span>, then confirm.</li>
+  <li>When you finish: click your name at the top of the window, then <b>Exit</b> (or <kbd>Ctrl</kbd>+<kbd>Q</kbd>), then confirm.</li>
 </ol>
 {{IMG:main}}
 <div class="tip"><b>Tip:</b> in an emergency (a lost or stolen source) go straight to <a href="#emergency">Emergency</a>.</div>
@@ -110,7 +113,7 @@ and turn on backups.</div>
 
 <h3>How do I change my password?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">File › Change Password</span>.</li>
+  <li>Click your name at the top of the window and choose <b>Change Password</b> (or <span class="menu">File › Change Password</span>).</li>
   <li>Type your current password.</li>
   <li>Type the new password twice.</li>
   <li>Press <b>OK</b>.</li>
@@ -119,6 +122,7 @@ and turn on backups.</div>
 such as <code>12345678</code> or <code>password</code>.</p>
 
 <h3>How do I leave, or lock the program for a moment?</h3>
+<p>These commands are in the menu that opens when you click your name at the top of the window, and in the <span class="menu">File</span> menu:</p>
 <ul>
   <li><b>Log Out</b> (<kbd>Ctrl</kbd>+<kbd>L</kbd>) asks "Log out and return to the log-in screen?".</li>
   <li><b>Exit</b> (<kbd>Ctrl</kbd>+<kbd>Q</kbd>) asks "Close RadRiskMap?".</li>
@@ -127,12 +131,18 @@ such as <code>12345678</code> or <code>password</code>.</p>
 
 <h2 id="main">5. The main window</h2>
 {{IMG:main}}
+<h3>What are the parts of the window?</h3>
 <table class="kv">
-  <tr><td>Table</td><td>Facilities by priority: aggregate A/D, category, likelihood and consequence scores, and the colour-coded risk level. The filter box above searches by name or city.</td></tr>
-  <tr><td>Assessment panel (under the table)</td><td>The selected facility: sources, category, scores, level, population around it, last inspection, sensitive sites and nearest responders. It has a <b>Details</b> button.</td></tr>
+  <tr><td>Side bar</td><td>Buttons to move around quickly: <b>Home</b> (the dashboard), <b>Map</b>, <b>Farmer</b> (the Farmer curve),
+      <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Report</b>, <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
+  <tr><td>Top bar</td><td>The <b>quick search</b> box, the red <b>Report a lost source</b> button, the appearance button (☾ / ☀),
+      the <b>⋯</b> button for all the menus, and your name and role (click it for: change password, lock, log out, exit).</td></tr>
+  <tr><td>Command bar</td><td>Add, Add on Map, Edit, Delete, <b>Zoom to Facility</b>, <b>Whole Country</b> and Export.</td></tr>
+  <tr><td>Filter buttons</td><td>Above the table, each with its number of facilities (see <a href="#chips">Quick filters</a>). The filter box above them searches by name or city.</td></tr>
+  <tr><td>Table</td><td>Facilities by priority: aggregate A/D, category, likelihood and consequence scores, and the colour-coded risk level.</td></tr>
+  <tr><td>Assessment panel (under the table)</td><td>The selected facility: sources, category, scores, level, population around it, last inspection, sensitive sites and nearest responders.</td></tr>
+  <tr><td>Facility buttons</td><td>Under the assessment: <b>Facility Details</b>, <b>Why?</b>, <b>Inspections</b>, <b>Response</b> and <b>Report lost</b>. They work once a facility is selected.</td></tr>
   <tr><td>Cordon scenario</td><td>Draws the cordon circle around the selected facility.</td></tr>
-  <tr><td>Tabs</td><td><b>Risk Map</b>, <b>Farmer Curve</b> and <b>Dashboard</b>.</td></tr>
-  <tr><td>Toolbar</td><td>Add, pick on map, edit, delete, <b>Zoom to Facility</b> and <b>Show all of Libya</b>.</td></tr>
   <tr><td>Status bar (bottom)</td><td>Facilities per level, cursor coordinates, the user and role, and the <b>✉ Note / suggestion</b> button.</td></tr>
 </table>
 <ul>
@@ -140,21 +150,78 @@ such as <code>12345678</code> or <code>password</code>.</p>
   <li><b>Move the mouse</b> over a facility on the map to see the <b>facility card</b>: name, level, category, sources and last inspection.</li>
   <li><b>Double-click</b> a row in the table to edit it.</li>
   <li><b>Right-click</b> a facility (in the table or on the map) for a menu: details, why this level, zoom to it.</li>
+  <li>Buttons your role does not allow are shown <b>disabled</b> (greyed out).</li>
 </ul>
-<h3>How do I change the appearance (light / dark)?</h3>
+
+<h3>What do the red numbers on the side bar mean?</h3>
+<table class="kv">
+  <tr><td>Actions</td><td>Corrective actions past their due date.</td></tr>
+  <tr><td>Plan</td><td>Facilities whose inspection is due under the suggested plan.</td></tr>
+  <tr><td>Incidents</td><td>Open incidents (lost or stolen sources).</td></tr>
+</table>
+<p>Move the mouse over the button to see what the number means. No number means nothing is waiting there.</p>
+
+<h3 id="search">How do I quickly find a facility or a command?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">View › Appearance</span>.</li>
-  <li>Choose <b>Light</b>, <b>Dark</b> or <b>As Windows</b>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>F</kbd>, or click the search box in the top bar.</li>
+  <li>Type part of the facility's or the command's name (for example "insp" or "Tripoli").</li>
+  <li>Choose the result with the arrow keys and press <kbd>Enter</kbd>, or click it.</li>
 </ol>
+<p>A facility is selected on the map; a command runs as if you had chosen it from its menu. <kbd>Esc</kbd> closes the search box.</p>
+{{IMG:palette}}
+
+<h3 id="chips">How do I show only some of the facilities (quick filters)?</h3>
+<p>Click one of the buttons above the table: the table and the map show only the matching facilities. The number in brackets is how many:</p>
+<table class="kv">
+  <tr><td>All</td><td>Every facility (clears the filter).</td></tr>
+  <tr><td>Very high, High, Medium, Low</td><td>Facilities at that level.</td></tr>
+  <tr><td>No sources</td><td>Facilities recorded without sources, so they have no level.</td></tr>
+  <tr><td>Inspection due</td><td>Facilities whose inspection is due under the <a href="#plan">suggested inspection plan</a>.</td></tr>
+  <tr><td>Category 1–2</td><td>Facilities with a category 1 or 2 source (the most dangerous).</td></tr>
+  <tr><td>Disused</td><td>Facilities with disused sources.</td></tr>
+  <tr><td>Mobile</td><td>Facilities with mobile sources.</td></tr>
+</table>
+<p>You can also click a <b>card</b> on the dashboard (for example "Very high" or "Category 1–2"): the program goes to the map and applies the same filter.
+The name / city filter box works together with the chosen button.</p>
+
+<h3>How do I fold the side bar?</h3>
+<p>Click the <b>☰</b> button at the top of the side bar: it narrows to icons only and leaves more room for the map. Click it again to show the names.
+The program remembers your choice.</p>
+
+<h3>How do I change the appearance (light / dark)?</h3>
+<ul>
+  <li>Click the appearance button (☾ / ☀) in the top bar to switch between light and dark, or</li>
+  <li>open <span class="menu">View › Appearance</span> and choose <b>Light</b>, <b>Dark</b> or <b>As Windows</b>.</li>
+</ul>
 <p>The choice is saved per user on the computer. Printed reports always use the light look.</p>
 {{IMG:main_dark}}
+<h3>How do I make the text bigger?</h3>
+<ol class="steps">
+  <li>Open <span class="menu">View › Text size</span>.</li>
+  <li>Choose <b>Normal (100%)</b>, <b>Large (115%)</b> or <b>Larger (130%)</b>.</li>
+</ol>
+<p>The window is redrawn at the new size, and the choice is saved on this computer.</p>
 <h3>How do I change the interface language?</h3>
-<p>From the <span class="menu">Language</span> menu choose العربية or English.</p>
+<p>Open <span class="menu">View › Language</span> and choose العربية or English.</p>
+
+<h3>Where are the commands? (the menus)</h3>
+<table class="kv">
+  <tr><td>File</td><td>New database, open database, change password, lock, log out, exit.</td></tr>
+  <tr><td>Facilities</td><td>Add, pick location on map, edit, delete, details, why this level, zoom, source history.</td></tr>
+  <tr><td>Follow-up</td><td>Inspections, actions tracker, suggested inspection plan, quarterly review (OODA).</td></tr>
+  <tr><td>Analysis</td><td>What-if analysis, response plan.</td></tr>
+  <tr><td>Emergency</td><td>Report a lost or stolen source, incidents register, incidents on the map.</td></tr>
+  <tr><td>Import / Export</td><td>Import from Excel or an external register, import a layer, PDF report, export CSV / GeoJSON / KML / Excel, Excel template.</td></tr>
+  <tr><td>View</td><td>Show all of Libya, imported layers, layers, appearance, text size, language.</td></tr>
+  <tr><td>Administration</td><td>Users, audit log, backups, settings, notes and suggestions, demo data (administrators).</td></tr>
+  <tr><td>Help</td><td>User manual, risk score and categories explained, category calculator, references, notes.</td></tr>
+</table>
+<div class="tip"><b>Tip:</b> the keyboard shortcuts have not changed. See <a href="#keys">Keyboard shortcuts</a>.</div>
 
 <h2 id="facility">6. Facilities and sources</h2>
 <h3>How do I add a new facility?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>N</kbd>, or open <span class="menu">Data › Add Facility</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>N</kbd>, or open <span class="menu">Facilities › Add Facility</span>.</li>
   <li>Type the <b>facility name</b>, choose the <b>type</b>, and type the <b>operator</b> and <b>city</b>.</li>
   <li>Type the <b>latitude</b> and <b>longitude</b> in decimal degrees (e.g. 32.8872 and 13.1913).</li>
   <li>Look under the coordinates: the program suggests the <b>surroundings</b> from the population within 1 km. Press <b>Apply</b> to accept.</li>
@@ -165,7 +232,7 @@ such as <code>12345678</code> or <code>password</code>.</p>
   <li>Press <b>OK</b>.</li>
 </ol>
 {{IMG:facility_dialog}}
-<div class="tip"><b>Don't know the coordinates?</b> Use <span class="menu">Data › Pick Location on Map</span>
+<div class="tip"><b>Don't know the coordinates?</b> Use <span class="menu">Facilities › Pick Location on Map</span>
 (<kbd>Ctrl</kbd>+<kbd>M</kbd>) and click the facility's place on the map; the coordinates and nearest city are filled in.
 <kbd>Esc</kbd> cancels.</div>
 
@@ -201,11 +268,11 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
 <h2 id="excel">7. Importing from Excel and from an external register</h2>
 <h3>How do I enter many facilities at once from Excel?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">Data › Save Excel Template</span> and save the template (headings in the interface language, with drop-down lists).</li>
+  <li>Open <span class="menu">Import / Export › Save Excel Template</span> and save the template (headings in the interface language, with drop-down lists).</li>
   <li>Open the template in Excel.</li>
   <li>Fill in <b>one row per source</b>. Rows with the same facility name and location become one facility.</li>
   <li>Save and close the file.</li>
-  <li>In the program open <span class="menu">Data › Import from Excel</span> (<kbd>Ctrl</kbd>+<kbd>I</kbd>).</li>
+  <li>In the program open <span class="menu">Import / Export › Import from Excel</span> (<kbd>Ctrl</kbd>+<kbd>I</kbd>).</li>
   <li>Choose the file.</li>
   <li>Read the summary: facilities and sources found, and rows with errors with each row number and reason.</li>
   <li>Press <b>Yes</b> to import.</li>
@@ -214,13 +281,13 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
   <li>Required columns: facility name, latitude, longitude, nuclide and activity.</li>
   <li>Values may be in Arabic or English; coordinates in decimal degrees or degrees-minutes-seconds (e.g. <code>32°53'14"</code>).</li>
   <li>A facility that already exists with the same name is <b>not overwritten</b>; it is skipped and listed in the summary.</li>
-  <li><span class="menu">Data › Export Register to Excel</span> exports the register in the same format, to move it to another database.</li>
+  <li><span class="menu">Import / Export › Export Register to Excel</span> exports the register in the same format, to move it to another database.</li>
 </ul>
 
 <h3>How do I import an external register (RAIS+ or any table)?</h3>
 <p>Column names in <b>RAIS+</b> exports differ between countries, so the program matches the columns automatically and you check them:</p>
 <ol class="steps">
-  <li>Open <span class="menu">Data › Import External Register (RAIS+ / Excel / CSV)</span> (<kbd>Ctrl</kbd>+<kbd>R</kbd>).</li>
+  <li>Open <span class="menu">Import / Export › Import External Register (RAIS+ / Excel / CSV)</span> (<kbd>Ctrl</kbd>+<kbd>R</kbd>).</li>
   <li>Press <b>Choose File...</b> and pick the file.</li>
   <li>Check the <b>"Column in the file"</b> column; the first value of each column is shown. Correct any wrong match.</li>
   <li>If the activity heading does not contain the unit (like <code>Activity (GBq)</code>), choose the unit.</li>
@@ -284,7 +351,7 @@ a missing site does not mean there is none.</div>
 <h3 id="response">How do I prepare a response plan (roads and staging points)?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>G</kbd> or <span class="menu">Data › Response Plan</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>G</kbd> or <span class="menu">Analysis › Response Plan</span>.</li>
   <li>Choose the cordon scenario.</li>
   <li>Choose the <b>wind direction</b> if known.</li>
   <li>Read the nearest hospital, fire and police station by road, and the suggested staging points S1, S2 and S3.</li>
@@ -302,7 +369,7 @@ distance from the site to the nearest main road is a straight line (marked ≈).
 <p><b>HotSpot</b> calculates the atmospheric spread of radioactive material and saves dose contours as KML.</p>
 <ol class="steps">
   <li>In HotSpot, in the <b>Contour Plots</b> window choose <b>Mapping files</b> and save a <code>.KML</code> file.</li>
-  <li>In RadRiskMap press <kbd>Ctrl</kbd>+<kbd>H</kbd> or <span class="menu">Data › Import Layer (HotSpot / KML / GeoJSON)</span>.</li>
+  <li>In RadRiskMap press <kbd>Ctrl</kbd>+<kbd>H</kbd> or <span class="menu">Import / Export › Import Layer (HotSpot / KML / GeoJSON)</span>.</li>
   <li>Choose the file. The contours are drawn and the <b>Imported Layers</b> window opens.</li>
   <li>Read for each contour: population inside, sensitive sites and registered facilities.</li>
 </ol>
@@ -344,7 +411,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <h3>How do I record an inspection visit?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>J</kbd> or <span class="menu">Data › Inspections of the Facility</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>J</kbd> or <span class="menu">Follow-up › Inspections of the Facility</span>.</li>
   <li>Press <b>New Inspection</b>.</li>
   <li>Type the <b>date</b> and the <b>inspector</b>, choose the <b>security level found</b>, and type the <b>findings</b>.</li>
   <li>In <b>Required actions</b> press <b>Add Action</b> for each action.</li>
@@ -365,7 +432,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 
 <h3>How do I follow all actions in all facilities?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> or <span class="menu">Data › Actions Tracker</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> or <span class="menu">Follow-up › Actions Tracker</span>.</li>
   <li>In <b>Show:</b> choose open and in progress, overdue only, done awaiting verification, or all actions.</li>
   <li>Type a facility or city in the search box to filter.</li>
   <li>Select an action and press <b>Mark In Progress</b>, <b>Mark Done</b> or <b>Mark Verified</b> to change it quickly.</li>
@@ -376,7 +443,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 
 <h3>How do I record where a mobile source is, and see source history?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <span class="menu">Data › Source History</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <span class="menu">Facilities › Source History</span>.</li>
   <li>Choose the source (by serial number) to see when it was added, moved and changed status.</li>
   <li>For a mobile source press <b>Record Field Location...</b> and type the date and place.</li>
 </ol>
@@ -385,7 +452,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <h2 id="plan">11. Suggested inspection plan</h2>
 <h3>How do I know which facilities to inspect now?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> or <span class="menu">Data › Suggested Inspection Plan</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> or <span class="menu">Follow-up › Suggested Inspection Plan</span>.</li>
   <li>In <b>Show:</b> choose the period: due now and overdue, within 30 days, 90 days, a year, or all facilities.</li>
   <li>Choose a <b>City</b> if you want one city only.</li>
   <li>Tick <b>Group by city</b> to plan trips.</li>
@@ -468,7 +535,7 @@ no longer counts. When no incident is open, the red banner disappears.</p>
 
 <h2 id="followup">13. The dashboard: what needs my attention?</h2>
 <ol class="steps">
-  <li>Open the <b>Dashboard</b> tab.</li>
+  <li>Press <b>Home</b> on the side bar.</li>
   <li>Read the figures at the top: facilities by level, sources, category 1–2 sources, disused and mobile sources.</li>
   <li>Read the <b>Needs attention</b> list.</li>
   <li>Click any line to select the facility and show it on the map.</li>
@@ -494,7 +561,7 @@ in 12 months, and sources whose reference date is very old (over 20 half-lives).
 <h3>How do I see the effect of better security before doing it?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>W</kbd> or <span class="menu">Data › What-if Analysis</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>W</kbd> or <span class="menu">Analysis › What-if Analysis</span>.</li>
   <li>Change the security measures, threat, surroundings or incidents, or remove the disused sources.</li>
   <li>Compare the risk before and after. <b>Nothing is saved</b>.</li>
 </ol>
@@ -510,7 +577,7 @@ areas are the risk levels. Clicking a point selects the facility.</p>
 <h2 id="reports">15. Reports and export</h2>
 <h3>How do I make a complete PDF report?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>P</kbd> or <span class="menu">File › PDF Report</span>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>P</kbd> or <span class="menu">Import / Export › PDF Report</span>.</li>
   <li>Choose the coordinate precision, then <b>Continue</b>.</li>
   <li>Choose where to save the file and its name, then <b>Save</b>.</li>
 </ol>
@@ -518,7 +585,7 @@ areas are the risk levels. Clicking a point selects the facility.</p>
 approval status of the weights, and the "For official use only" marking. It is written in the interface language.</p>
 <h3>How do I export data to other programs?</h3>
 <ol class="steps">
-  <li>Open the <span class="menu">File</span> menu.</li>
+  <li>Open the <span class="menu">Import / Export</span> menu.</li>
   <li>Choose the export format (see the table).</li>
   <li>Choose the coordinate precision: <b>Round to 0.01° (recommended)</b> or <b>Exact coordinates</b>.</li>
   <li>Choose where to save.</li>
@@ -536,7 +603,7 @@ share them under your organisation's information-security rules. Every export is
 steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its record.</p>
 <h3>How do I prepare the quarterly review?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">Data › Quarterly Review (OODA)</span>.</li>
+  <li>Open <span class="menu">Follow-up › Quarterly Review (OODA)</span>.</li>
   <li>Choose the <b>Year</b> and <b>Quarter</b> (the program proposes the quarter that just ended).</li>
   <li>Read the four parts:
     <b>1. Observe</b> what changed this quarter,
@@ -801,6 +868,10 @@ and press <b>Unlock</b>.</p>
 <p>Check the keyboard language and Caps Lock, and use the eye button to see what you typed.</p>
 <h4>"Too many failed attempts. Try again in … seconds."</h4>
 <p>Wait for the time shown, then try once, calmly. If you forgot your password, ask an administrator to reset it.</p>
+<h4>"Demo data can only be loaded into an empty database…"</h4>
+<p>This is on purpose, so that fictional facilities never mix with the real register. For training, create a new database with <span class="menu">File › New Database</span>, then <span class="menu">Administration › Load Demo Data</span>.</p>
+<h4>I can't find a command that used to be in the Data menu.</h4>
+<p>The Data menu was split into menus by task (see <a href="#main">Where are the commands?</a>). The quickest way: press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type part of the command's name. The shortcuts have not changed.</p>
 <h4>I forgot my password.</h4>
 <p>Any other administrator can reset it in <span class="menu">Administration › Users</span>. If every administrator forgets their
 password the data cannot be opened; restore a backup whose then-valid password you remember.</p>
