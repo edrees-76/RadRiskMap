@@ -23,7 +23,7 @@ from ..core.risk import LEVEL_COLORS, LEVELS
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, level, ltr_dates, rtl_html, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, set_date_format
 
 LIST_MAX = 15  # facilities / actions listed by name in each section
 
@@ -279,8 +279,7 @@ class ReviewDialog(ResizableDialog):
         self.followup = QPlainTextEdit()
         self.next_date = QDateEdit()
         self.next_date.setCalendarPopup(True)
-        self.next_date.setDisplayFormat("yyyy-MM-dd")
-        self.next_date.setLayoutDirection(Qt.LeftToRight)
+        set_date_format(self.next_date)
         form.addRow(t("attendees"), self.attendees)
         form.addRow(t("observations"), self.observations)
         form.addRow(t("decisions"), self.decisions)

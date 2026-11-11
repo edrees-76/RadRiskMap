@@ -28,7 +28,7 @@ from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
 from .i18n import enum, is_rtl, language, rtl_html, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, set_date_format
 
 BANNER_BG = "#c92a2a"
 
@@ -238,8 +238,7 @@ class ReportIncidentDialog(ResizableDialog):
         kinds.addStretch()
         self.discovered = QDateTimeEdit(QDateTime.currentDateTime())
         self.discovered.setCalendarPopup(True)
-        self.discovered.setDisplayFormat("yyyy-MM-dd HH:mm")
-        self.discovered.setLayoutDirection(Qt.LeftToRight)  # digits in reading order in Arabic too
+        set_date_format(self.discovered, "yyyy-MM-dd HH:mm")
         self.discovered.setMaximumDateTime(QDateTime.currentDateTime().addSecs(300))
         self.where = QComboBox()
         self.lat = _coord_spin(19, 34)

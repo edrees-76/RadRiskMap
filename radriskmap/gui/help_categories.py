@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QDoubleSpinBox,
 from ..core.nuclides import NUCLIDES, UNITS, decay_corrected, get_nuclide, to_tbq
 from ..core.risk import category_for
 from .i18n import is_rtl, language, rtl_html
+from .widgets import set_date_format
 
 CI_TBQ = UNITS["Ci"]
 # lower A/D bound of categories 1-4 (RS-G-1.9); category 5 is below 0.01
@@ -278,7 +279,7 @@ class CategoryCalculator(QWidget):
         self.on = QDateEdit(QDate.currentDate())
         for d in (self.ref, self.on):
             d.setCalendarPopup(True)
-            d.setDisplayFormat("yyyy-MM-dd")
+            set_date_format(d)
         form.addRow(c("k_nuclide"), self.nuclide)
         form.addRow(c("k_activity"), row)
         form.addRow(c("k_ref"), self.ref)

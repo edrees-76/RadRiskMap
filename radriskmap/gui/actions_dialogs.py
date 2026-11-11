@@ -22,7 +22,7 @@ from ..core.model import ACTION_STATUS, PENDING_ACTION
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, rtl_html, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, set_date_format
 
 OVERDUE_COLOR = "#e03131"
 STATUS_COLORS = {"open": "#f59f00", "in_progress": "#1c7ed6", "done": "#7048e8", "verified": "#2f9e44"}
@@ -143,8 +143,7 @@ class ActionsEditor(QWidget):
         resp = QLineEdit(a.get("responsible", ""))
         due = QDateEdit(QDate.fromString(a["due"], "yyyy-MM-dd") if a.get("due") else self.default_due)
         due.setCalendarPopup(True)
-        due.setDisplayFormat("yyyy-MM-dd")
-        due.setLayoutDirection(Qt.LeftToRight)
+        set_date_format(due)
         status = QComboBox()
         for s in ACTION_STATUS:
             status.addItem(status_text(s), s)

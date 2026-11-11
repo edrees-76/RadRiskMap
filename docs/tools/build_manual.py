@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
@@ -80,19 +81,43 @@ CAPTIONS = {
     "response_dialog": ("Response plan: responders by road and staging points", "خطة الاستجابة: جهات الاستجابة بالطريق ونقاط التمركز"),
     "response_map": ("Response plan on the map (wind from the west)", "خطة الاستجابة على الخريطة (رياح من الغرب)"),
     "audit": ("Audit log", "سجل التدقيق"),
+    "details": ("Facility details window", "نافذة تفاصيل المنشأة"),
+    "why": ("“Why this level?”: the score step by step", "«لماذا هذا المستوى؟»: الدرجة خطوة بخطوة"),
+    "export_options": ("Choosing coordinate precision before printing or exporting",
+                       "اختيار دقة الإحداثيات قبل الطباعة أو التصدير"),
+    "help_method": ("Help: how the risk score is calculated", "المساعدة: كيف تُحسب درجة الخطر"),
+    "help_categories": ("Help: how sources are categorized", "المساعدة: كيف تُصنَّف المصادر"),
+    "help_calculator": ("Category calculator", "حاسبة الفئة"),
+    "references": ("IAEA references", "مراجع الوكالة الدولية"),
+    "actions": ("Corrective actions tracker", "متابعة الإجراءات التصحيحية"),
+    "plan": ("Suggested inspection plan", "خطة التفتيش المقترحة"),
+    "plan_map": ("Facilities of the plan ringed on the map", "منشآت الخطة محددة بدوائر على الخريطة"),
+    "settings_plan": ("Inspection intervals in the settings", "مدد التفتيش في الإعدادات"),
+    "note_send": ("Sending a note or suggestion", "إرسال ملاحظة أو اقتراح"),
+    "note_register": ("Notes and suggestions: the administrator's answers", "الملاحظات والاقتراحات: ردود المدير"),
+    "review": ("Quarterly OODA review", "المراجعة الربعية (OODA)"),
+    "incident_report": ("Reporting a lost or stolen source", "الإبلاغ عن مصدر مفقود أو مسروق"),
+    "emergency": ("Emergency mode: red banner and pulsing marker", "وضع الطوارئ: الشريط الأحمر والعلامة النابضة"),
+    "incidents": ("Incidents register", "سجل الحوادث"),
+    "dashboard_v3": ("Dashboard with an emergency and follow-up alerts", "لوحة المتابعة مع حالة طوارئ وتنبيهات المتابعة"),
 }
-SMALL = {"create_admin", "login", "users"}
+SMALL = {"create_admin", "login", "users", "export_options", "note_send"}
 
 SHORTCUTS = [
     ("Ctrl + N", "Add facility", "إضافة منشأة"),
     ("Ctrl + M", "Add a facility by clicking on the map (Esc cancels)", "إضافة منشأة بالنقر على الخريطة (Esc للإلغاء)"),
     ("Ctrl + E / double-click", "Edit the selected facility", "تعديل المنشأة المختارة"),
     ("Delete", "Delete the selected facility", "حذف المنشأة المختارة"),
+    ("Ctrl + D", "Details of the selected facility", "تفاصيل المنشأة المختارة"),
+    ("Ctrl + Shift + F", "Zoom the map to the selected facility", "تقريب الخريطة إلى المنشأة المختارة"),
+    ("Ctrl + 0", "Show all of Libya on the map", "عرض ليبيا كاملة على الخريطة"),
     ("Ctrl + I", "Import from Excel", "استيراد من Excel"),
     ("Ctrl + R", "Import an external register (RAIS+ / Excel / CSV)", "استيراد سجل خارجي (RAIS+ / Excel / CSV)"),
     ("Ctrl + H", "Import a layer (HotSpot / KML / GeoJSON)", "استيراد طبقة (HotSpot / KML / GeoJSON)"),
     ("Ctrl + Shift + H", "Imported layers", "الطبقات المستوردة"),
     ("Ctrl + J", "Inspections of the selected facility", "سجل التفتيش للمنشأة المختارة"),
+    ("Ctrl + Shift + J", "Corrective actions tracker", "متابعة الإجراءات التصحيحية"),
+    ("Ctrl + Shift + I", "Suggested inspection plan", "خطة التفتيش المقترحة"),
     ("Ctrl + Y", "Source history", "تاريخ المصادر"),
     ("Ctrl + W", "What-if analysis", "تحليل ماذا لو"),
     ("Ctrl + G", "Response plan (roads, staging points)", "خطة الاستجابة (الطرق ونقاط التمركز)"),
@@ -101,7 +126,9 @@ SHORTCUTS = [
     ("Ctrl + L", "Log out", "تسجيل الخروج"),
     ("Ctrl + Shift + L", "Lock now (the password is asked again)", "قفل الآن (تُطلب كلمة المرور مجدداً)"),
     ("Ctrl + Q", "Exit", "خروج"),
+    ("Ctrl + K", "Category calculator", "حاسبة الفئة"),
     ("F1", "User manual in the interface language", "دليل المستخدم بلغة الواجهة"),
+    ("F8", "Send a note or suggestion", "إرسال ملاحظة أو اقتراح"),
     ("Mouse wheel / drag", "Zoom / pan the map", "تكبير وتصغير / تحريك الخريطة"),
 ]
 
@@ -162,10 +189,22 @@ def chrome() -> str:
 
 
 def print_pdf(html_path: Path, pdf_path: Path) -> None:
-    with tempfile.TemporaryDirectory() as prof:
+    # a stale PDF must never pass for a fresh one
+    pdf_path.unlink(missing_ok=True)
+    # Edge may hand the job to a detached process and return at once, and may still hold its
+    # profile files for a moment after printing: wait for a complete, stable file
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as prof:
         subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                         f"--user-data-dir={prof}", f"--print-to-pdf={pdf_path}", html_path.as_uri()],
                        check=True, capture_output=True, timeout=180)
+        last, deadline = -1, time.monotonic() + 180
+        while time.monotonic() < deadline:
+            size = pdf_path.stat().st_size if pdf_path.exists() else -1
+            if size > 0 and size == last:
+                return
+            last = size
+            time.sleep(2)
+    raise SystemExit(f"The browser did not write {pdf_path.name}.")
 
 
 def chapter_pages(pdf_path: Path) -> dict[str, int]:

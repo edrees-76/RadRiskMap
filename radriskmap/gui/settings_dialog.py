@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QDateEdit, QDialogButtonBox, QFormLayout, QGridLa
 from ..core.risk import LEVELS, RiskConfig, assess
 from . import theme
 from .i18n import enum, level, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, set_date_format
 from .idle_lock import DEFAULT_MINUTES, SETTING_KEY, lock_minutes
 
 CONFIG_KEY = "risk_config"
@@ -130,7 +130,7 @@ class SettingsDialog(ResizableDialog):
         self.appr_by = QLineEdit(appr.get("by", ""))
         self.appr_date = QDateEdit()
         self.appr_date.setCalendarPopup(True)
-        self.appr_date.setDisplayFormat("yyyy-MM-dd")
+        set_date_format(self.appr_date)
         d = QDate.fromString(appr.get("date", ""), "yyyy-MM-dd")
         self.appr_date.setDate(d if d.isValid() else QDate.currentDate())
         fl.addRow(tr("f_appr_ref"), self.appr_ref)

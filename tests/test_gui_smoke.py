@@ -619,3 +619,26 @@ def test_quarterly_review_figures_saved_reloaded_and_printed(window, qtbot, tmp_
     assert dlg._period == (2026, 3) and dlg.quarter.currentData() == 3  # kept: changes not discarded
     dlg.dirty = False
     dlg.close()
+
+
+def test_date_edits_read_in_order_in_the_arabic_interface(qapp):
+    from PySide6.QtCore import QDateTime
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDateTimeEdit, QLineEdit
+
+    from radriskmap.gui.widgets import set_date_format
+    qapp.setLayoutDirection(Qt.RightToLeft)
+    try:
+        e = QDateTimeEdit(QDateTime.fromString("2026-11-11 11:30", "yyyy-MM-dd HH:mm"))
+        set_date_format(e, "yyyy-MM-dd HH:mm")
+        assert e.text() == "2026-11-11 11:30"  # not "30:11 11-11-2026"
+        e.show()
+        e.setFocus()
+        e.findChild(QLineEdit).setCursorPosition(0)  # the first characters read are the year
+        assert e.currentSection() == QDateTimeEdit.YearSection
+        e.setSelectedSection(QDateTimeEdit.YearSection)
+        QTest.keyClicks(e, "2027")
+        assert e.dateTime().toString("yyyy-MM-dd HH:mm") == "2027-11-11 11:30"
+        assert e.text() == "2027-11-11 11:30"
+    finally:
+        qapp.setLayoutDirection(Qt.LeftToRight)
