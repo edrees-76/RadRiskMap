@@ -26,7 +26,7 @@ from .facility_dialog import FacilityDialog
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
 from . import theme
-from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, level, pop_label,
+from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, rtl_html, rtl_tables, level, pop_label,
                    set_language, sites_summary, tr)
 from .map_view import RiskMapView
 
@@ -412,8 +412,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
                       f"style='border-collapse:collapse'><tr>{head}</tr>{body}</table>")
         main = self._details_html(found, pop=extra)
         around = self._surroundings_html(f)
-        if is_rtl():
-            around = f"<div dir='rtl'>{around}</div>"
+        if is_rtl():  # tables read from the right; the two-column layout below is ordered by hand
+            main, around = rtl_tables(main), rtl_html(around)
         if width is None:
             return f"{main}<br>{around}"
         # two columns keep the card within the screen height: the facility, then its surroundings

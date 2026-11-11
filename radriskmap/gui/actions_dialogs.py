@@ -21,7 +21,7 @@ from .. import __version__
 from ..core.model import ACTION_STATUS, PENDING_ACTION
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
-from .i18n import is_rtl, language, tr
+from .i18n import language, rtl_html, tr
 from .widgets import ResizableDialog
 
 OVERDUE_COLOR = "#e03131"
@@ -323,25 +323,22 @@ class ActionsTracker(ResizableDialog):
         user = self.win.session.user
         by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
         today = date.today()
-        # Qt lays table columns out left to right even in an RTL block: reverse them for Arabic
-        order = (lambda cells: cells[::-1]) if is_rtl() else list
-        cells = "".join(order([f"<th>{t(c)}</th>" for c in self.COLS]))
+        cells = "".join(f"<th>{t(c)}</th>" for c in self.COLS)
         body = []
         for a in self.rows:
             late = days_late(a, today)
             status = t("overdue") if late else status_text(a["status"])
             vals = (a["facility"], self.cities[a["id"]], a["inspection_date"],
                     a["description"], a["responsible"] or "—", a["due"] or "—", status, str(late) if late else "")
-            body.append("<tr>" + "".join(order(
-                [f"<td{' nowrap' if c in (2, 5) else ''}>{escape(v)}</td>" for c, v in enumerate(vals)])) + "</tr>")
+            body.append("<tr>" + "".join(
+                f"<td{' nowrap' if c in (2, 5) else ''}>{escape(v)}</td>" for c, v in enumerate(vals)) + "</tr>")
         html = (f"<p class='mark'>{tr('print_marking')}</p>"
                 f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>"
                 f"<h2>{t('p_title', what=escape(self.view.currentText()))}</h2>"
                 f"<p>{t('p_date', d=today.isoformat())}<br>{escape(self.count.text())}</p>"
                 f"<table width='100%' border='1' cellspacing='0' cellpadding='3'><tr>{cells}</tr>{''.join(body)}"
                 "</table>")
-        if is_rtl():
-            html = f"<div dir='rtl'>{html}</div>"
+        html = rtl_html(html)
         doc = QTextDocument()
         doc.setDefaultStyleSheet(PRINT_CSS)
         with theme.forced("light"):

@@ -6,6 +6,8 @@ keys fall back to the key itself.
 """
 from __future__ import annotations
 
+import re
+
 LANGUAGES = {"ar": "العربية", "en": "English"}
 DEFAULT_LANGUAGE = "ar"
 
@@ -1335,6 +1337,42 @@ def language() -> str:
 
 def is_rtl() -> bool:
     return _lang == "ar"
+
+
+_INNER_TABLE = re.compile(r"<table\b[^>]*>(?:(?!<table\b).)*?</table>", re.S | re.I)
+_ROW = re.compile(r"(<tr\b[^>]*>)(.*?)(</tr>)", re.S | re.I)
+_CELL = re.compile(r"<t([dh])\b[^>]*>.*?</t\1>", re.S | re.I)
+_SAVED = re.compile("(\\d+)")
+
+
+def rtl_tables(html: str) -> str:
+    """Reverse the cells of every table row.
+
+    Qt's rich text lays table columns out left to right even inside ``dir='rtl'``, so Arabic
+    tables are built in reverse to read from the right.  Nested tables are handled innermost
+    first (set aside, then put back) so each row is reversed exactly once."""
+    saved: list[str] = []
+
+    def row(m: re.Match) -> str:
+        cells = [c.group(0) for c in _CELL.finditer(m.group(2))]
+        return m.group(1) + "".join(reversed(cells)) + m.group(3)
+
+    def table(m: re.Match) -> str:
+        saved.append(_ROW.sub(row, m.group(0)))
+        return f"{len(saved) - 1}"
+
+    n = 1
+    while n:
+        html, n = _INNER_TABLE.subn(table, html)
+    n = 1
+    while n:
+        html, n = _SAVED.subn(lambda m: saved[int(m.group(1))], html)
+    return html
+
+
+def rtl_html(html: str) -> str:
+    """``html`` in a right-to-left block with its tables reading from the right, in Arabic."""
+    return f"<div dir='rtl'>{rtl_tables(html)}</div>" if is_rtl() else html
 
 
 def tr(key: str, **kw) -> str:
