@@ -235,7 +235,9 @@ class PlanDialog(ResizableDialog):
     def document(self) -> QTextDocument:
         user = self.win.session.user
         by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
-        head = "".join(f"<th>{t(c)}</th>" for c in self.COLS)
+        # Qt lays table columns out left to right even in an RTL block: reverse them for Arabic
+        order = (lambda cells: cells[::-1]) if is_rtl() else list
+        head = "".join(order([f"<th>{t(c)}</th>" for c in self.COLS]))
         body = []
         last_city = None
         for r, p in enumerate(self.rows):
@@ -245,8 +247,8 @@ class PlanDialog(ResizableDialog):
             vals = (str(r + 1), p.name, p.city or "—", level(p.level) if p.level else t("unranked"),
                     p.last.isoformat() if p.last else t("never"), t("months", n=p.months), p.due.isoformat(),
                     when_text(p, self.today), reasons_text(p) or "—")
-            body.append("<tr>" + "".join(f"<td{' nowrap' if c in (4, 6) else ''}>{escape(v)}</td>"
-                                         for c, v in enumerate(vals)) + "</tr>")
+            body.append("<tr>" + "".join(order([f"<td{' nowrap' if c in (4, 6) else ''}>{escape(v)}</td>"
+                                                for c, v in enumerate(vals)])) + "</tr>")
         html = (f"<p class='mark'>{tr('print_marking')}</p>"
                 f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>"
                 f"<h2>{t('p_title', what=escape(self.period.currentText()))}</h2>"

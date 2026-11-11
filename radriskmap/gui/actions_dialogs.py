@@ -323,15 +323,17 @@ class ActionsTracker(ResizableDialog):
         user = self.win.session.user
         by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
         today = date.today()
-        cells = "".join(f"<th>{t(c)}</th>" for c in self.COLS)
+        # Qt lays table columns out left to right even in an RTL block: reverse them for Arabic
+        order = (lambda cells: cells[::-1]) if is_rtl() else list
+        cells = "".join(order([f"<th>{t(c)}</th>" for c in self.COLS]))
         body = []
         for a in self.rows:
             late = days_late(a, today)
             status = t("overdue") if late else status_text(a["status"])
             vals = (a["facility"], self.cities[a["id"]], a["inspection_date"],
                     a["description"], a["responsible"] or "—", a["due"] or "—", status, str(late) if late else "")
-            body.append("<tr>" + "".join(
-                f"<td{' nowrap' if c in (2, 5) else ''}>{escape(v)}</td>" for c, v in enumerate(vals)) + "</tr>")
+            body.append("<tr>" + "".join(order(
+                [f"<td{' nowrap' if c in (2, 5) else ''}>{escape(v)}</td>" for c, v in enumerate(vals)])) + "</tr>")
         html = (f"<p class='mark'>{tr('print_marking')}</p>"
                 f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>"
                 f"<h2>{t('p_title', what=escape(self.view.currentText()))}</h2>"
