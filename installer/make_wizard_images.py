@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "radriskmap" / "gui" / "assets"
 OUT = ROOT / "installer" / "images"
 FONTS = Path("C:/Windows/Fonts")
-VERSION = "0.2.0"
+VERSION = "0.4.0"
 
 # sizes recommended by the Inno Setup 6 help for 100/125/150/175/200/225/250 % DPI
 LARGE = [(164, 314), (192, 386), (246, 459), (273, 556), (328, 604), (355, 700), (410, 797)]

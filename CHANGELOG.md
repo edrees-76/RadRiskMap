@@ -15,6 +15,7 @@
 - Red counts on the side bar: overdue corrective actions, inspections due under the plan, open incidents.
 - Buttons for the selected facility next to Facility Details: Why?, Inspections, Response, Report lost; they wait for a selection and follow the permissions.
 - View › Text size: normal, large (115%) or larger (130%), remembered on the computer.
+- The program, installer, Windows file details, release notes and manual now all say 0.4.0 (they still said 0.2.0).
 - No change to the data, the method or the database: the database stays at version 5.
 
 ### العربية
@@ -30,6 +31,7 @@
 - أرقام حمراء على الشريط الجانبي: الإجراءات التصحيحية المتأخرة، والتفتيش المستحق حسب الخطة، والحوادث المفتوحة.
 - أزرار للمنشأة المحددة بجانب «تفاصيل المنشأة»: لماذا؟، والتفتيش، والاستجابة، وإبلاغ فقد؛ تعمل بعد تحديد منشأة وتتبع الصلاحيات.
 - عرض ← حجم الخط: عادي، أو كبير (115%)، أو أكبر (130%)، ويُحفظ على الجهاز.
+- البرنامج والمثبّت وبيانات الملف في Windows وملاحظات الإصدار والدليل كلها الآن بالإصدار 0.4.0 (كانت ما زالت 0.2.0).
 - لا تغيير في البيانات ولا في المنهجية ولا في قاعدة البيانات: تبقى بالإصدار 5.
 
 ## v0.3.0 — Users' notes and the quarterly OODA review (unreleased)
