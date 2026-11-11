@@ -38,7 +38,8 @@ class WindowActions:
         m.addAction(act("act_new_db", self.new_db))
         m.addAction(act("act_open_db", self.choose_db, "Ctrl+O"))
         m.addSeparator()
-        m.addAction(act("act_report", self.make_report, "Ctrl+P", "report"))
+        self.a_report = act("act_report", self.make_report, "Ctrl+P", "report")
+        m.addAction(self.a_report)
         m.addSeparator()
         self.export_actions = [
             act("act_export_csv", lambda: self.export("csv"), perm="export"),
@@ -47,10 +48,11 @@ class WindowActions:
         ]
         m.addActions(self.export_actions)
         m.addSeparator()
-        m.addAction(act("act_password", self.change_password))
-        m.addAction(act("act_lock_now", self.lock_screen, "Ctrl+Shift+L"))
-        m.addAction(act("act_logout", self.request_logout, "Ctrl+L"))
-        m.addAction(act("act_exit", self.close, "Ctrl+Q"))
+        self.a_password = act("act_password", self.change_password)
+        self.a_lock = act("act_lock_now", self.lock_screen, "Ctrl+Shift+L")
+        self.a_logout = act("act_logout", self.request_logout, "Ctrl+L")
+        self.a_exit = act("act_exit", self.close, "Ctrl+Q")
+        m.addActions([self.a_password, self.a_lock, self.a_logout, self.a_exit])
 
         m = mb.addMenu(tr("menu_data"))
         m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete, self.a_zoom, self.a_details])
@@ -60,9 +62,10 @@ class WindowActions:
         m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
         m.addSeparator()
         m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
-        m.addAction(act("act_actions", self.show_actions, "Ctrl+Shift+J", "view"))
-        m.addAction(act("act_plan", self.show_plan, "Ctrl+Shift+I", "view"))
-        m.addAction(act("act_review", self.show_review, perm="report"))
+        self.a_actions = act("act_actions", self.show_actions, "Ctrl+Shift+J", "view")
+        self.a_plan = act("act_plan", self.show_plan, "Ctrl+Shift+I", "view")
+        self.a_review = act("act_review", self.show_review, perm="report")
+        m.addActions([self.a_actions, self.a_plan, self.a_review])
         m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
         m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
         self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")
@@ -76,7 +79,8 @@ class WindowActions:
         self.a_report_incident = act("act_report_incident", self.report_incident, perm="edit")
         m.addAction(self.a_report_incident)
         m.addSeparator()
-        m.addAction(act("act_incidents", self.show_incidents, perm="view"))
+        self.a_incidents = act("act_incidents", self.show_incidents, perm="view")
+        m.addAction(self.a_incidents)
         m.addAction(act("act_incidents_map", self.show_incidents_on_map, perm="view"))
 
         m = mb.addMenu(tr("menu_view"))
@@ -114,6 +118,7 @@ class WindowActions:
             m.addAction(a)
 
         m = mb.addMenu(tr("menu_admin"))
+        self.admin_menu = m
         m.addAction(act("act_users", self.manage_users, perm="users"))
         m.addAction(act("act_audit", self.show_audit, perm="audit"))
         m.addAction(act("act_verify_audit", self.verify_audit, perm="audit"))
@@ -123,6 +128,7 @@ class WindowActions:
         self._admin_menus.append(m)
 
         m = mb.addMenu(tr("menu_help"))
+        self.help_menu = m
         m.addAction(act("act_manual_ar", lambda: open_manual("ar", self)))
         m.addAction(act("act_manual_en", lambda: open_manual("en", self)))
         f1 = QAction(self)
@@ -143,7 +149,7 @@ class WindowActions:
         tb = QToolBar()
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.addToolBar(tb)
+        self.command_bar = tb  # placed under the top bar by _build_shell()
         for key, a in (
             ("tb_add", self.a_add),
             ("tb_pick", self.a_pick),
@@ -168,3 +174,50 @@ class WindowActions:
         exp.setProperty("perm", "export")
         self._guarded.append(exp)
         tb.addAction(exp)
+        self._build_shell()
+
+    def _build_shell(self) -> None:
+        """Navigation rail and top bar around the work area; the classic menu bar is hidden."""
+        from .shell import NavRail, TopBar, menu_actions, open_palette, sub_menus
+
+        mb = self.menuBar()
+        menus = {m.menuAction(): m for m in sub_menus(mb)}
+        self.classic_menus = [menus[a] for a in mb.actions() if a in menus]
+        # shortcuts of actions in a hidden menu bar would stop working: the window owns them too
+        for a in menu_actions(self.classic_menus):
+            if a not in self.actions():
+                self.addAction(a)
+        mb.hide()
+        self.a_search = QAction(tr("search_hint").split("   ")[0], self)
+        self.a_search.setShortcut(QKeySequence("Ctrl+F"))
+        self.a_search.triggered.connect(lambda: open_palette(self))
+        self.addAction(self.a_search)
+
+        self.rail = NavRail()
+        self.rail.add_page("home", tr("nav_home"), tr("nav_home_tip"),
+                           lambda: self.tabs.setCurrentWidget(self.dashboard))
+        self.rail.add_page("map", tr("nav_map"), tr("nav_map_tip"), lambda: self.tabs.setCurrentWidget(self.map))
+        self.rail.add_page("farmer", tr("nav_farmer"), tr("nav_farmer_tip"),
+                           lambda: self.tabs.setCurrentWidget(self.farmer))
+        self.rail.lay.addSpacing(10)
+        self.rail.add_action("actions", tr("nav_actions"), self.a_actions)
+        self.rail.add_action("plan", tr("nav_plan"), self.a_plan)
+        self.rail.add_action("emergency", tr("nav_emergency"), self.a_incidents)
+        self.rail.add_action("review", tr("nav_review"), self.a_review)
+        self.rail.add_action("report", tr("nav_report"), self.a_report)
+        self.rail.add_menu("admin", tr("nav_admin"), self.admin_menu)
+        self.rail.add_menu("help", tr("nav_help"), self.help_menu)
+        self._shell_layout.insertWidget(0, self.rail)
+        self.rail.compactChanged = lambda c: self.settings.setValue("ui/rail_compact", c)
+        if str(self.settings.value("ui/rail_compact", "false")).lower() == "true":
+            self.rail.set_compact(True)
+        pages = {self.dashboard: "home", self.map: "map", self.farmer: "farmer"}
+        self.tabs.currentChanged.connect(lambda _: self.rail.check(pages.get(self.tabs.currentWidget(), "")))
+        self.tabs.tabBar().hide()
+        self.rail.check(pages.get(self.tabs.currentWidget(), ""))
+
+        self.top_bar = TopBar(self, self.classic_menus,
+                              [self.a_password, self.a_lock, None, self.a_logout, self.a_exit],
+                              self.a_report_incident)
+        self._content_layout.insertWidget(0, self.top_bar)
+        self._content_layout.insertWidget(1, self.command_bar)

@@ -9,7 +9,7 @@ from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer,
 from PySide6.QtGui import QBrush, QColor, QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-                               QMenu, QMessageBox, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
+                               QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from .. import export
@@ -76,12 +76,21 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
     def _build_ui(self) -> None:
         from .incident_dialogs import EmergencyBanner
         central = QWidget()
-        cv = QVBoxLayout(central)
+        # modern shell: navigation rail | (top bar, command bar, banner, work area); the rail and
+        # the top bar are added by _build_shell() once the actions exist
+        self._shell_layout = QHBoxLayout(central)
+        self._shell_layout.setContentsMargins(0, 0, 0, 0)
+        self._shell_layout.setSpacing(0)
+        content = QWidget()
+        cv = QVBoxLayout(content)
         cv.setContentsMargins(0, 0, 0, 0)
         cv.setSpacing(0)
+        self._content_layout = cv
+        self._shell_layout.addWidget(content, 1)
         self.banner = EmergencyBanner(self)
         cv.addWidget(self.banner)
         split = QSplitter(Qt.Horizontal)
+        split.setContentsMargins(8, 8, 8, 8)
         cv.addWidget(split, 1)
         self.setCentralWidget(central)
         self._pick_handler = None  # set while a dialog waits for a point on the map
@@ -109,15 +118,25 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.setToolTip(tr("table_tip"))
-        lv.addWidget(self.table, 1)
+        # list and assessment share the height (drag the handle); the assessment scrolls
+        list_split = QSplitter(Qt.Vertical)
+        list_split.setChildrenCollapsible(False)
+        list_split.addWidget(self.table)
 
         self.details = QLabel(tr("details_empty"))
         self.details.setWordWrap(True)
         self.details.setTextFormat(Qt.RichText)
         self.details.setAlignment(Qt.AlignTop)
-        self.details.setStyleSheet(f"QLabel{{background:{theme.css('panel_bg')};border:1px solid {theme.css('panel_border')};padding:8px;}}")
-        self.details.setMinimumHeight(230)
-        lv.addWidget(self.details)
+        self.details.setStyleSheet(f"QLabel{{background:{theme.css('panel_bg')};padding:8px;}}")
+        details_scroll = QScrollArea()
+        details_scroll.setWidget(self.details)
+        details_scroll.setWidgetResizable(True)
+        details_scroll.setMinimumHeight(160)
+        details_scroll.setStyleSheet(f"QScrollArea{{border:1px solid {theme.css('panel_border')};border-radius:8px;"
+                                     f"background:{theme.css('panel_bg')};}}")
+        list_split.addWidget(details_scroll)
+        list_split.setSizes([330, 420])
+        lv.addWidget(list_split, 1)
         self.details_button = QPushButton(tr("act_details").replace("&", ""))
         self.details_button.setToolTip(tr("details_button_tip"))
         self.details_button.clicked.connect(lambda: self.show_facility_details())

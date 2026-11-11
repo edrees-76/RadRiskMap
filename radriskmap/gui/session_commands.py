@@ -41,6 +41,8 @@ class SessionCommands:
         self.count_label.setToolTip(tr("status_db", path=path))
         u = session.user
         self.user_label.setText(tr("status_user", name=u.display, role=role_name(u.role)))
+        if hasattr(self, "top_bar"):
+            self.top_bar.set_user(f"{u.display} · {role_name(u.role)}")
         self._update_title()
         self._apply_permissions()
         self.overlays = self.db.overlays()
@@ -175,6 +177,8 @@ class SessionCommands:
             a.setEnabled(self.can(a.property("perm")))
         for m in self._admin_menus:
             m.menuAction().setVisible(self.can("users"))
+        if hasattr(self, "rail"):
+            self.rail.buttons["admin"].setVisible(self.can("users"))
 
     def _switch(self, path: Path) -> None:
         if not self._allow_leave():
