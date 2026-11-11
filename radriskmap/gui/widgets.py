@@ -1,12 +1,29 @@
 """Small shared widgets: a password field with a show/hide eye, and a resizable dialog base."""
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QDialog, QLineEdit
+from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QDateTimeEdit, QDialog, QLineEdit
 
 from . import theme
 from .i18n import tr
+
+
+_DATE_SECTION = re.compile(r"(yyyy|MM|dd|HH|mm|ss)")
+
+
+def set_date_format(edit: QDateTimeEdit, fmt: str = "yyyy-MM-dd") -> None:
+    """Show a date (and time) in reading order, e.g. 2026-11-11 11:30, in the Arabic interface too.
+
+    Qt reverses the sections of a date-edit format while the application is right to left
+    ("30:11 11-11-2026"), whatever the widget's own direction; it is given the format reversed so
+    the two reversals cancel, for display and for typing alike."""
+    if QGuiApplication.isRightToLeft():
+        fmt = "".join(reversed([p for p in _DATE_SECTION.split(fmt) if p]))
+    edit.setDisplayFormat(fmt)
+    edit.setLayoutDirection(Qt.LeftToRight)
 
 
 def _eye_icon(crossed: bool) -> QIcon:

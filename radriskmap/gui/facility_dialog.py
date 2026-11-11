@@ -20,7 +20,7 @@ from .. import geo
 from ..geo.population import suggested_setting
 from . import theme
 from .i18n import enum, fmt_ad, fmt_pop, language, level, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, set_date_format
 
 COLS = ("s_nuclide", "s_activity", "s_unit", "s_ref_date", "s_form", "s_mobile", "s_serial",
         "s_status", "s_now")
@@ -169,7 +169,7 @@ class FacilityDialog(ResizableDialog):
         unit.setCurrentText(s.unit)
         d = QDateEdit(QDate(s.ref_date.year, s.ref_date.month, s.ref_date.day))
         d.setCalendarPopup(True)
-        d.setDisplayFormat("yyyy-MM-dd")
+        set_date_format(d)
         form = _enum_combo(FORMS, s.form)
         mob = QWidget()
         ml = QHBoxLayout(mob)

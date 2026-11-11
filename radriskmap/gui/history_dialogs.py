@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
 from ..core.model import SECURITY_STATUS
 from . import theme
 from .i18n import enum, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, set_date_format
 
 
 def _table(cols) -> QTableWidget:
@@ -174,7 +174,7 @@ class InspectionDialog(ResizableDialog):
         form = QFormLayout()
         self.date = QDateEdit(QDate.currentDate())
         self.date.setCalendarPopup(True)
-        self.date.setDisplayFormat("yyyy-MM-dd")
+        set_date_format(self.date)
         self.date.dateChanged.connect(lambda d: setattr(self.editor, "default_due", d.addMonths(3)))
         self.inspector = QLineEdit(window.session.user.display)
         self.security = QComboBox()

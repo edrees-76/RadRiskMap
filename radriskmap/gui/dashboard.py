@@ -19,20 +19,26 @@ LOCATION_DUE_DAYS = 30
 
 
 def _card(title: str, value: str, color: str | None = None) -> QFrame:
+    """Rounded figure card; ``color`` (a risk level) marks the top edge and the figure."""
     f = QFrame()
-    f.setFrameShape(QFrame.StyledPanel)
-    bg = color or theme.css("panel_bg")
-    fg = "#111111" if color else theme.css("legend_fg")
-    f.setStyleSheet(f"QFrame{{background:{bg};border:1px solid {theme.css('panel_border')};border-radius:6px;}}"
-                    f"QLabel{{color:{fg};border:none;background:transparent;}}")
+    f.setObjectName("Card")
+    f.setAttribute(Qt.WA_StyledBackground, True)
+    if color:
+        figure = QColor(color).lighter(115) if theme.is_dark() else QColor(color).darker(135)
+        f.setStyleSheet(f"#Card{{border-top:4px solid {color};}}")
     lay = QVBoxLayout(f)
+    lay.setContentsMargins(12, 10, 12, 10)
     v = QLabel(value)
+    v.setObjectName("CardValue")
     font = v.font()
     font.setPointSize(font.pointSize() + 9)
     font.setBold(True)
     v.setFont(font)
     v.setAlignment(Qt.AlignCenter)
+    if color:
+        v.setStyleSheet(f"color:{figure.name()};")
     t = QLabel(title)
+    t.setObjectName("CardTitle")
     t.setAlignment(Qt.AlignCenter)
     t.setWordWrap(True)
     lay.addWidget(v)

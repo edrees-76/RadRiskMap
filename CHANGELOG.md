@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.4.0 — Modern look (unreleased)
+
+### English
+
+- New window layout: a navigation bar on the side (Home, Map, Farmer, Actions, Plan, Incidents, Review, Report, Admin, Help) with the system's logo on top, and a top bar with the title, a quick search, a red “Report a lost source” button, the light / dark switch, all the menus (⋯) and the user's menu (change password, lock, log out, exit).
+- The side bar folds to icons only and back with the ☰ button under the logo; the program remembers the choice.
+- Quick search (Ctrl+F or the search box): type part of a facility name or city, or of any command, then Enter. Ctrl+K stays the category calculator.
+- New colours: a light look in the Windows 11 style and a dark “operations centre” look; the classic menu bar is hidden, but every menu is still under ⋯ and every keyboard shortcut works as before.
+- The facility list and the assessment below it share the height (drag the handle); the assessment scrolls. The dashboard figures are rounded cards.
+- No change to the data, the method or the database: the database stays at version 5.
+
+### العربية
+
+- تخطيط جديد للنافذة: شريط تنقّل جانبي (الرئيسية، الخريطة، المنحنى، الإجراءات، خطة التفتيش، الطوارئ، المراجعة، التقرير، الإدارة، المساعدة) وفي أعلاه شعار المنظومة، وشريط علوي فيه العنوان، والبحث السريع، وزر أحمر «إبلاغ عن مصدر مفقود»، والتبديل بين المظهر الفاتح والداكن، وكل القوائم (⋯)، وقائمة المستخدم (تغيير كلمة المرور، والقفل، وتسجيل الخروج، والخروج).
+- يُطوى الشريط الجانبي إلى أيقونات فقط ويُعاد بزر ☰ تحت الشعار، ويتذكر البرنامج الاختيار.
+- البحث السريع (Ctrl+F أو خانة البحث): اكتب جزءاً من اسم منشأة أو مدينة أو أي أمر ثم Enter. ويبقى Ctrl+K لحاسبة الفئة.
+- ألوان جديدة: مظهر فاتح بأسلوب Windows 11، ومظهر داكن بأسلوب «مركز العمليات». شريط القوائم التقليدي مخفي، لكن كل القوائم موجودة تحت ⋯، وكل اختصارات لوحة المفاتيح تعمل كما كانت.
+- قائمة المنشآت ولوحة التقييم أسفلها تتقاسمان الارتفاع (اسحب الفاصل)، ولوحة التقييم قابلة للتمرير. وأرقام لوحة المتابعة صارت بطاقات بزوايا دائرية.
+- لا تغيير في البيانات ولا في المنهجية ولا في قاعدة البيانات: تبقى بالإصدار 5.
+
 ## v0.3.0 — Users' notes and the quarterly OODA review (unreleased)
 
 ### English
