@@ -45,6 +45,9 @@ class DataCommands:
             self.show_overlays()
 
     def load_demo(self) -> None:
+        if self.items:  # fictional facilities must never mix with the real register
+            QMessageBox.information(self, tr("act_demo").replace("&", ""), tr("demo_only_empty"))
+            return
         demo_names = {f.name for ar in (True, False) for f in demo_facilities("", ar)}
         if any(f.name.startswith(n) for f, _ in self.items for n in demo_names):
             QMessageBox.information(self, tr("act_demo").replace("&", ""), tr("demo_exists"))

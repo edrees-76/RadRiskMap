@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 
 CHOICES = ("system", "light", "dark")
+SCALES = (100, 115, 130)  # text size, % of the normal 10 pt
 
 LIGHT = {
     "sea": "#d6e9f5", "land": "#f6f1e4", "border": "#9a9384",
@@ -48,6 +49,25 @@ DARK = {
 
 _choice = "system"
 _mode = "light"
+_scale = 100
+
+
+def set_scale(pct) -> None:
+    global _scale
+    try:
+        pct = int(pct)
+    except (TypeError, ValueError):
+        pct = 100
+    _scale = pct if pct in SCALES else 100
+
+
+def scale() -> int:
+    return _scale
+
+
+def pt(size: float) -> str:
+    """A font size of the style sheet at the chosen text size."""
+    return f"{size * _scale / 100:.1f}pt"
 
 
 def system_is_dark() -> bool:
@@ -132,6 +152,7 @@ def style_sheet() -> str:
     their arrows and ticks; the Fusion style draws them in the theme colours from the palette."""
     v = {k: css(k) for k in ("bg", "surface", "surface2", "line", "text", "text2", "primary", "primary_hover",
                              "on_primary", "sel", "danger", "on_danger", "rail")}
+    v.update(pt9=pt(9), pt12=pt(12), pt15=pt(15), pt20=pt(20))
     return """
 QMainWindow, QDialog {{ background: {bg}; }}
 QToolTip {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 6px; padding: 4px 8px; }}
@@ -190,13 +211,13 @@ QLabel {{ color: {text}; background: transparent; }}
 /* modern shell */
 #NavRail {{ background: {rail}; border-left: 1px solid {line}; border-right: 1px solid {line}; }}
 #NavRail QToolButton {{ background: transparent; color: {text2}; border: none; border-radius: 8px;
-                        padding: 6px 2px; font-size: 9pt; }}
+                        padding: 6px 2px; font-size: {pt9}; }}
 #NavRail QToolButton:hover {{ background: {sel}; color: {text}; }}
 #NavRail QToolButton:checked {{ background: {sel}; color: {primary}; font-weight: 600; }}
 #NavRail QToolButton:disabled {{ color: {line}; }}
 #RailBrand {{ color: {primary}; font-weight: 700; }}
 #TopBar {{ background: {surface}; border-bottom: 1px solid {line}; }}
-#AppTitle {{ font-size: 15pt; font-weight: 700; color: {text}; }}
+#AppTitle {{ font-size: {pt15}; font-weight: 700; color: {text}; }}
 #AppSubtitle {{ color: {text2}; }}
 #SearchButton {{ background: {bg}; color: {text2}; border: 1px solid {line}; border-radius: 16px;
                  padding: 6px 16px; text-align: left; }}
@@ -210,11 +231,16 @@ QLabel {{ color: {text}; background: transparent; }}
 #TopIcon:hover, #UserChip:hover {{ background: {sel}; }}
 #UserChip::menu-indicator {{ image: none; width: 0; }}
 #Card {{ background: {surface}; border: 1px solid {line}; border-radius: 10px; }}
-#CardValue {{ font-size: 20pt; font-weight: 700; }}
+#Card:hover {{ border-color: {primary}; }}
+#Chip {{ background: {surface}; color: {text2}; border: 1px solid {line}; border-radius: 12px; padding: 2px 10px;
+         min-height: 16px; font-size: {pt9}; }}
+#Chip:hover {{ border-color: {primary}; color: {text}; }}
+#Chip:checked {{ background: {sel}; color: {primary}; border-color: {primary}; font-weight: 600; }}
+#CardValue {{ font-size: {pt20}; font-weight: 700; }}
 #CardTitle {{ color: {text2}; }}
 #Palette {{ background: {surface}; border: 1px solid {line}; border-radius: 12px; }}
 #Palette QLineEdit {{ border: none; border-bottom: 1px solid {line}; border-radius: 0; padding: 10px 12px;
-                      font-size: 12pt; }}
+                      font-size: {pt12}; }}
 #Palette QListWidget {{ border: none; }}
 """.format(**v)
 
@@ -223,7 +249,8 @@ def apply(app) -> None:
     """Fusion style coloured by the theme tokens, with the shared style sheet (both modes)."""
     from PySide6.QtGui import QFont
     app.setStyle("Fusion")
-    font = QFont("Segoe UI", 10)
+    font = QFont("Segoe UI")
+    font.setPointSizeF(10 * _scale / 100)
     app.setFont(font)
     app.setPalette(palette())
     app.setStyleSheet(style_sheet())

@@ -49,6 +49,7 @@ def default_db_path() -> Path:
 class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
     languageChanged = Signal(str)
     themeChanged = Signal(str)
+    fontScaleChanged = Signal(int)
     logoutRequested = Signal()
 
     def __init__(self, session: Session, settings: QSettings):
@@ -103,6 +104,28 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self._apply_filter)
         lv.addWidget(self.filter)
+        # quick filters (also set by a click on a dashboard card)
+        from PySide6.QtWidgets import QButtonGroup, QGridLayout
+        self.quick = "all"
+        self._due_ids: set[int] = set()
+        self.chips: dict[str, QPushButton] = {}
+        self._chip_group = QButtonGroup(self)
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        rows = (("all", "very_high", "high", "medium", "low", "unranked"),
+                ("due", "cat12", "disused", "mobile"))
+        for r, keys in enumerate(rows):
+            for c, key in enumerate(keys):
+                b = QPushButton(level(key) if key in LEVEL_COLORS else tr(f"chip_{key}"))
+                b.setObjectName("Chip")
+                b.setCheckable(True)
+                b.setCursor(Qt.PointingHandCursor)
+                b.clicked.connect(lambda _=False, k=key: self.set_quick_filter(k))
+                self._chip_group.addButton(b)
+                self.chips[key] = b
+                grid.addWidget(b, r, c)
+        self.chips["all"].setChecked(True)
+        lv.addLayout(grid)
         self.table = QTableWidget(0, len(COLS))
         self.table.setHorizontalHeaderLabels([tr(c) for c in COLS])
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -137,10 +160,15 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         list_split.addWidget(details_scroll)
         list_split.setSizes([330, 420])
         lv.addWidget(list_split, 1)
+        # actions on the selected facility (connected to the window's actions in _build_shell)
         self.details_button = QPushButton(tr("act_details").replace("&", ""))
         self.details_button.setToolTip(tr("details_button_tip"))
         self.details_button.clicked.connect(lambda: self.show_facility_details())
-        lv.addWidget(self.details_button)
+        self.fac_bar = QHBoxLayout()
+        self.fac_bar.setSpacing(4)
+        self.fac_bar.addWidget(self.details_button, 1)
+        self.fac_buttons: list[tuple[QPushButton, object]] = []
+        lv.addLayout(self.fac_bar)
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("cordon_label")))
         self.cordon = QComboBox()
@@ -169,6 +197,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         from .dashboard import Dashboard
         self.dashboard = Dashboard(self)
         self.dashboard.facilityClicked.connect(self._dashboard_select)
+        self.dashboard.filterRequested.connect(self.set_quick_filter)
         self.tabs.addTab(self.dashboard, tr("tab_dashboard"))
         split.addWidget(self.tabs)
         split.setSizes([620, 780])
@@ -327,6 +356,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         empty_count = sum(not f.sources for f, _ in self.items)
         if empty_count:
             self.count_label.setText(self.count_label.text() + " · " + tr("empty_facilities_note", n=empty_count))
+        self._update_counts()
         self._apply_filter(self.filter.text())
         self.select_facility(keep, center=False)
 
@@ -360,12 +390,67 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             self.tabs.setCurrentWidget(self.map)
             self.map.center_on(f[0])
 
-    def _apply_filter(self, text: str) -> None:
-        t = text.strip().lower()
+    def _apply_filter(self, text: str | None = None) -> None:
+        t = (self.filter.text() if text is None else text).strip().lower()
         for r in range(self.table.rowCount()):
             name = self.table.item(r, 1).text().lower()
             city = self.table.item(r, 2).text().lower()
-            self.table.setRowHidden(r, bool(t) and t not in name and t not in city)
+            found = self._find(self.table.item(r, 0).data(Qt.UserRole))
+            hide = (bool(t) and t not in name and t not in city) or not (found and self._quick_match(*found))
+            self.table.setRowHidden(r, hide)
+
+    def _quick_match(self, f: Facility, r: FacilityRisk) -> bool:
+        k = self.quick
+        if k == "all":
+            return True
+        if k in LEVEL_COLORS:
+            return bool(f.sources) and r.level == k
+        if k == "unranked":
+            return not f.sources
+        if k == "due":
+            return f.id in self._due_ids
+        if k == "cat12":
+            from ..core.risk import category_for
+            return any(category_for(source_ad(s)) <= 2 for s in f.sources)
+        if k == "disused":
+            return any(s.status == "disused" for s in f.sources)
+        if k == "mobile":
+            return any(s.mobile for s in f.sources)
+        return True
+
+    def set_quick_filter(self, key: str) -> None:
+        """Show only the facilities of ``key`` in the list (a chip or a dashboard card)."""
+        self.quick = key if key in self.chips else "all"
+        self.chips[self.quick].setChecked(True)
+        self._apply_filter()
+
+    def _update_counts(self) -> None:
+        """Chip counts, the plan's due facilities and the badges of the side bar."""
+        from datetime import date
+
+        from .actions_dialogs import is_overdue
+        from .plan_dialog import current_plan
+        today = date.today()
+        try:
+            self._due_ids = {p.facility_id for p in current_plan(self, today) if p.due <= today}
+        except Exception:  # a broken plan setting must never block the main window
+            self._due_ids = set()
+        for key, b in self.chips.items():
+            n = sum(1 for f, r in self.items if self._quick_match_key(key, f, r))
+            base = level(key) if key in LEVEL_COLORS else tr(f"chip_{key}")
+            b.setText(base if key == "all" else f"{base} ({n})")
+        if hasattr(self, "rail"):
+            overdue = sum(1 for a in self.db.actions() if is_overdue(a, today))
+            self.rail.set_badge("actions", overdue)
+            self.rail.set_badge("plan", len(self._due_ids))
+            self.rail.set_badge("emergency", len(self.db.incidents(open_only=True)))
+
+    def _quick_match_key(self, key: str, f: Facility, r: FacilityRisk) -> bool:
+        old, self.quick = self.quick, key
+        try:
+            return self._quick_match(f, r)
+        finally:
+            self.quick = old
 
     # ================================================================ selection
     def selected_id(self) -> int | None:
@@ -392,9 +477,17 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.map.select(fid if found else None)
         self.farmer.select(fid if found else None)
         self._show_details(found)
+        self._update_fac_bar()
         self._show_cordon(zoom=False)
         if found and center and self.cordon.currentData() is None:
             self.map.center_on(found[0])
+
+    def _update_fac_bar(self) -> None:
+        """The facility buttons work only with a selected facility (and the action's permission)."""
+        has = self.selected_id() is not None
+        self.details_button.setEnabled(has)
+        for b, a in self.fac_buttons:
+            b.setEnabled(has and a.isEnabled())
 
     def _on_table_selection(self) -> None:
         self.select_facility(self.selected_id())
@@ -653,7 +746,13 @@ def main(argv=None) -> int:
     def apply_theme(name: str) -> None:
         theme.set_choice(name)
         settings.setValue("ui/theme", name)
+        theme.set_scale(settings.value("ui/font_scale", 100))
         theme.apply(app)
+
+    def change_font_scale(pct: int) -> None:
+        settings.setValue("ui/font_scale", pct)
+        apply_theme(theme.choice())
+        rebuild()
 
     def change_theme(name: str) -> None:
         apply_theme(name)
@@ -694,6 +793,7 @@ def main(argv=None) -> int:
         win = MainWindow(state["session"], settings)
         win.languageChanged.connect(change_language)
         win.themeChanged.connect(change_theme)
+        win.fontScaleChanged.connect(change_font_scale)
         win.logoutRequested.connect(logout)
         if rebuild_from is not None:
             win.setGeometry(rebuild_from.geometry())

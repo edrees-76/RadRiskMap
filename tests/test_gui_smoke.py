@@ -701,3 +701,88 @@ def test_quick_search_finds_facilities_and_commands(window, qtbot):
     qtbot.addWidget(p)
     p.edit.setText("zzz no such thing")
     assert p.list.currentItem() is None or not p.list.currentItem().data(Qt.UserRole)
+
+
+def test_menus_are_grouped_by_task_and_demo_data_needs_an_empty_database(window, monkeypatch):
+    from radriskmap.core.model import Facility
+    from radriskmap.gui.i18n import tr
+    titles = [m.title() for m in window.classic_menus]
+    assert titles == [tr(k) for k in ("menu_file", "menu_facilities", "menu_followup", "menu_analysis",
+                                      "menu_emergency", "menu_io", "menu_view", "menu_admin", "menu_help")]
+    assert window.a_demo in window.admin_menu.actions() and window.a_demo.property("perm") == "users"
+    window.db.save(Facility("Fictional real-register site", 32, 13))
+    window.refresh()
+    shown = []
+    monkeypatch.setattr(app.QMessageBox, "information", lambda *a: shown.append(a[2]))
+    window.a_demo.trigger()
+    assert shown == [tr("demo_only_empty")] and len(window.items) == 1
+
+
+def _three_facilities(window):
+    from radriskmap.core.model import Facility
+    db = window.db
+    big = db.save(Facility("Fictional big", 32.1, 13.1, setting="urban", security="inadequate", threat="high",
+                           sources=[Source("Co-60", 500, ref_date=date(2024, 1, 1))]))
+    small = db.save(Facility("Fictional small", 31, 14, setting="remote", security="adequate",
+                             sources=[Source("Cs-137", 0.0001, ref_date=date(2024, 1, 1), status="disused")]))
+    empty = db.save(Facility("Fictional empty", 30, 15))
+    window.refresh()
+    return big, small, empty
+
+
+def visible(window):
+    return {window.table.item(r, 1).text() for r in range(window.table.rowCount()) if not window.table.isRowHidden(r)}
+
+
+def test_quick_filters_and_dashboard_cards_filter_the_list(window, qtbot):
+    _three_facilities(window)
+    window.set_quick_filter("unranked")
+    assert visible(window) == {"Fictional empty"} and window.chips["unranked"].isChecked()
+    window.chips["disused"].click()
+    assert visible(window) == {"Fictional small"}
+    window.filter.setText("big")
+    window.chips["all"].click()
+    assert visible(window) == {"Fictional big"}
+    window.filter.clear()
+    assert "(1)" in window.chips["unranked"].text()
+    # a click on the very-high card of the dashboard filters the list
+    window.dashboard.filterRequested.emit("very_high")
+    assert visible(window) == {f.name for f, r in window.items if f.sources and r.level == "very_high"}
+    window.set_quick_filter("no such key")
+    assert window.quick == "all" and len(visible(window)) == 3
+
+
+def test_rail_badges_count_overdue_actions_due_plan_and_incidents(window):
+    big, _, _ = _three_facilities(window)
+    window.db.save_inspection({"facility_id": big.id, "facility": big.name, "date": "2025-01-01"},
+                              [{"description": "Fictional overdue", "due": "2025-02-01", "status": "open"}])
+    window.refresh()
+    assert window.rail.buttons["actions"].property("badge") == 1
+    assert window.rail.buttons["plan"].property("badge") == len(window._due_ids) >= 1
+    assert window.rail.buttons["emergency"].property("badge") == 0
+    assert "— 1" in window.rail.buttons["actions"].toolTip()
+
+
+def test_facility_buttons_need_a_selection_and_follow_permissions(window):
+    big, _, _ = _three_facilities(window)
+    window.select_facility(None)
+    assert not window.details_button.isEnabled() and not any(b.isEnabled() for b, _ in window.fac_buttons)
+    window.select_facility(big.id)
+    assert window.details_button.isEnabled() and all(b.isEnabled() for b, _ in window.fac_buttons)
+    window.session.read_only = True
+    window._apply_permissions()
+    report = next(b for b, a in window.fac_buttons if a is window.a_report_incident)
+    assert not report.isEnabled() and window.details_button.isEnabled()
+    window.session.read_only = False
+    window._apply_permissions()
+
+
+def test_text_size_scales_the_font_and_style_sheet():
+    from radriskmap.gui import theme
+    try:
+        theme.set_scale(130)
+        assert theme.scale() == 130 and "19.5pt" in theme.style_sheet()
+        theme.set_scale("nonsense")
+        assert theme.scale() == 100 and "15.0pt" in theme.style_sheet()
+    finally:
+        theme.set_scale(100)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QToolBar
+from PySide6.QtWidgets import QPushButton, QToolBar
 from . import theme
 from .i18n import LANGUAGES, language, tr
 from .manual import open_manual
@@ -33,20 +33,12 @@ class WindowActions:
         self.a_why = act("act_why", lambda: self.show_facility_details(why=True), perm="view")
         self.a_pick = act("act_pick", self.pick_on_map, "Ctrl+M", "edit")
 
+        # menus by task (v0.4): file, facilities, follow-up, analysis, emergency, import / export, view,
+        # administration, help; every action keeps its key, shortcut and permission
         mb = self.menuBar()
         m = mb.addMenu(tr("menu_file"))
         m.addAction(act("act_new_db", self.new_db))
         m.addAction(act("act_open_db", self.choose_db, "Ctrl+O"))
-        m.addSeparator()
-        self.a_report = act("act_report", self.make_report, "Ctrl+P", "report")
-        m.addAction(self.a_report)
-        m.addSeparator()
-        self.export_actions = [
-            act("act_export_csv", lambda: self.export("csv"), perm="export"),
-            act("act_export_geojson", lambda: self.export("geojson"), perm="export"),
-            act("act_export_kml", lambda: self.export("kml"), perm="export"),
-        ]
-        m.addActions(self.export_actions)
         m.addSeparator()
         self.a_password = act("act_password", self.change_password)
         self.a_lock = act("act_lock_now", self.lock_screen, "Ctrl+Shift+L")
@@ -54,26 +46,26 @@ class WindowActions:
         self.a_exit = act("act_exit", self.close, "Ctrl+Q")
         m.addActions([self.a_password, self.a_lock, self.a_logout, self.a_exit])
 
-        m = mb.addMenu(tr("menu_data"))
-        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete, self.a_zoom, self.a_details])
+        m = mb.addMenu(tr("menu_facilities"))
+        m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete])
         m.addSeparator()
-        m.addAction(act("act_import_xlsx", self.import_excel, "Ctrl+I", "import"))
-        m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))
-        m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
+        m.addActions([self.a_details, self.a_why, self.a_zoom])
         m.addSeparator()
-        m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
+        m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
+
+        m = mb.addMenu(tr("menu_followup"))
+        self.a_inspections = act("act_inspections", self.show_inspections, "Ctrl+J", "view")
         self.a_actions = act("act_actions", self.show_actions, "Ctrl+Shift+J", "view")
         self.a_plan = act("act_plan", self.show_plan, "Ctrl+Shift+I", "view")
         self.a_review = act("act_review", self.show_review, perm="report")
-        m.addActions([self.a_actions, self.a_plan, self.a_review])
-        m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
+        m.addActions([self.a_inspections, self.a_actions, self.a_plan])
+        m.addSeparator()
+        m.addAction(self.a_review)
+
+        m = mb.addMenu(tr("menu_analysis"))
         m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
         self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")
         m.addAction(self.a_response)
-        m.addAction(act("act_export_xlsx", self.export_excel, perm="export"))
-        m.addAction(act("act_template_xlsx", self.save_template))
-        m.addSeparator()
-        m.addAction(act("act_demo", self.load_demo, perm="edit"))
 
         m = mb.addMenu(tr("menu_emergency"))
         self.a_report_incident = act("act_report_incident", self.report_incident, perm="edit")
@@ -83,18 +75,27 @@ class WindowActions:
         m.addAction(self.a_incidents)
         m.addAction(act("act_incidents_map", self.show_incidents_on_map, perm="view"))
 
+        m = mb.addMenu(tr("menu_io"))
+        m.addAction(act("act_import_xlsx", self.import_excel, "Ctrl+I", "import"))
+        m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))
+        m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
+        m.addSeparator()
+        self.a_report = act("act_report", self.make_report, "Ctrl+P", "report")
+        m.addAction(self.a_report)
+        self.export_actions = [
+            act("act_export_csv", lambda: self.export("csv"), perm="export"),
+            act("act_export_geojson", lambda: self.export("geojson"), perm="export"),
+            act("act_export_kml", lambda: self.export("kml"), perm="export"),
+        ]
+        m.addActions(self.export_actions)
+        m.addSeparator()
+        m.addAction(act("act_export_xlsx", self.export_excel, perm="export"))
+        m.addAction(act("act_template_xlsx", self.save_template))
+
         m = mb.addMenu(tr("menu_view"))
         m.addAction(act("act_map_home", self.show_whole_country, "Ctrl+0"))
         m.addAction(act("act_overlays", self.show_overlays, "Ctrl+Shift+H"))
         m.addAction(act("act_clear_plan", self.map.clear_plan))
-        m.addSeparator()
-        tm = m.addMenu(tr("menu_theme"))
-        tgrp = QActionGroup(self)
-        for name in theme.CHOICES:
-            a = QAction(tr(f"theme_{name}"), self, checkable=True, checked=name == theme.choice())
-            a.triggered.connect(lambda _=False, n=name: self.themeChanged.emit(n))
-            tgrp.addAction(a)
-            tm.addAction(a)
         m.addSeparator()
         for name in ("cities", "grid", "roads", "population", "sites", "mobile"):
             default = "false" if name in ("population", "sites") else "true"
@@ -108,14 +109,28 @@ class WindowActions:
                 )
             )
             m.addAction(a)
-
-        m = mb.addMenu(tr("menu_language"))
+        m.addSeparator()
+        tm = m.addMenu(tr("menu_theme"))
+        tgrp = QActionGroup(self)
+        for name in theme.CHOICES:
+            a = QAction(tr(f"theme_{name}"), self, checkable=True, checked=name == theme.choice())
+            a.triggered.connect(lambda _=False, n=name: self.themeChanged.emit(n))
+            tgrp.addAction(a)
+            tm.addAction(a)
+        fm = m.addMenu(tr("menu_font"))
+        fgrp = QActionGroup(self)
+        for pct in theme.SCALES:
+            a = QAction(tr(f"font_{pct}"), self, checkable=True, checked=pct == theme.scale())
+            a.triggered.connect(lambda _=False, v=pct: self.fontScaleChanged.emit(v))
+            fgrp.addAction(a)
+            fm.addAction(a)
+        lm = m.addMenu(tr("menu_language"))
         grp = QActionGroup(self)
         for code, name in LANGUAGES.items():
             a = QAction(name, self, checkable=True, checked=code == language())
             a.triggered.connect(lambda _=False, c=code: self.languageChanged.emit(c))
             grp.addAction(a)
-            m.addAction(a)
+            lm.addAction(a)
 
         m = mb.addMenu(tr("menu_admin"))
         self.admin_menu = m
@@ -125,6 +140,10 @@ class WindowActions:
         m.addAction(act("act_backup", self.backup_settings, perm="users"))
         m.addAction(act("act_settings", self.security_settings, perm="users"))
         m.addAction(act("act_feedback_register", self.show_feedback_register, perm="users"))
+        m.addSeparator()
+        # fictional training data: administrators only, and only into an empty database
+        self.a_demo = act("act_demo", self.load_demo, perm="users")
+        m.addAction(self.a_demo)
         self._admin_menus.append(m)
 
         m = mb.addMenu(tr("menu_help"))
@@ -221,3 +240,13 @@ class WindowActions:
                               self.a_report_incident)
         self._content_layout.insertWidget(0, self.top_bar)
         self._content_layout.insertWidget(1, self.command_bar)
+        # buttons for the selected facility, next to "Facility Details"
+        for key, a in (("fb_why", self.a_why), ("fb_insp", self.a_inspections), ("fb_response", self.a_response),
+                       ("fb_report", self.a_report_incident)):
+            b = QPushButton(tr(key))
+            b.setToolTip(a.text().replace("&", "").rstrip("."))
+            b.clicked.connect(a.trigger)
+            a.enabledChanged.connect(lambda _=False: self._update_fac_bar())
+            self.fac_bar.addWidget(b)
+            self.fac_buttons.append((b, a))
+        self._update_fac_bar()
