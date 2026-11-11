@@ -17,7 +17,7 @@ from ..core.risk import CORDONS, LEVEL_COLORS, LEVELS, FacilityRisk, RiskConfig,
 from . import theme
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
-from .i18n import POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, level, pop_label, rtl_tables, sites_summary, tr
+from .i18n import POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, level, ltr_dates, pop_label, rtl_tables, sites_summary, tr
 from .map_view import RiskMapView
 
 ASSETS = Path(__file__).with_name("assets")
@@ -159,7 +159,7 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
     out.append(f"<p class='small'>{escape(tr('rep_disclaimer'))} {escape(tr('sites_osm_note'))}</p>")
     out.append(f"<p class='small' align='center'>{escape(tr('credit_status'))}</p>")
     out.append(f"<p class='mark' align='center'>{escape(tr('rep_marking'))}</p></body></html>")
-    return rtl_tables("".join(out)) if rtl else "".join(out)
+    return ltr_dates(rtl_tables("".join(out))) if rtl else "".join(out)
 
 
 def _weights_text(cfg: RiskConfig) -> str:

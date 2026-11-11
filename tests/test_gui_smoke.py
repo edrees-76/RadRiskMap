@@ -538,3 +538,84 @@ def test_settings_save_inspection_intervals_and_clear_approval(window, qtbot, mo
     dlg._save()
     assert load_plan_config(window.db).months["very_high"] == 3
     assert json.loads(window.db.get_setting(APPROVAL_KEY))["ref"] == ""  # approval covered the old values
+
+
+def test_feedback_sent_from_status_bar_and_answered_by_admin(window, qtbot, tmp_path, monkeypatch):
+    from radriskmap.core.model import Facility
+    from radriskmap.gui import feedback_dialogs
+    from radriskmap.gui.feedback_dialogs import FeedbackDialog, FeedbackRegister
+    monkeypatch.setattr(feedback_dialogs.QMessageBox, "information", lambda *a, **k: None)
+    fac = window.db.save(Facility("Fictional note", 32.4, 15.1))
+    window.refresh(select_id=fac.id)
+    dlg = FeedbackDialog(window, area="plan")
+    qtbot.addWidget(dlg)
+    assert dlg.area.currentData() == "plan" and dlg.facility == "Fictional note"
+    dlg.text.setPlainText("Please add a filter")
+    dlg.attach.setChecked(True)
+    dlg.send()
+    note = window.db.feedback()[0]
+    assert note["id"] == dlg.saved_id and note["area"] == "plan" and "Fictional note" in note["context"]
+    reg = FeedbackRegister(window)
+    qtbot.addWidget(reg)
+    assert reg.admin and len(reg.rows) == 1
+    reg.status.setCurrentIndex(2)  # done
+    reg.response.setPlainText("Added")
+    reg.save_answer()
+    assert window.db.feedback()[0]["status"] == "done" and reg.rows == []  # left the "open" view
+    reg.view.setCurrentIndex(1)  # all
+    out = tmp_path / "notes.pdf"
+    reg.save_pdf(out)
+    assert out.read_bytes().startswith(b"%PDF") and window.db.audit(1)[0]["action"] == "feedback_pdf"
+    mine = FeedbackRegister(window, mine=True)
+    qtbot.addWidget(mine)
+    assert not mine.admin and not mine.box.isVisible() and len(mine.rows) == 1
+    assert window.feedback_button.isVisible()
+
+
+def test_feedback_refused_when_read_only(window, monkeypatch):
+    from radriskmap.gui import feedback_dialogs
+    shown = []
+    monkeypatch.setattr(feedback_dialogs.QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
+    window.session.read_only = True
+    try:
+        window.send_feedback()
+    finally:
+        window.session.read_only = False
+    assert shown and window.db.feedback() == []
+
+
+def test_quarterly_review_figures_saved_reloaded_and_printed(window, qtbot, tmp_path, monkeypatch):
+    import json
+
+    from radriskmap.core.model import Facility
+    from radriskmap.gui import review_dialog
+    from radriskmap.gui.review_dialog import ReviewDialog, proposals
+    fac = window.db.save(Facility("Fictional review", 32.4, 15.1, security="inadequate",
+                                  sources=[Source("Co-60", 100, ref_date=date(2025, 1, 1))]))
+    window.db.save_inspection({"facility_id": fac.id, "facility": fac.name, "date": "2026-08-01"},
+                              [{"description": "Fictional fix", "due": "2026-08-15"}])
+    window.refresh()
+    dlg = ReviewDialog(window, today=date(2026, 11, 11))
+    qtbot.addWidget(dlg)
+    assert dlg._period == (2026, 3) and dlg.saved is None
+    s = dlg.snapshot
+    assert s["counts"]["inspections"] == 1 and s["now"]["actions_overdue"] == 1
+    assert any("1" in p for p in proposals(s)) and "Fictional review" in dlg.view.toPlainText()
+    dlg.decisions.setPlainText("Inspect Fictional review again")
+    assert dlg.dirty
+    dlg.save()
+    assert not dlg.dirty and window.db.review(2026, 3)["decisions"] == "Inspect Fictional review again"
+    out = tmp_path / "review.pdf"
+    dlg.save_pdf(out)
+    assert out.read_bytes().startswith(b"%PDF") and window.db.audit(1)[0]["details"] == "2026-Q3"
+    dlg.quarter.setCurrentIndex(3)  # Q4: not saved, its "previous review" is Q3
+    assert dlg.saved is None and dlg.snapshot["previous"]["decisions"] == "Inspect Fictional review again"
+    dlg.quarter.setCurrentIndex(2)
+    assert dlg.decisions.toPlainText() == "Inspect Fictional review again"
+    assert json.loads(window.db.review(2026, 3)["snapshot"]) == dlg.snapshot  # figures kept as saved
+    dlg.decisions.setPlainText("changed")
+    monkeypatch.setattr(review_dialog.QMessageBox, "question", lambda *a, **k: review_dialog.QMessageBox.No)
+    dlg.quarter.setCurrentIndex(0)
+    assert dlg._period == (2026, 3) and dlg.quarter.currentData() == 3  # kept: changes not discarded
+    dlg.dirty = False
+    dlg.close()

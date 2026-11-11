@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.0 — Users' notes and the quarterly OODA review (unreleased)
+
+### English
+
+- Send a note or suggestion from anywhere: the "✉ Note / suggestion" button in the status bar, Help › Send a Note or Suggestion (F8). Choose the type (problem, suggestion, data correction, question) and where it is about, mark it important, and optionally attach the selected facility's name. Notes stay in the database (no network) and are audited.
+- Help › My Notes shows each user their notes, their status (new, under review, done, not adopted) and the administrator's answer. Administration › Notes and Suggestions lists everyone's notes for the administrator to answer, and prints or saves them as PDF for the development team (export permission, audited).
+- Data › Quarterly Review (OODA) prepares the quarter's review from the register. Observe shows what changed during the quarter. Orient shows the situation now: risk levels, the very high and high facilities, and whether the method is approved. Decide lists the inspections due, the overdue actions and proposals for decision. Act shows what was done, and the previous review's decisions.
+- The committee records its attendees, observations, decisions, follow-up and the next review date. The review is saved once per quarter, with its figures frozen as they were when it was saved. It can be printed or saved as PDF with a signature line (export permission, audited).
+- Arabic printouts and help windows: tables now read from the right in every printout and help window, and ISO dates keep their order inside Arabic sentences.
+- Database schema version 5: older versions of the program refuse the file, so upgrade every computer that shares a database together.
+
+### العربية
+
+- إرسال ملاحظة أو اقتراح من أي مكان، بالزر «✉ ملاحظة / اقتراح» في شريط الحالة، أو من مساعدة ← إرسال ملاحظة أو اقتراح (F8). تختار النوع (مشكلة، أو اقتراح، أو تصحيح بيانات، أو سؤال) والمكان المقصود، ويمكن تمييز الملاحظة بأنها مهمة، وإرفاق اسم المنشأة المحددة إن شئت. تُحفظ الملاحظات في قاعدة البيانات دون اتصال بالشبكة، وتُسجَّل في سجل التدقيق.
+- مساعدة ← ملاحظاتي: يرى فيها كل مستخدم ملاحظاته وحالتها (جديدة، أو قيد الدراسة، أو نُفّذت، أو لم تُعتمد) ورد المدير عليها. والإدارة ← الملاحظات والاقتراحات: يرد منها المدير على ملاحظات الجميع، ويطبعها أو يحفظها PDF لفريق التطوير (بصلاحية التصدير، وتُسجَّل).
+- بيانات ← المراجعة الربعية (OODA): تُعِدّ مراجعة الربع من السجل. «رصد» يعرض ما تغيّر خلال الربع. و«توجيه» يعرض الوضع الآن: مستويات الخطر، والمنشآت ذات الخطر المرتفع جداً والمرتفع، وحالة اعتماد المنهجية. و«قرار» يعرض التفتيش المستحق، والإجراءات المتأخرة، ومقترحات للقرار. و«تنفيذ» يعرض ما نُفّذ، وقرارات المراجعة السابقة.
+- تسجّل اللجنة الحضور، وأهم الملاحظات، والقرارات، والمتابعة، وموعد المراجعة القادمة. تُحفظ مراجعة واحدة لكل ربع، وتبقى أرقامها كما كانت عند الحفظ. ويمكن طباعتها أو حفظها PDF مع سطر توقيع (بصلاحية التصدير، وتُسجَّل).
+- المطبوعات ونوافذ المساعدة بالعربية: صارت الجداول تُقرأ من اليمين إلى اليسار في كل المطبوعات ونوافذ المساعدة، وتبقى التواريخ بترتيبها الصحيح داخل الجمل العربية.
+- قاعدة البيانات بالإصدار 5: النسخ الأقدم من البرنامج ترفض فتح الملف، فحدّث كل الأجهزة التي تتشارك قاعدة البيانات معاً.
+
 ## v0.3.0 — Suggested inspection plan (unreleased)
 
 ### English

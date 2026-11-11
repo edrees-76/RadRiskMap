@@ -22,7 +22,7 @@ from .. import __version__
 from . import theme
 from .export_dialog import ExportOptionsDialog
 from .help_dialogs import breakdown_html
-from .i18n import is_rtl, tr
+from .i18n import rtl_html, tr
 from .widgets import ResizableDialog
 
 PRINT_CSS = """
@@ -85,8 +85,7 @@ class FacilityDetailsDialog(ResizableDialog):
                 when=datetime.now().strftime("%Y-%m-%d %H:%M"))
         head = (f"<p class='mark'>{tr('print_marking')}</p>"
                 f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>")
-        if is_rtl():
-            head = f"<div dir='rtl'>{head}</div>"
+        head = rtl_html(head)
         doc = QTextDocument()
         doc.setDefaultStyleSheet(PRINT_CSS)
         with theme.forced("light"):  # paper keeps the light colours

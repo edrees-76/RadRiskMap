@@ -62,6 +62,7 @@ class WindowActions:
         m.addAction(act("act_inspections", self.show_inspections, "Ctrl+J", "view"))
         m.addAction(act("act_actions", self.show_actions, "Ctrl+Shift+J", "view"))
         m.addAction(act("act_plan", self.show_plan, "Ctrl+Shift+I", "view"))
+        m.addAction(act("act_review", self.show_review, perm="report"))
         m.addAction(act("act_history", self.show_history, "Ctrl+Y", "view"))
         m.addAction(act("act_whatif", self.show_whatif, "Ctrl+W", "view"))
         self.a_response = act("act_response", self.show_response, "Ctrl+G", "view")
@@ -118,6 +119,7 @@ class WindowActions:
         m.addAction(act("act_verify_audit", self.verify_audit, perm="audit"))
         m.addAction(act("act_backup", self.backup_settings, perm="users"))
         m.addAction(act("act_settings", self.security_settings, perm="users"))
+        m.addAction(act("act_feedback_register", self.show_feedback_register, perm="users"))
         self._admin_menus.append(m)
 
         m = mb.addMenu(tr("menu_help"))
@@ -132,6 +134,10 @@ class WindowActions:
         m.addAction(act("act_categories", lambda: self.show_methodology(1)))
         m.addAction(act("act_calculator", lambda: self.show_methodology(2), "Ctrl+K"))
         m.addAction(act("act_references", self.show_references))
+        m.addSeparator()
+        m.addAction(act("act_feedback", self.send_feedback, "F8"))
+        m.addAction(act("act_my_feedback", self.show_my_feedback))
+        m.addSeparator()
         m.addAction(act("act_about", self.about))
 
         tb = QToolBar()

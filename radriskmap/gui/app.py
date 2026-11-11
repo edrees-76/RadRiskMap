@@ -26,7 +26,7 @@ from .facility_dialog import FacilityDialog
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
 from . import theme
-from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, rtl_html, rtl_tables, level, pop_label,
+from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, ltr_dates, rtl_html, rtl_tables, level, pop_label,
                    set_language, sites_summary, tr)
 from .map_view import RiskMapView
 
@@ -175,6 +175,12 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.statusBar().addPermanentWidget(self.dirty_label)
         self.credit_label = QLabel(tr("credit_status"))
         self.credit_label.setStyleSheet(f"color:{theme.css('muted')};")
+        self.feedback_button = QPushButton(tr("feedback_button"))
+        self.feedback_button.setToolTip(tr("feedback_tip"))
+        self.feedback_button.setFlat(True)
+        self.feedback_button.setCursor(Qt.PointingHandCursor)
+        self.feedback_button.clicked.connect(lambda: self.send_feedback())
+        self.statusBar().addPermanentWidget(self.feedback_button)
         self.statusBar().addPermanentWidget(self.coord_label)
         self.statusBar().addPermanentWidget(self.user_label)
         self.statusBar().addPermanentWidget(self.credit_label)
@@ -215,6 +221,22 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         dlg = InspectionDialog(self, fid)
         dlg.exec()
         self.refresh(select_id=fid)
+
+    def show_review(self) -> None:
+        from .review_dialog import ReviewDialog
+        ReviewDialog(self).show()
+
+    def send_feedback(self) -> None:
+        from .feedback_dialogs import send_feedback
+        send_feedback(self)
+
+    def show_my_feedback(self) -> None:
+        from .feedback_dialogs import FeedbackRegister
+        FeedbackRegister(self, mine=True).show()
+
+    def show_feedback_register(self) -> None:
+        from .feedback_dialogs import FeedbackRegister
+        FeedbackRegister(self).show()
 
     def show_plan(self) -> None:
         from .plan_dialog import PlanDialog
@@ -381,7 +403,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         text = (f"<b>{esc(f.name)}</b><br>{esc(f.city) or '—'} · {enum(f.type)}<br><br>{badge}<br>"
                 f"{tr('col_sources')}: <b>{len(f.sources)}</b> · {tr('col_ad')}: <b>{fmt_ad(r.aggregate_ad)}</b>"
                 f"<br>{last}<br><br><i>{tr('card_hint')}</i>")
-        return f"<div dir='rtl'>{text}</div>" if is_rtl() else text
+        return rtl_html(text)
 
     def _full_card_html(self, f: Facility, width: int | None = 900, decimals: int | None = None) -> str:
         """Everything about a facility: two columns on screen (``width``), one column on paper.
@@ -413,7 +435,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         main = self._details_html(found, pop=extra)
         around = self._surroundings_html(f)
         if is_rtl():  # tables read from the right; the two-column layout below is ordered by hand
-            main, around = rtl_tables(main), rtl_html(around)
+            main, around = ltr_dates(rtl_tables(main)), rtl_html(around)
         if width is None:
             return f"{main}<br>{around}"
         # two columns keep the card within the screen height: the facility, then its surroundings

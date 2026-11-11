@@ -40,8 +40,16 @@ def inspection_actions(con: sqlite3.Connection) -> None:
     con.execute("UPDATE inspections SET actions='', due='', closed=0 WHERE trim(actions) != ''")
 
 
+def feedback_and_reviews(con: sqlite3.Connection) -> None:
+    """Version 5: users' notes and suggestions, and the quarterly OODA reviews (tables created
+    by the schema script).  Older programs refuse the file instead of ignoring them."""
+    con.execute("SELECT id, status FROM feedback LIMIT 0")
+    con.execute("SELECT id, year, quarter FROM reviews LIMIT 0")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     source_identity_baseline, migrate_audit_chain, incident_register, inspection_actions,
+    feedback_and_reviews,
 )
 
 
