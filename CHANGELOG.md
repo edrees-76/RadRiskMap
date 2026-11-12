@@ -4,6 +4,7 @@
 
 ### English
 
+- Automatic lock: logging out from the lock screen no longer leaves the lock timer running against the closed database, and after a cancelled log-out the lock again waits for real inactivity instead of locking while you work (found in the simulation).
 - New window layout: a navigation bar on the side (Home, Map, Farmer, Actions, Plan, Incidents, Review, Report, Admin, Help) with the system's logo on top, and a top bar with the title, a quick search, a red “Report a lost source” button, the light / dark switch, all the menus (⋯) and the user's menu (change password, lock, log out, exit).
 - The side bar folds to icons only and back with the ☰ button under the logo; the program remembers the choice.
 - Quick search (Ctrl+F or the search box): type part of a facility name or city, or of any command, then Enter. Ctrl+K stays the category calculator.
@@ -19,6 +20,7 @@
 
 ### العربية
 
+- القفل التلقائي: تسجيل الخروج من شاشة القفل لم يعد يترك مؤقت القفل يعمل على قاعدة بيانات مغلقة، وبعد إلغاء تسجيل الخروج يعود القفل لانتظار عدم النشاط الفعلي بدل أن يقفل الشاشة أثناء العمل (ظهر في المحاكاة).
 - تخطيط جديد للنافذة: شريط تنقّل جانبي (الرئيسية، الخريطة، المنحنى، الإجراءات، خطة التفتيش، الطوارئ، المراجعة، التقرير، الإدارة، المساعدة) وفي أعلاه شعار المنظومة، وشريط علوي فيه العنوان، والبحث السريع، وزر أحمر «إبلاغ عن مصدر مفقود»، والتبديل بين المظهر الفاتح والداكن، وكل القوائم (⋯)، وقائمة المستخدم (تغيير كلمة المرور، والقفل، وتسجيل الخروج، والخروج).
 - يُطوى الشريط الجانبي إلى أيقونات فقط ويُعاد بزر ☰ تحت الشعار، ويتذكر البرنامج الاختيار.
 - البحث السريع (Ctrl+F أو خانة البحث): اكتب جزءاً من اسم منشأة أو مدينة أو أي أمر ثم Enter. ويبقى Ctrl+K لحاسبة الفئة.
