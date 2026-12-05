@@ -19,7 +19,7 @@ from ..core.risk import LEVEL_COLORS
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import is_rtl, language, level, rtl_html, tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, bulk_fill
 
 PLAN_KEY = "inspection_plan"
 LATE_COLOR = "#e03131"
@@ -179,22 +179,23 @@ class PlanDialog(ResizableDialog):
         if self.group.isChecked():
             rows.sort(key=lambda p: (p.city or "~", p.due))
         self.rows = rows
-        self.table.setRowCount(len(rows))
-        for r, p in enumerate(rows):
-            late = p.days_late(self.today)
-            vals = (str(r + 1), p.name, p.city or "—", level(p.level) if p.level else t("unranked"),
-                    p.last.isoformat() if p.last else t("never"), t("months", n=p.months), p.due.isoformat(),
-                    when_text(p, self.today), reasons_text(p) or "—")
-            for c, v in enumerate(vals):
-                it = QTableWidgetItem(v)
-                it.setData(Qt.UserRole, p.facility_id)
-                if c == 3 and p.level:
-                    it.setBackground(QBrush(QColor(LEVEL_COLORS[p.level])))
-                    it.setForeground(QBrush(QColor("#111111")))
-                if c == 7 and late >= -30:
-                    it.setBackground(QBrush(QColor(LATE_COLOR if late >= 0 else SOON_COLOR)))
-                    it.setForeground(QBrush(QColor("#ffffff" if late >= 0 else "#111111")))
-                self.table.setItem(r, c, it)
+        with bulk_fill(self.table):
+            self.table.setRowCount(len(rows))
+            for r, p in enumerate(rows):
+                late = p.days_late(self.today)
+                vals = (str(r + 1), p.name, p.city or "—", level(p.level) if p.level else t("unranked"),
+                        p.last.isoformat() if p.last else t("never"), t("months", n=p.months), p.due.isoformat(),
+                        when_text(p, self.today), reasons_text(p) or "—")
+                for c, v in enumerate(vals):
+                    it = QTableWidgetItem(v)
+                    it.setData(Qt.UserRole, p.facility_id)
+                    if c == 3 and p.level:
+                        it.setBackground(QBrush(QColor(LEVEL_COLORS[p.level])))
+                        it.setForeground(QBrush(QColor("#111111")))
+                    if c == 7 and late >= -30:
+                        it.setBackground(QBrush(QColor(LATE_COLOR if late >= 0 else SOON_COLOR)))
+                        it.setForeground(QBrush(QColor("#ffffff" if late >= 0 else "#111111")))
+                    self.table.setItem(r, c, it)
         self.count.setText(t("count", n=len(rows), late=sum(p.days_late(self.today) >= 0 for p in rows),
                              soon=sum(-30 <= p.days_late(self.today) < 0 for p in rows)))
         target = next((i for i, p in enumerate(rows) if p.facility_id == keep), 0 if rows else -1)

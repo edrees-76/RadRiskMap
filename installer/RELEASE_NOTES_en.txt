@@ -1,8 +1,34 @@
-RadRiskMap 0.2.0 - Release Notes
+RadRiskMap 0.4.0 - Release Notes
 ================================
 
-New in 0.2.0
-------------
+New in 0.4.0 (includes everything planned for 0.3)
+--------------------------------------------------
+- Modern look: side bar with red counts (overdue actions, inspections due, open incidents), top bar
+  with quick search (Ctrl+F) for facilities and commands, red "Report a lost source" button, light
+  and dark looks, text size (100 / 115 / 130 %).
+- Menus grouped by task: File, Facilities, Follow-up, Analysis, Emergency, Import / Export, View,
+  Administration, Help. The keyboard shortcuts are unchanged.
+- Quick filters above the facility list, clickable dashboard cards, and buttons for the selected
+  facility (Why?, Inspections, Response, Report lost).
+- Emergency: report a lost or stolen source, emergency mode on the map, incidents register,
+  printable incident sheet.
+- Corrective actions tracker: owner, due date, status up to verification, days late.
+- Suggested inspection plan by risk level and time since the last inspection, shown on the map,
+  with adjustable intervals.
+- Quarterly review (OODA) for the committee, and users' notes and suggestions.
+- Help: how the risk score is calculated (live weights and worked examples), how sources are
+  categorized, category calculator (Ctrl+K), IAEA references, and "Why this level?" per facility.
+- Facility details window (Ctrl+D), facility card on map hover, zoom to facility (Ctrl+Shift+F),
+  show all of Libya (Ctrl+0).
+- Security: audit log verification, stronger password rules, a delay after 5 failed log-ins,
+  export precision choice (rounded by default).
+- Demo data loads only into an empty database.
+- The user manual (Arabic and English) is rewritten as a task-oriented guide.
+- Note: the database format is now version 5. A database saved by 0.4 does not open in older
+  versions: upgrade every computer that shares a database at the same time.
+
+0.2.0
+-----
 - Safe team work: the database is locked while open, a second user gets a read-only session, and
   nobody can overwrite changes saved by someone else.
 - Automatic screen lock after inactivity (15 minutes by default, adjustable).

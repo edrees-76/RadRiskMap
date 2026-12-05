@@ -4,6 +4,7 @@
 
 ### English
 
+- Speed with a national-size register (found in the simulation with 606 facilities and 2,320 sources): the window no longer freezes for minutes after each save or refresh (0.5 s now); the full PDF report takes about 30 s instead of 3½ minutes, with the same road distances and population figures. The large tables (actions, plan, history, incidents) fill at once too.
 - Automatic lock: logging out from the lock screen no longer leaves the lock timer running against the closed database, and after a cancelled log-out the lock again waits for real inactivity instead of locking while you work (found in the simulation).
 - New window layout: a navigation bar on the side (Home, Map, Farmer, Actions, Plan, Incidents, Review, Report, Admin, Help) with the system's logo on top, and a top bar with the title, a quick search, a red “Report a lost source” button, the light / dark switch, all the menus (⋯) and the user's menu (change password, lock, log out, exit).
 - The side bar folds to icons only and back with the ☰ button under the logo; the program remembers the choice.
@@ -16,10 +17,12 @@
 - Red counts on the side bar: overdue corrective actions, inspections due under the plan, open incidents.
 - Buttons for the selected facility next to Facility Details: Why?, Inspections, Response, Report lost; they wait for a selection and follow the permissions.
 - View › Text size: normal, large (115%) or larger (130%), remembered on the computer.
+- The program, installer, Windows file details, release notes and manual now all say 0.4.0 (they still said 0.2.0).
 - No change to the data, the method or the database: the database stays at version 5.
 
 ### العربية
 
+- السرعة مع سجل بحجم وطني (ظهرت في المحاكاة بـ 606 منشأة و2,320 مصدراً): لم تعد النافذة تتجمد دقائق بعد كل حفظ أو تحديث (نصف ثانية الآن)، والتقرير PDF الكامل يستغرق نحو 30 ثانية بدل 3 دقائق ونصف، بالمسافات على الطرق وأعداد السكان نفسها. وتمتلئ الجداول الكبيرة (الإجراءات، والخطة، والتاريخ، والحوادث) فوراً أيضاً.
 - القفل التلقائي: تسجيل الخروج من شاشة القفل لم يعد يترك مؤقت القفل يعمل على قاعدة بيانات مغلقة، وبعد إلغاء تسجيل الخروج يعود القفل لانتظار عدم النشاط الفعلي بدل أن يقفل الشاشة أثناء العمل (ظهر في المحاكاة).
 - تخطيط جديد للنافذة: شريط تنقّل جانبي (الرئيسية، الخريطة، المنحنى، الإجراءات، خطة التفتيش، الطوارئ، المراجعة، التقرير، الإدارة، المساعدة) وفي أعلاه شعار المنظومة، وشريط علوي فيه العنوان، والبحث السريع، وزر أحمر «إبلاغ عن مصدر مفقود»، والتبديل بين المظهر الفاتح والداكن، وكل القوائم (⋯)، وقائمة المستخدم (تغيير كلمة المرور، والقفل، وتسجيل الخروج، والخروج).
 - يُطوى الشريط الجانبي إلى أيقونات فقط ويُعاد بزر ☰ تحت الشعار، ويتذكر البرنامج الاختيار.
@@ -32,6 +35,7 @@
 - أرقام حمراء على الشريط الجانبي: الإجراءات التصحيحية المتأخرة، والتفتيش المستحق حسب الخطة، والحوادث المفتوحة.
 - أزرار للمنشأة المحددة بجانب «تفاصيل المنشأة»: لماذا؟، والتفتيش، والاستجابة، وإبلاغ فقد؛ تعمل بعد تحديد منشأة وتتبع الصلاحيات.
 - عرض ← حجم الخط: عادي، أو كبير (115%)، أو أكبر (130%)، ويُحفظ على الجهاز.
+- البرنامج والمثبّت وبيانات الملف في Windows وملاحظات الإصدار والدليل كلها الآن بالإصدار 0.4.0 (كانت ما زالت 0.2.0).
 - لا تغيير في البيانات ولا في المنهجية ولا في قاعدة البيانات: تبقى بالإصدار 5.
 
 ## v0.3.0 — Users' notes and the quarterly OODA review (unreleased)

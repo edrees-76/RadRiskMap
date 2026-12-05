@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
 from ..core.model import SECURITY_STATUS
 from . import theme
 from .i18n import enum, tr
-from .widgets import ResizableDialog, set_date_format
+from .widgets import ResizableDialog, bulk_fill, set_date_format
 
 
 def _table(cols) -> QTableWidget:
@@ -118,15 +118,16 @@ class HistoryDialog(ResizableDialog):
     def _fill(self, *_) -> None:
         fid = None if self.all.isChecked() else self.facility_id
         self.rows = self.window.db.source_events(fid)
-        self.table.setRowCount(len(self.rows))
-        for r, e in enumerate(self.rows):
-            old, new = e["old"], e["new"]
-            if e["event"] == "status":
-                old, new = enum(old), enum(new)
-            vals = (e["ts"].replace("T", " "), e["user"], tr("ev_" + e["event"]), e["nuclide"], e["serial"] or "—",
-                    e["facility"], old, new, e["note"])
-            for c, v in enumerate(vals):
-                self.table.setItem(r, c, QTableWidgetItem(str(v)))
+        with bulk_fill(self.table):
+            self.table.setRowCount(len(self.rows))
+            for r, e in enumerate(self.rows):
+                old, new = e["old"], e["new"]
+                if e["event"] == "status":
+                    old, new = enum(old), enum(new)
+                vals = (e["ts"].replace("T", " "), e["user"], tr("ev_" + e["event"]), e["nuclide"], e["serial"] or "—",
+                        e["facility"], old, new, e["note"])
+                for c, v in enumerate(vals):
+                    self.table.setItem(r, c, QTableWidgetItem(str(v)))
 
     def _add_location(self) -> None:
         fac = self._facility()
