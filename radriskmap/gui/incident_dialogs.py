@@ -28,7 +28,7 @@ from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
 from .i18n import enum, is_rtl, language, rtl_html, tr
-from .widgets import ResizableDialog, set_date_format
+from .widgets import ResizableDialog, bulk_fill, set_date_format
 
 BANNER_BG = "#c92a2a"
 
@@ -602,17 +602,18 @@ class IncidentsDialog(ResizableDialog):
 
     def fill(self, select: int | None = None) -> None:
         self.rows = list(self.win.db.incidents())
-        self.table.setRowCount(len(self.rows))
-        for r, inc in enumerate(self.rows):
-            closed = "" if inc["state"] == "open" else _when(inc["closed"])
-            vals = (ref(inc), t(f"st_{inc['state']}"), enum(inc["kind"]),
-                    f"{inc['nuclide']} {inc['serial'] or '—'}", inc["facility"], _when(inc["discovered"]), closed)
-            for c, v in enumerate(vals):
-                it = QTableWidgetItem(v)
-                if inc["state"] == "open" and c == 1:
-                    it.setForeground(QBrush(QColor("#ffffff")))
-                    it.setBackground(QBrush(QColor(BANNER_BG)))
-                self.table.setItem(r, c, it)
+        with bulk_fill(self.table):
+            self.table.setRowCount(len(self.rows))
+            for r, inc in enumerate(self.rows):
+                closed = "" if inc["state"] == "open" else _when(inc["closed"])
+                vals = (ref(inc), t(f"st_{inc['state']}"), enum(inc["kind"]),
+                        f"{inc['nuclide']} {inc['serial'] or '—'}", inc["facility"], _when(inc["discovered"]), closed)
+                for c, v in enumerate(vals):
+                    it = QTableWidgetItem(v)
+                    if inc["state"] == "open" and c == 1:
+                        it.setForeground(QBrush(QColor("#ffffff")))
+                        it.setBackground(QBrush(QColor(BANNER_BG)))
+                    self.table.setItem(r, c, it)
         target = next((i for i, inc in enumerate(self.rows) if inc["id"] == select), 0 if self.rows else -1)
         if target >= 0:
             self.table.setCurrentCell(target, 0)

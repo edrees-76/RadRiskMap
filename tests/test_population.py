@@ -40,3 +40,24 @@ def test_desert_and_whole_country():
 def test_suggested_setting():
     assert suggested_setting(*TRIPOLI)[0] == "urban"
     assert suggested_setting(24.0, 18.0)[0] == "remote"
+
+
+def test_range_search_is_fast_and_unchanged():
+    """The row range is searched in the array's own type (a Python list made numpy convert every
+    row on each call); results must stay those of a plain scan."""
+    import time
+
+    import numpy as np
+    g = grid()
+    lat, lon, r = 32.8872, 13.1913, 1000
+    t = time.perf_counter()
+    for _ in range(50):
+        got = g.within(lat, lon, r)
+    assert (time.perf_counter() - t) / 50 < 0.005
+    dlat = r / 111_320.0
+    r_lo = int(math.floor((g.y0 - (lat + dlat)) / g.res))
+    r_hi = int(math.floor((g.y0 - (lat - dlat)) / g.res))
+    sel = (g.rows >= r_lo) & (g.rows <= r_hi)
+    i = np.nonzero(sel)[0]
+    assert i.size and np.array_equal(i, np.arange(i[0], i[-1] + 1))  # the scan agrees with the range
+    assert got > 0

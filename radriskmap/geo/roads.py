@@ -130,28 +130,81 @@ class RoadNetwork:
         return Route(dist[b] + sa + sb, sa + sb, [(lat1, lon1)] + self._path(prev, a, b) + [(lat2, lon2)])
 
     def nearest_by_road(self, lat: float, lon: float, places: list[tuple[object, float, float]]):
-        """places: (anything, lat, lon).  -> (that thing, Route) nearest by road, or None.
+        """places: (anything, lat, lon).  -> (that thing, Route) nearest by road, or None."""
+        return self.nearest_by_road_many(lat, lon, {0: places}).get(0)
 
-        Only the CANDIDATES nearest in a straight line are tried: the nearest by road is
-        almost always among them, and one search covers them all."""
-        if not places:
-            return None
-        lats = np.array([p[1] for p in places])
-        lons = np.array([p[2] for p in places])
-        near = np.argsort(self._dist(lat, lon, lats, lons))[:CANDIDATES]
+    def nearest_by_road_many(self, lat: float, lon: float, groups: dict) -> dict:
+        """groups: key -> places [(anything, lat, lon)].  -> key -> (that thing, Route) nearest by
+        road, for every group that can be reached.
+
+        Only the CANDIDATES of each group nearest in a straight line are tried: the nearest by road
+        is almost always among them.  One search covers every group, and it stops as soon as the
+        road distance reached is beyond the best total of every group: no candidate left can be
+        nearer (a candidate's total is its road distance plus its snap, never less than the road
+        distance).  Ties go, as before, to the candidate nearer in a straight line."""
         a, sa = self.nearest_node(lat, lon)
-        snaps = {int(i): self.nearest_node(lats[i], lons[i]) for i in near}
-        dist, prev = self._dijkstra(a, {n for n, _ in snaps.values()})
-        best = None
-        for i, (n, sb) in snaps.items():
-            if n in dist and (best is None or dist[n] + sb < best[1]):
-                best = (i, dist[n] + sb, sb)
-        if best is None:
-            return None
-        i, total, sb = best
-        n = snaps[i][0]
-        path = [(lat, lon)] + self._path(prev, a, n) + [(float(lats[i]), float(lons[i]))]
-        return places[i][0], Route(total + sa, sa + sb, path)
+        cands: dict = {}                       # key -> [(rank, i, node, snap)]
+        coords: dict = {}
+        by_node: dict[int, list] = {}
+        for key, places in groups.items():
+            if not places:
+                continue
+            lats = np.array([p[1] for p in places])
+            lons = np.array([p[2] for p in places])
+            coords[key] = (lats, lons)
+            near = np.argsort(self._dist(lat, lon, lats, lons))[:CANDIDATES]
+            for rank, i in enumerate(near):
+                n, sb = self.nearest_node(lats[i], lons[i])
+                cands.setdefault(key, []).append((rank, int(i), n, sb))
+                by_node.setdefault(n, []).append((key, rank, int(i), sb))
+        if not cands:
+            return {}
+        best: dict = {}                        # key -> (total along road + far snap, rank, i, node, snap)
+
+        def settle(n: int, d: float) -> None:
+            for key, rank, i, sb in by_node.get(n, ()):
+                cur = best.get(key)
+                if cur is None or (d + sb, rank) < (cur[0], cur[1]):
+                    best[key] = (d + sb, rank, i, n, sb)
+
+        def beyond(d: float) -> bool:
+            return len(best) == len(cands) and all(d > b[0] for b in best.values())
+
+        dist, prev = self._dijkstra_bounded(a, set(by_node), settle, beyond)
+        out = {}
+        for key, (total, _rank, i, n, sb) in best.items():
+            lats, lons = coords[key]
+            path = [(lat, lon)] + self._path(prev, a, n) + [(float(lats[i]), float(lons[i]))]
+            out[key] = (groups[key][i][0], Route(total + sa, sa + sb, path))
+        return out
+
+    def _dijkstra_bounded(self, src: int, targets: set[int], on_settle, beyond):
+        """Like _dijkstra, and also stops when ``beyond(distance)`` is true for the next node."""
+        dist = {src: 0.0}
+        prev: dict[int, tuple[int, int]] = {}
+        done = set()
+        left = set(targets)
+        heap = [(0.0, src)]
+        to, edge, ptr, em = self._to, self._edge, self._ptr, self.edge_m
+        while heap:
+            d, n = heapq.heappop(heap)
+            if n in done:
+                continue
+            if beyond(d):
+                break
+            done.add(n)
+            on_settle(n, d)
+            left.discard(n)
+            if not left:
+                break
+            for k in range(ptr[n], ptr[n + 1]):
+                t = int(to[k])
+                nd = d + em[edge[k]]
+                if nd < dist.get(t, math.inf):
+                    dist[t] = nd
+                    prev[t] = (n, int(edge[k]))
+                    heapq.heappush(heap, (nd, t))
+        return {n: dist[n] for n in done}, prev
 
     def staging_points(self, lat: float, lon: float, cordon_m: float, wind_from: float | None = None,
                        n: int = 3) -> list[StagingPoint]:
@@ -216,11 +269,9 @@ def nearest_responders(lat: float, lon: float) -> dict:
     from .sites import RESPONDERS, index
     idx = index()
     net = network()
-    out = {}
+    groups = {}
     for t in RESPONDERS:
         mask = idx.kind == idx.types.index(t)
-        places = [(i, idx.lat[i], idx.lon[i]) for i in np.nonzero(mask)[0]]
-        hit = net.nearest_by_road(lat, lon, places)
-        if hit:
-            out[t] = (idx.site(int(hit[0])), hit[1])
-    return out
+        groups[t] = [(i, idx.lat[i], idx.lon[i]) for i in np.nonzero(mask)[0]]
+    hits = net.nearest_by_road_many(lat, lon, groups)  # one search for the three kinds
+    return {t: (idx.site(int(hits[t][0])), hits[t][1]) for t in RESPONDERS if t in hits}
