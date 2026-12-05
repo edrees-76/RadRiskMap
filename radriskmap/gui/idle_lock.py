@@ -1,6 +1,8 @@
 """Automatic lock after a period without keyboard or mouse activity."""
 from __future__ import annotations
 
+import sqlite3
+
 from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QLabel,
                                QVBoxLayout)
@@ -91,11 +93,18 @@ class IdleLock(QObject):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self._fire)
         self.locked = False
-        QApplication.instance().installEventFilter(self)
+        self.stopped = False
         self.restart()
 
     def restart(self) -> None:
-        minutes = lock_minutes(self.window.db) if self.window.db else 0
+        """(Re)start watching: also after stop(), e.g. when a log-out is cancelled."""
+        self.stopped = False
+        # installing again moves the filter to the front, it is never installed twice
+        QApplication.instance().installEventFilter(self)
+        try:
+            minutes = lock_minutes(self.window.db) if self.window.db else 0
+        except sqlite3.ProgrammingError:  # the session was closed meanwhile (log-out)
+            minutes = 0
         if minutes > 0 and not self.locked:
             self.timer.start(minutes * 60 * 1000)
         else:
@@ -107,6 +116,7 @@ class IdleLock(QObject):
         return False
 
     def stop(self) -> None:
+        self.stopped = True
         self.timer.stop()
         QApplication.instance().removeEventFilter(self)
 
@@ -118,4 +128,7 @@ class IdleLock(QObject):
             self.window.lock_screen()
         finally:
             self.locked = False
-            self.restart()
+            # logging out from the lock screen stops the lock and closes the database: it must
+            # stay stopped (it used to restart, read the closed database and fail)
+            if not self.stopped:
+                self.restart()

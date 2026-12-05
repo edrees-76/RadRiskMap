@@ -788,6 +788,46 @@ def test_text_size_scales_the_font_and_style_sheet():
         theme.set_scale(100)
 
 
+def test_logout_from_the_lock_screen_leaves_the_auto_lock_stopped(window, monkeypatch):
+    """Found in the simulation: after "Log out" on the lock screen the timer restarted, read the
+    closed database and raised "Cannot operate on a closed database"."""
+    from radriskmap.gui import session_commands
+
+    class Unlock:
+        logout = True
+
+        def __init__(self, session):
+            pass
+
+        def exec(self):
+            pass
+
+    monkeypatch.setattr(session_commands, "UnlockDialog", Unlock)
+    window._allow_leave = lambda *a, **k: True
+    # what main() does on logoutRequested: the session (and its database) is closed at once
+    window.logoutRequested.connect(lambda: window.session.db.close())
+    window.idle._fire()  # must not raise
+    assert window.idle.stopped and not window.idle.timer.isActive()
+
+
+def test_cancelled_logout_watches_activity_again(window, qtbot):
+    """A log-out kept back (unsaved changes) restarts the lock; keyboard and mouse activity must
+    postpone it again, or the screen locks while the user is working."""
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    window.session.db.set_setting("auto_lock_minutes", "15")
+    window.idle.stop()
+    window.idle.restart()
+    assert window.idle.timer.isActive() and not window.idle.stopped
+    window.idle.timer.start(5_000)  # pretend most of the time has passed
+    qtbot.wait(30)
+    ev = QMouseEvent(QEvent.MouseMove, QPointF(5, 5), QPointF(5, 5), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+    QApplication.sendEvent(window, ev)
+    assert window.idle.timer.remainingTime() > 4_990  # activity restarted the countdown
+
+
 def test_main_window_refresh_stays_fast_with_a_national_size_register(window):
     """606 facilities froze the window for minutes on every save: the table columns were measured
     again over every row for each cell written (found in the national simulation)."""
