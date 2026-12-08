@@ -404,6 +404,9 @@ class ChangePasswordDialog(QDialog):
 
     def _ok(self) -> None:
         s = self.session
+        if s.read_only:  # nothing would reach the file, yet the change would look done
+            self.error.setText(tr("err_password_read_only"))
+            return
         try:
             reauthenticate(s, self.old.text())
         except secure.LoginDelayedError as e:

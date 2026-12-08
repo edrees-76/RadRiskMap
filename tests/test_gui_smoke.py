@@ -848,3 +848,45 @@ def test_main_window_refresh_stays_fast_with_a_national_size_register(window):
     hdr = window.table.horizontalHeader()
     assert hdr.sectionResizeMode(0) == QHeaderView.ResizeToContents
     assert hdr.sectionResizeMode(1) == QHeaderView.Interactive
+
+
+def test_password_change_refused_when_read_only(window, qtbot, monkeypatch):
+    """Found in a review: read-only, the new password stayed in memory only, the file kept the old
+    one, yet "Your password has been changed" was shown."""
+    from radriskmap.gui import auth_dialogs, session_commands
+    from PySide6.QtWidgets import QDialog
+
+    from radriskmap.gui.auth_dialogs import ChangePasswordDialog
+
+    shown, opened = [], []
+    monkeypatch.setattr(session_commands.QMessageBox, "information", lambda *a, **k: shown.append(a[2]))
+
+    class Dialog:
+        def __init__(self, *a, **k):
+            opened.append(True)
+
+        def exec(self):
+            return True
+
+    monkeypatch.setattr(session_commands, "ChangePasswordDialog", Dialog)
+    window.session.read_only = True
+    window._apply_permissions()
+    try:
+        assert not window.a_password.isEnabled()
+        window.change_password()
+        assert not opened and shown == [auth_dialogs.tr("err_password_read_only")]
+        # the dialog itself refuses too, if it is ever reached
+        dlg = ChangePasswordDialog(window.session, window)
+        qtbot.addWidget(dlg)
+        dlg.old.setText(PW)
+        dlg.pw1.setText("Another-long-pass-9")
+        dlg.pw2.setText("Another-long-pass-9")
+        before = window.session.store.user("admin").salt
+        dlg._ok()
+        assert dlg.result() != QDialog.Accepted
+        assert dlg.error.text() == auth_dialogs.tr("err_password_read_only")
+        assert window.session.store.user("admin").salt == before
+    finally:
+        window.session.read_only = False
+        window._apply_permissions()
+    assert window.a_password.isEnabled()

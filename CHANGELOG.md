@@ -5,6 +5,7 @@
 ### English
 
 - Speed with a national-size register (found in the simulation with 606 facilities and 2,320 sources): the window no longer freezes for minutes after each save or refresh (0.5 s now); the full PDF report takes about 30 s instead of 3½ minutes, with the same road distances and population figures. The large tables (actions, plan, history, incidents) fill at once too.
+- Change password is refused while the database is open read-only: the new password used to stay in memory only, the file kept the old one, yet the program said it had been changed (found in a review).
 - Automatic lock: logging out from the lock screen no longer leaves the lock timer running against the closed database, and after a cancelled log-out the lock again waits for real inactivity instead of locking while you work (found in the simulation).
 - New window layout: a navigation bar on the side (Home, Map, Farmer, Actions, Plan, Incidents, Review, Report, Admin, Help) with the system's logo on top, and a top bar with the title, a quick search, a red “Report a lost source” button, the light / dark switch, all the menus (⋯) and the user's menu (change password, lock, log out, exit).
 - The side bar folds to icons only and back with the ☰ button under the logo; the program remembers the choice.
@@ -23,6 +24,7 @@
 ### العربية
 
 - السرعة مع سجل بحجم وطني (ظهرت في المحاكاة بـ 606 منشأة و2,320 مصدراً): لم تعد النافذة تتجمد دقائق بعد كل حفظ أو تحديث (نصف ثانية الآن)، والتقرير PDF الكامل يستغرق نحو 30 ثانية بدل 3 دقائق ونصف، بالمسافات على الطرق وأعداد السكان نفسها. وتمتلئ الجداول الكبيرة (الإجراءات، والخطة، والتاريخ، والحوادث) فوراً أيضاً.
+- تغيير كلمة المرور يُرفض حين تكون قاعدة البيانات مفتوحة للعرض فقط: كانت كلمة المرور الجديدة تبقى في الذاكرة فقط ويحتفظ الملف بالقديمة، ومع ذلك يقول البرنامج إنها تغيّرت (ظهر في مراجعة).
 - القفل التلقائي: تسجيل الخروج من شاشة القفل لم يعد يترك مؤقت القفل يعمل على قاعدة بيانات مغلقة، وبعد إلغاء تسجيل الخروج يعود القفل لانتظار عدم النشاط الفعلي بدل أن يقفل الشاشة أثناء العمل (ظهر في المحاكاة).
 - تخطيط جديد للنافذة: شريط تنقّل جانبي (الرئيسية، الخريطة، المنحنى، الإجراءات، خطة التفتيش، الطوارئ، المراجعة، التقرير، الإدارة، المساعدة) وفي أعلاه شعار المنظومة، وشريط علوي فيه العنوان، والبحث السريع، وزر أحمر «إبلاغ عن مصدر مفقود»، والتبديل بين المظهر الفاتح والداكن، وكل القوائم (⋯)، وقائمة المستخدم (تغيير كلمة المرور، والقفل، وتسجيل الخروج، والخروج).
 - يُطوى الشريط الجانبي إلى أيقونات فقط ويُعاد بزر ☰ تحت الشعار، ويتذكر البرنامج الاختيار.
