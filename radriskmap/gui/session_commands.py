@@ -175,6 +175,8 @@ class SessionCommands:
     def _apply_permissions(self) -> None:
         for a in self._guarded:
             a.setEnabled(self.can(a.property("perm")))
+        if hasattr(self, "a_password"):
+            self.a_password.setEnabled(not self.session.read_only)
         for m in self._admin_menus:
             m.menuAction().setVisible(self.can("users"))
         if hasattr(self, "rail"):
@@ -240,10 +242,12 @@ class SessionCommands:
         self.logoutRequested.emit()
 
     def change_password(self) -> None:
+        title = tr("act_password").replace("&", "").rstrip(".")
+        if self.session.read_only:  # the new password would stay in memory, never in the file
+            QMessageBox.information(self, title, tr("err_password_read_only"))
+            return
         if ChangePasswordDialog(self.session, self).exec():
-            QMessageBox.information(
-                self, tr("act_password").replace("&", "").rstrip("."), tr("password_changed")
-            )
+            QMessageBox.information(self, title, tr("password_changed"))
 
     def manage_users(self) -> None:
         UsersDialog(self.session, self).exec()
