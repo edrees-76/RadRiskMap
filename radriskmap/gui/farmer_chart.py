@@ -7,7 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-from ..core.model import Facility
+from ..core.model import Facility, is_ranked
 from ..core.risk import LEVEL_COLORS, FacilityRisk, RiskConfig
 from . import theme
 from .i18n import tr
@@ -32,7 +32,7 @@ class FarmerChart(QWidget):
         self._pts: list[tuple[QPointF, int]] = []
 
     def set_data(self, items, cfg: RiskConfig) -> None:
-        self._items, self.cfg, self._bg = [item for item in items if item[0].sources], cfg, None
+        self._items, self.cfg, self._bg = [item for item in items if is_ranked(item[0])], cfg, None
         self._pts = []
         self.update()
 

@@ -89,7 +89,18 @@ def _is_sealed(raw) -> bool:
     return "seal" in n and not re.search(r"\b(un|non|not)[\s-]*seal", n)
 
 
+# "1,500" in a text cell is 1500 to some registers and 1.5 to others (decimal comma):
+# a 1000x difference in activity, so it is refused rather than guessed
+_AMBIGUOUS_COMMA = re.compile(r"\s*[+-]?[1-9]\d{0,2}(,\d{3})+\s*")  # "0,250" is only a decimal
+
+
+def _ambiguous(raw) -> bool:
+    return isinstance(raw, str) and bool(_AMBIGUOUS_COMMA.fullmatch(raw))
+
+
 def _number(raw) -> float | None:
+    if isinstance(raw, bool):  # a ticked box is not a number
+        return None
     if isinstance(raw, (int, float)):
         return float(raw)
     s = str(raw or "").strip().replace(",", ".")
@@ -218,11 +229,16 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
                 lat, lon = hit
                 approx = True
         act = _number(rec.get("activity"))
+        # a facility registered before its sources (the export writes it as one such row)
+        bare = all(_missing(rec.get(k)) for k in ("nuclide", "activity", "serial"))
         if not name:
             errs.append("name")
         if lat is None or lon is None:
             errs.append("coords")
-        if act is None:
+        if _ambiguous(rec.get("activity")):
+            act = None
+            errs.append(f"activity_ambiguous:{str(rec.get('activity')).strip()}")
+        elif act is None and not bare:
             errs.append("activity")
         vals = {}
         for k, opts in allowed.items():
@@ -238,7 +254,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
                 errs.append(f"value:{k}={raw}")
             vals[k] = code
         nuc = nuclide_code(rec.get("nuclide"))
-        if nuc is None:
+        if nuc is None and not bare:
             errs.append("nuclide")
         ref = _date(rec.get("ref_date")) if not _missing(rec.get("ref_date")) else date.today()
         if ref is None:
@@ -249,7 +265,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         candidate = Facility(
             name=name, lat=lat, lon=lon, type=vals.get("type") or "other",
             setting=vals.get("setting") or "urban", security=vals.get("security") or "partial",
-            threat=vals.get("threat") or "low", sources=[Source(
+            threat=vals.get("threat") or "low", sources=[] if bare else [Source(
                 nuclide=nuc, activity=act, unit=vals.get("unit") or default_unit, ref_date=ref,
                 form=vals.get("form") or "sealed", mobile=vals.get("mobile") == "yes",
                 serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use")])
@@ -261,6 +277,9 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         defaults = {"type": "other", "setting": "urban", "security": "partial", "threat": "low",
                     "incidents": "no", "unit": default_unit, "ref_date": date.today().isoformat(),
                     "form": "sealed", "mobile": "no", "status": "in_use"}
+        if bare:  # no source on this row, so no source value was assumed
+            for k in ("unit", "ref_date", "form", "mobile", "status"):
+                defaults.pop(k)
         assumed = {k: v for k, v in defaults.items() if _missing(rec.get(k))}
         if approx:
             assumed.update(lat=str(lat), lon=str(lon))
@@ -295,21 +314,24 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
 def read_workbook(path: Path) -> ImportResult:
     """The program's own template / register layout (headers in English or Arabic)."""
     wb = load_workbook(path, data_only=True, read_only=True)
-    rows = wb.active.iter_rows(values_only=True)
-    header = next(rows, None)
-    if not header:
-        res = ImportResult()
-        res.errors.append((1, "empty"))
-        return res
-    cols = {i: _HEADER.get(_norm(h)) for i, h in enumerate(header)}
-    missing = [k for k in REQUIRED if k not in cols.values()]
-    if missing:
-        res = ImportResult()
-        res.errors.append((1, "missing_columns:" + ",".join(missing)))
-        return res
-    records = ((r, {cols[i]: v for i, v in enumerate(values) if cols.get(i)})
-               for r, values in enumerate(rows, start=2))
-    return build_facilities(records)
+    try:  # a read-only workbook keeps the file open (locked on Windows) until closed
+        rows = wb.active.iter_rows(values_only=True)
+        header = next(rows, None)
+        if not header:
+            res = ImportResult()
+            res.errors.append((1, "empty"))
+            return res
+        cols = {i: _HEADER.get(_norm(h)) for i, h in enumerate(header)}
+        missing = [k for k in REQUIRED if k not in cols.values()]
+        if missing:
+            res = ImportResult()
+            res.errors.append((1, "missing_columns:" + ",".join(missing)))
+            return res
+        records = ((r, {cols[i]: v for i, v in enumerate(values) if cols.get(i)})
+                   for r, values in enumerate(rows, start=2))
+        return build_facilities(records)
+    finally:
+        wb.close()
 
 
 def _header_row(ws, lang: str) -> None:
@@ -326,15 +348,22 @@ def _header_row(ws, lang: str) -> None:
 
 
 def _rows(fac: Facility, lang: str):
+    base = {
+        "name": fac.name, "type": _label(fac.type, lang), "operator": fac.operator,
+        "city": fac.city, "lat": fac.lat, "lon": fac.lon,
+        "setting": _label(fac.setting, lang), "security": _label(fac.security, lang),
+        "threat": _label(fac.threat, lang), "incidents": _label("yes" if fac.incidents else "no", lang),
+        "notes": fac.notes,
+    }
+    if not fac.sources:  # a facility with no sources yet is still part of the register
+        yield {**base, "nuclide": None, "activity": None, "unit": None, "ref_date": None,
+               "form": None, "mobile": None, "serial": None, "status": None}
     for s in fac.sources:
         yield {
-            "name": fac.name, "type": _label(fac.type, lang), "operator": fac.operator,
-            "city": fac.city, "lat": fac.lat, "lon": fac.lon,
-            "setting": _label(fac.setting, lang), "security": _label(fac.security, lang),
-            "threat": _label(fac.threat, lang), "incidents": _label("yes" if fac.incidents else "no", lang),
+            **base,
             "nuclide": s.nuclide, "activity": s.activity, "unit": s.unit, "ref_date": s.ref_date,
             "form": _label(s.form, lang), "mobile": _label("yes" if s.mobile else "no", lang),
-            "serial": s.serial, "status": _label(s.status, lang), "notes": fac.notes,
+            "serial": s.serial, "status": _label(s.status, lang),
         }
 
 

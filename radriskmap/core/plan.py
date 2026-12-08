@@ -117,11 +117,14 @@ def plan_item(
         mobile_in_use = any(s.mobile and s.status == "in_use" for s in sources)
     if mobile_in_use:
         reasons.append("mobile")
-    for r in list(reasons):
-        if caps[r] < months:
-            months = caps[r]
-        else:
-            reasons.remove(r)  # does not shorten this facility's interval
+    # the reasons shown are the ones that set the interval: the shortest cap, if it is shorter
+    # than the level's own interval; several reasons with that same cap are all shown
+    shortest = min((caps[r] for r in reasons), default=months)
+    if shortest < months:
+        months = shortest
+        reasons = [r for r in reasons if caps[r] == shortest]
+    else:
+        reasons = []
     due = add_months(last, months) if last else today
     if last is None:
         reasons.insert(0, "never")

@@ -244,12 +244,12 @@ class SettingsDialog(ResizableDialog):
         if not (cfg.thresholds[0] < cfg.thresholds[1] < cfg.thresholds[2]):
             self.preview.setText(tr("err_thresholds"))
             return
-        facs = [f for f, _ in self.window.items if f.sources]
+        facs = [f for f, _ in self.window.items if is_ranked(f)]
         now = {lv: 0 for lv in LEVELS}
         new = {lv: 0 for lv in LEVELS}
         changed = 0
         for f, r in self.window.items:
-            if not f.sources:
+            if not is_ranked(f):
                 continue
             n = assess(f, cfg)
             now[r.level] += 1

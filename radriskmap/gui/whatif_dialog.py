@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialogB
                                QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from ..core.model import SECURITY_STATUS, SETTINGS, THREAT_LEVELS
+from ..core.model import SECURITY_STATUS, is_ranked, SETTINGS, THREAT_LEVELS
 from ..core.risk import LEVEL_COLORS, improvements, source_ad, what_if
 from . import theme
 from .i18n import enum, fmt_ad, level, tr
@@ -62,7 +62,7 @@ class WhatIfDialog(ResizableDialog):
         left = QVBoxLayout()
         self.fac_combo = QComboBox()
         for f, _ in self.window.items:
-            if f.sources:
+            if is_ranked(f):
                 self.fac_combo.addItem(f.name, f.id)
         if facility_id is not None:
             self.fac_combo.setCurrentIndex(max(0, self.fac_combo.findData(facility_id)))
@@ -165,7 +165,7 @@ class WhatIfDialog(ResizableDialog):
         intro = QLabel(tr("wi_rank_intro"))
         intro.setWordWrap(True)
         lay.addWidget(intro)
-        self.ranked = improvements([item for item in self.window.items if item[0].sources], self.cfg)
+        self.ranked = improvements([item for item in self.window.items if is_ranked(item[0])], self.cfg)
         cols = ("col_rank", "col_name", "col_level", "wi_score", "wi_secured", "wi_disused", "wi_both", "wi_gain")
         t = QTableWidget(len(self.ranked), len(cols))
         t.setHorizontalHeaderLabels([tr(c) for c in cols])

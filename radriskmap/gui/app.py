@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFile
                                QTabWidget, QVBoxLayout, QWidget)
 
 from .. import export
-from ..core.model import PENDING_ACTION, Facility
+from ..core.model import PENDING_ACTION, Facility, is_ranked
 from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess, source_ad
 from .. import secure
 from ..db import Database
@@ -327,7 +327,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
     def refresh(self, select_id: int | None = None) -> None:
         facs = self.db.facilities()
         assessed = [(f, assess(f, self.cfg)) for f in facs]
-        self.items = export.ranked(assessed) + [item for item in assessed if not item[0].sources]
+        self.items = export.ranked(assessed) + [item for item in assessed if not is_ranked(item[0])]
         keep = select_id if select_id is not None else self.selected_id()
         self.table.blockSignals(True)
         with bulk_fill(self.table):
@@ -336,14 +336,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
                 vals = [r + 1, f.name, f.city, enum(f.type), len(f.sources), fmt_ad(risk.aggregate_ad),
                         risk.category or tr("category_none"), risk.likelihood, risk.consequence,
                         level(risk.level)]
-                if not f.sources:
+                if not is_ranked(f):
                     vals[0], vals[6], vals[7], vals[8], vals[9] = "—", tr("no_sources"), "—", "—", tr("no_sources")
                 for c, v in enumerate(vals):
                     it = QTableWidgetItem(str(v))
                     it.setData(Qt.UserRole, f.id)
                     if c not in (1, 2, 3):
                         it.setTextAlignment(Qt.AlignCenter)
-                    if c == len(vals) - 1 and f.sources:
+                    if c == len(vals) - 1 and is_ranked(f):
                         it.setBackground(QBrush(QColor(LEVEL_COLORS[risk.level])))
                         it.setForeground(QBrush(QColor("#111111")))  # readable on the level colour in both themes
                     self.table.setItem(r, c, it)
@@ -352,10 +352,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.farmer.set_data(self.items, self.cfg)
         self._refresh_incidents()
         self.dashboard.refresh()
-        counts = {lv: sum(1 for f, r in self.items if f.sources and r.level == lv) for lv in LEVEL_COLORS}
+        counts = {lv: sum(1 for f, r in self.items if is_ranked(f) and r.level == lv) for lv in LEVEL_COLORS}
         self.count_label.setText(tr("status_count", n=len(self.items), vh=counts["very_high"],
                                     h=counts["high"], m=counts["medium"], l=counts["low"]))
-        empty_count = sum(not f.sources for f, _ in self.items)
+        empty_count = sum(not is_ranked(f) for f, _ in self.items)
         if empty_count:
             self.count_label.setText(self.count_label.text() + " · " + tr("empty_facilities_note", n=empty_count))
         self._update_counts()
@@ -406,9 +406,9 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         if k == "all":
             return True
         if k in LEVEL_COLORS:
-            return bool(f.sources) and r.level == k
+            return is_ranked(f) and r.level == k
         if k == "unranked":
-            return not f.sources
+            return not is_ranked(f)
         if k == "due":
             return f.id in self._due_ids
         if k == "cat12":
@@ -507,7 +507,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             return ""
         f, r = found
         esc = html.escape
-        if f.sources:
+        if is_ranked(f):
             badge = (f"<span style='background:{LEVEL_COLORS[r.level]};color:#111;'>&nbsp;<b>{level(r.level)}</b>"
                      f"&nbsp;</span> &nbsp;{tr('col_cat')}: <b>{r.category or tr('category_none')}</b>")
         else:
@@ -601,9 +601,9 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         return tr(
             "details_text", name=html.escape(f.name), city=html.escape(f.city) or "—", type=enum(f.type),
             n=len(f.sources), ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("no_sources"),
-            c=r.consequence if f.sources else "—", l=r.likelihood if f.sources else "—",
-            s=r.score if f.sources else "—", color=LEVEL_COLORS[r.level] if f.sources else "#868e96",
-            level=level(r.level) if f.sources else tr("empty_unranked"), pop=pop)
+            c=r.consequence if is_ranked(f) else "—", l=r.likelihood if is_ranked(f) else "—",
+            s=r.score if is_ranked(f) else "—", color=LEVEL_COLORS[r.level] if is_ranked(f) else "#868e96",
+            level=level(r.level) if is_ranked(f) else tr("empty_unranked"), pop=pop)
 
     def _surroundings_html(self, f: Facility) -> str:
         """Population, last inspection, sensitive sites and nearest responders."""

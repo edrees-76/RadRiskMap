@@ -8,6 +8,7 @@ from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QLabel, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from ..core.model import is_ranked
 from ..core.risk import LEVEL_COLORS, LEVELS
 from ..data_quality import summarize
 from . import theme
@@ -84,7 +85,7 @@ def alerts(window) -> list[tuple[str, int | None, str]]:
                     f"{enum(inc['kind'])}: {inc['nuclide']} {inc['serial'] or '—'} — {inc['facility']}"
                     f" ({inc['discovered'].replace('T', ' ')})"))
     for f, r in window.items:
-        if f.sources and r.level == "very_high":
+        if is_ranked(f) and r.level == "very_high":
             out.append(("al_very_high", f.id, f.name))
         disused = [s for s in f.sources if s.status == "disused"]
         if disused:
@@ -175,7 +176,7 @@ class Dashboard(QWidget):
                            ("dq_old_sources", quality.old_sources)):
             self.quality_values[key].setText(str(value))
         for col, lv in enumerate(reversed(LEVELS)):
-            n = sum(1 for f, r in items if f.sources and r.level == lv)
+            n = sum(1 for f, r in items if is_ranked(f) and r.level == lv)
             self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv],
                                        lambda k=lv: self.filterRequested.emit(k)), 0, col)
         srcs = [s for f, _ in items for s in f.sources]

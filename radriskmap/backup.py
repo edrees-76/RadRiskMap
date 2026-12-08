@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shutil
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+
+from .lock import replace_retrying
 
 FREQUENCIES = ("off", "daily", "weekly", "monthly")
 _INTERVAL = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "monthly": timedelta(days=30)}
@@ -94,7 +95,7 @@ def make_backup(db_path: Path, folder: Path, now: datetime | None = None, tag: s
     if _sha256(tmp) != _sha256(db_path):
         tmp.unlink()
         raise OSError("backup verification failed")
-    os.replace(tmp, target)
+    replace_retrying(tmp, target)
     return target
 
 
@@ -126,6 +127,9 @@ def restore(backup: Path, db_path: Path, folder: Path) -> Path:
     SecureStore.read(backup)  # refuse anything that is not a RadRiskMap secure file
     safety = make_backup(db_path, folder, tag="prerestore")
     tmp = db_path.with_suffix(".restore-part")
-    shutil.copyfile(backup, tmp)
-    os.replace(tmp, db_path)
+    try:
+        shutil.copyfile(backup, tmp)
+        replace_retrying(tmp, db_path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return safety
