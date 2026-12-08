@@ -82,7 +82,10 @@ def read_table(path: Path) -> Table:
     else:
         from openpyxl import load_workbook
         wb = load_workbook(path, data_only=True, read_only=True)
-        rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
+        try:  # read-only keeps the file open (locked on Windows) until closed
+            rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
+        finally:
+            wb.close()
     for i, r in enumerate(rows):
         if sum(1 for v in r if v not in (None, "")) >= 2:
             headers = [str(v).strip() if v is not None else "" for v in r]

@@ -28,6 +28,19 @@ REPLACE_TRIES = 20
 REPLACE_WAIT_S = 0.05
 
 
+def replace_retrying(src: str | Path, dst: str | Path) -> None:
+    """``os.replace`` that waits out a brief Windows sharing violation (antivirus scan,
+    a reader on another computer) instead of failing the save at once."""
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_WAIT_S)
+
+
 @dataclass
 class LockInfo:
     user: str
@@ -98,14 +111,7 @@ class FileLock:
                 fh.write(data)
                 fh.flush()
                 os.fsync(fh.fileno())
-            for attempt in range(REPLACE_TRIES):
-                try:
-                    os.replace(tmp, self.path)
-                    break
-                except PermissionError:
-                    if attempt == REPLACE_TRIES - 1:
-                        raise
-                    time.sleep(REPLACE_WAIT_S)
+            replace_retrying(tmp, self.path)
         finally:
             Path(tmp).unlink(missing_ok=True)
 

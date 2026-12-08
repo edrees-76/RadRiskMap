@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QImage, QPageLayout, QPageSize, QPdfWriter, QT
 
 from .. import __version__
 from ..export import ranked
-from ..core.model import Facility
+from ..core.model import Facility, is_ranked
 from ..core.nuclides import get_nuclide
 from ..core.risk import CORDONS, LEVEL_COLORS, LEVELS, FacilityRisk, RiskConfig, category_for, \
     source_activity_tbq, source_ad
@@ -72,7 +72,7 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
     # summary
     out.append(f"<h2>1. {escape(tr('rep_summary'))}</h2>")
     out.append(f"<p>{escape(tr('rep_summary_text', n=len(ranked_items), s=sum(len(f.sources) for f, _ in items)))}</p>")
-    empty_count = sum(not f.sources for f, _ in items)
+    empty_count = sum(not is_ranked(f) for f, _ in items)
     if empty_count:
         out.append(f"<p>{escape(tr('empty_facilities_note', n=empty_count))}</p>")
     out.append("<table class='grid' width='100%' cellspacing='0' cellpadding='3'><tr>" + "".join(f"<th>{escape(level(lv))}</th>" for lv in reversed(LEVELS))
@@ -100,13 +100,13 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
     out.append(f"<h2>5. {escape(tr('rep_details'))}</h2>")
     for i, (f, r) in enumerate(items, 1):
         out.append(f"<h3>{i}. {escape(f.name)} — "
-                   f"<span style='background:{LEVEL_COLORS[r.level] if f.sources else '#868e96'}'>&nbsp;{escape(level(r.level) if f.sources else tr('no_sources'))}&nbsp;</span></h3>")
+                   f"<span style='background:{LEVEL_COLORS[r.level] if is_ranked(f) else '#868e96'}'>&nbsp;{escape(level(r.level) if is_ranked(f) else tr('no_sources'))}&nbsp;</span></h3>")
         out.append("<p>" + escape(tr(
             "rep_fac_line", city=f.city or "—", type=enum(f.type), lat=f"{f.lat:.5f}", lon=f"{f.lon:.5f}",
             setting=enum(f.setting), security=enum(f.security), threat=enum(f.threat),
             incidents=tr("yes") if f.incidents else tr("no"))) + "<br>"
             + escape(tr("rep_fac_scores", ad=fmt_ad(r.aggregate_ad), cat=r.category or "—",
-                        c=r.consequence, l=r.likelihood, s=r.score) if f.sources else tr("empty_unranked")) + "</p>")
+                        c=r.consequence, l=r.likelihood, s=r.score) if is_ranked(f) else tr("empty_unranked")) + "</p>")
         if f.sources:
             out.append("<table class='grid' width='100%' cellspacing='0' cellpadding='3'><tr>" + "".join(
                 f"<th>{escape(tr(k))}</th>" for k in ("s_nuclide", "rep_act_ref", "s_ref_date", "rep_act_now",

@@ -18,6 +18,8 @@ from xml.etree import ElementTree as ET
 import numpy as np
 
 CLOSE_M = 50.0  # a line whose ends are this close is a closed contour
+# largest KML text read, directly or unpacked from a KMZ: a small KMZ can unpack to gigabytes
+MAX_KML_BYTES = 50 * 1024 * 1024
 PALETTE = ("#e03131", "#f08c00", "#fab005", "#2f9e44", "#1971c2", "#7048e8", "#c2255c")
 
 
@@ -99,6 +101,8 @@ def _find(el, name):
 
 
 def read_kml_bytes(data: bytes, name: str) -> Overlay:
+    if len(data) > MAX_KML_BYTES:
+        raise ValueError("the KML file is too large")
     root = ET.fromstring(data)
     styles = {}
     for st in _find(root, "Style"):
@@ -129,7 +133,9 @@ def read_kml_bytes(data: bytes, name: str) -> Overlay:
         in_polygon = set()  # rings that belong to a Polygon (outer or inner boundary)
         for poly in _find(pm, "Polygon"):
             in_polygon.update(id(r) for r in _find(poly, "LinearRing"))
-            rings = [_coords(c.text) for outer in _find(poly, "outerBoundaryIs") for c in _find(outer, "coordinates")]
+            # outer boundary and holes: the even-odd rule (analysis and drawing) leaves a hole out
+            rings = [_coords(c.text) for tag in ("outerBoundaryIs", "innerBoundaryIs")
+                     for boundary in _find(poly, tag) for c in _find(boundary, "coordinates")]
             rings = [r for r in rings if len(r) >= 3]
             if rings:
                 ov.shapes.append(Shape(pname, "area", rings, color, desc))
@@ -149,6 +155,14 @@ def read_kml_bytes(data: bytes, name: str) -> Overlay:
     return ov
 
 
+def _gj_line(points) -> list[tuple[float, float]]:
+    """(lon, lat) pairs of a GeoJSON position list, skipping malformed positions."""
+    if not isinstance(points, list):
+        return []
+    return [(float(p[0]), float(p[1])) for p in points
+            if isinstance(p, list) and len(p) >= 2 and all(isinstance(v, (int, float)) for v in p[:2])]
+
+
 def read_geojson(data: dict, name: str) -> Overlay:
     ov = Overlay(name, "geojson")
     feats = data["features"] if data.get("type") == "FeatureCollection" else [data]
@@ -157,18 +171,29 @@ def read_geojson(data: dict, name: str) -> Overlay:
         pname = str(props.get("name") or props.get("Name") or props.get("label") or "")
         color = str(props.get("color") or props.get("stroke") or "")
         t, c = g.get("type"), g.get("coordinates")
-        if t == "Polygon":
-            ov.shapes.append(Shape(pname, "area", [[tuple(p[:2]) for p in c[0]]], color))
+        if not isinstance(c, list) or not c:
+            continue  # empty or missing geometry: nothing to draw
+        if t == "Polygon":  # every ring: the first is the outline, the others are holes
+            rings = [r for r in (_gj_line(ring) for ring in c) if len(r) >= 3]
+            if rings:
+                ov.shapes.append(Shape(pname, "area", rings, color))
         elif t == "MultiPolygon":
-            ov.shapes.append(Shape(pname, "area", [[tuple(p[:2]) for p in poly[0]] for poly in c], color))
+            rings = [r for poly in c if isinstance(poly, list) for r in (_gj_line(ring) for ring in poly) if len(r) >= 3]
+            if rings:
+                ov.shapes.append(Shape(pname, "area", rings, color))
         elif t == "LineString":
-            pts = [tuple(p[:2]) for p in c]
-            closed = len(pts) >= 4 and _dist_m(pts[0], pts[-1]) <= CLOSE_M
-            ov.shapes.append(Shape(pname, "area" if closed else "line", [pts], color))
+            pts = _gj_line(c)
+            if len(pts) >= 2:
+                closed = len(pts) >= 4 and _dist_m(pts[0], pts[-1]) <= CLOSE_M
+                ov.shapes.append(Shape(pname, "area" if closed else "line", [pts], color))
         elif t == "MultiLineString":
-            ov.shapes.append(Shape(pname, "line", [[tuple(p[:2]) for p in line] for line in c], color))
+            lines = [ln for ln in (_gj_line(line) for line in c) if len(ln) >= 2]
+            if lines:
+                ov.shapes.append(Shape(pname, "line", lines, color))
         elif t == "Point":
-            ov.shapes.append(Shape(pname, "point", [[tuple(c[:2])]], color))
+            pts = _gj_line([c])
+            if pts:
+                ov.shapes.append(Shape(pname, "point", [pts], color))
     return ov
 
 
@@ -181,8 +206,14 @@ def read_file(path: Path) -> Overlay:
             kml = next((n for n in z.namelist() if n.lower().endswith(".kml")), None)
             if kml is None:
                 raise ValueError("no KML inside the KMZ")
-            ov = read_kml_bytes(z.read(kml), name)
+            if z.getinfo(kml).file_size > MAX_KML_BYTES:
+                raise ValueError("the KML inside the KMZ is too large")
+            with z.open(kml) as fh:  # the declared size can lie: never read past the limit
+                data = fh.read(MAX_KML_BYTES + 1)
+            ov = read_kml_bytes(data, name)
     elif suffix == ".kml":
+        if path.stat().st_size > MAX_KML_BYTES:
+            raise ValueError("the KML file is too large")
         ov = read_kml_bytes(path.read_bytes(), name)
     elif suffix in (".geojson", ".json"):
         ov = read_geojson(json.loads(path.read_text(encoding="utf-8")), name)

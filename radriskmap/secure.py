@@ -39,6 +39,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from .lock import replace_retrying
 from .login_state import LoginDelayedError as LoginDelayedError
 from .login_state import LoginLedger, LoginStateError
 
@@ -329,7 +330,7 @@ class SecureStore:
                 fh.write(MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes + ct)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp, self.path)
+            replace_retrying(tmp, self.path)
         except BaseException:
             if os.path.exists(tmp):
                 os.remove(tmp)

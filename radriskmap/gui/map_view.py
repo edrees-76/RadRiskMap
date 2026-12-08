@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPat
                                QToolTip)
 
 from .. import geo
-from ..core.model import Facility
+from ..core.model import Facility, is_ranked
 from ..core.risk import LEVEL_COLORS, LEVELS, FacilityRisk
 from . import theme
 from .i18n import language, level, tr
@@ -101,15 +101,15 @@ class _Marker(QGraphicsEllipseItem):
         super().__init__(-h, -h, MARKER_PX, MARKER_PX)
         self.facility_id = fac.id
         self.setPos(project(fac.lat, fac.lon))
-        self.setBrush(QColor(LEVEL_COLORS[risk.level] if fac.sources else "#868e96"))
+        self.setBrush(QColor(LEVEL_COLORS[risk.level] if is_ranked(fac) else "#868e96"))
         self.setPen(QPen(theme.color("marker_pen"), 1.2))
         self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
-        self.setZValue(10 + LEVELS.index(risk.level) if fac.sources else 9)
+        self.setZValue(10 + LEVELS.index(risk.level) if is_ranked(fac) else 9)
         self.setCursor(Qt.PointingHandCursor)
         cat = risk.category if risk.category else tr("category_none")
         self.setToolTip(f"<b>{fac.name}</b><br>{fac.city}<br>{tr('col_cat')}: {cat}<br>"
                         f"{tr('col_level')}: {level(risk.level)}")
-        if not fac.sources:
+        if not is_ranked(fac):
             self.setToolTip(f"<b>{fac.name}</b><br>{fac.city}<br>{tr('empty_unranked')}")
 
     def set_selected(self, on: bool) -> None:
@@ -685,7 +685,7 @@ class RiskMapView(QGraphicsView):
 
     # ---------------------------------------------------------------- data
     def set_facilities(self, items: list[tuple[Facility, FacilityRisk]]) -> None:
-        self._has_empty_facilities = any(not fac.sources for fac, _ in items)
+        self._has_empty_facilities = any(not is_ranked(fac) for fac, _ in items)
         for m in self._markers.values():
             self.scene().removeItem(m)
         self._markers.clear()

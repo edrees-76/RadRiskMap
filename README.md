@@ -11,7 +11,7 @@ that hold them, automatic IAEA categorization, a Farmer-curve risk assessment, a
 
 Methodology and roadmap: [`docs/DESIGN_ar.md`](docs/DESIGN_ar.md).
 
-## Features (v0.2)
+## Features (v0.4)
 
 - Facilities and sources register, held in an encrypted `.rrm` file (AES-256-GCM, per-user
   key wrapping with scrypt); users with administrator / analyst / viewer roles; an audit log.
@@ -72,7 +72,7 @@ and development ranges in `requirements-dev.txt` match `pyproject.toml`.
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.2.0.exe
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.4.0.exe
 ```
 
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
@@ -124,8 +124,10 @@ Names and other identifying fields remain; rounding is not anonymization. The
 stored register coordinates are unchanged.
 
 Facilities with no sources remain editable in the register, with neutral map
-markers and a “No sources” label. They have no operational risk rank and are omitted
-from risk charts and ranked exports. The approved numerical risk functions are
+markers and a “No sources on site” label. They have no operational risk rank and are omitted
+from risk charts and ranked exports. A facility whose only sources are lost or stolen is
+treated the same way (an open incident covers those sources). The Excel export writes
+such a facility as one row without source columns, and the import reads it back. The approved numerical risk functions are
 unchanged; the remaining empty/hypothetical-source scoring question is recorded as
 `TODO(methodology)` for committee direction.
 

@@ -53,3 +53,11 @@ class Facility:
 def held(sources: list[Source]) -> list[Source]:
     """Sources still at the facility: lost or stolen ones are no longer there."""
     return [s for s in sources if s.status not in MISSING_STATUS]
+
+
+def is_ranked(fac: Facility) -> bool:
+    """Whether the facility takes part in risk ranking: it still holds a source.
+
+    A facility whose only sources are lost or stolen has nothing on site to rank
+    (an open incident covers those), exactly like one with no sources at all."""
+    return bool(held(fac.sources))

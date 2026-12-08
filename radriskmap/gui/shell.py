@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QLine
                                QListWidgetItem, QMenu, QPushButton, QSizePolicy, QToolButton, QVBoxLayout,
                                QWidget)
 
+from ..core.model import is_ranked
 from . import theme
 from .i18n import level, tr
 
@@ -335,7 +336,7 @@ class CommandPalette(QDialog):
         if facs:
             self._header(tr("palette_facilities"))
             for f, r in facs:
-                lv = level(r.level) if f.sources else tr("no_sources")
+                lv = level(r.level) if is_ranked(f) else tr("no_sources")
                 it = QListWidgetItem(f"{f.name}  ·  {f.city or '—'}  ·  {lv}")
                 it.setData(Qt.UserRole, ("facility", f.id))
                 self.list.addItem(it)

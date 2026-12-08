@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from .core.model import Facility
+from .core.model import Facility, is_ranked
 from .core.risk import CORDONS, LEVEL_COLORS, FacilityRisk
 from .geo import sites
 from .safe_cells import csv_row
@@ -49,7 +49,7 @@ def _sites(lat: float, lon: float) -> dict:
 
 def ranked(items: list[tuple[Facility, FacilityRisk]]) -> list[tuple[Facility, FacilityRisk]]:
     """Operational priority list; empty register entries have no source risk to rank."""
-    return sorted((it for it in items if it[0].sources), key=lambda it: (-it[1].score, -it[1].aggregate_ad))
+    return sorted((it for it in items if is_ranked(it[0])), key=lambda it: (-it[1].score, -it[1].aggregate_ad))
 
 
 def _export_items(items, coordinate_decimals: int | None):
