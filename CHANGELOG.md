@@ -1,6 +1,34 @@
 # Changelog
 
-## v0.4.0 — Modern look (unreleased)
+## v0.5.0 — New look for the whole program (unreleased)
+
+### English
+
+- New colours, fonts and controls in light and dark, with a navy side bar; the counts sit beside the icons instead of covering them.
+- The risk level is a four-step gauge with its name, in the tables, the cards and the printed facility sheet, so it no longer depends on colour alone.
+- Home page: facilities by risk level, a follow-up table with one row per facility (reasons, due date, risk), a small map and the register figures. A figure opens the map with those facilities listed.
+- Map: list, map and details side by side; the details panel can be hidden. Two filters that work together replace the filter buttons. Edit, Delete and Zoom moved to the details panel.
+- Actions, inspection plan, incidents, quarterly review and report are pages opened from the side bar. The new report page previews the report and holds the PDF and data export buttons; Ctrl+P still saves the PDF directly.
+- Unsaved quarterly review text survives a change of theme, language or text size, and the program asks before it would be lost. The automatic lock is the exception: logging out from the lock screen drops it.
+- Log-in screen, forms, settings, administration and all the other windows share the same cards and labelled fields. The facility form shows the risk level while you type.
+- The main window fits a 1366 × 768 screen.
+- Manual: new pictures and steps in both languages. It wrongly said the PDF report asks for coordinate precision; the report always holds exact locations and serial numbers, and the manual now warns about it.
+- No change to the calculations, permissions or the database: the database stays at version 5.
+
+### العربية
+
+- ألوان وخطوط وعناصر تحكم جديدة في المظهرين الفاتح والداكن، وشريط جانبي كحلي، والأعداد بجانب الأيقونات بدل أن تغطيها.
+- مستوى الخطر مؤشر من أربع درجات مع اسمه في الجداول والبطاقات وورقة المنشأة المطبوعة، فلم يعد يعتمد على اللون وحده.
+- الصفحة الرئيسية: المنشآت حسب مستوى الخطر، وجدول متابعة بصف واحد لكل منشأة (الأسباب، والموعد، والخطر)، وخريطة صغيرة، وأرقام السجل. والنقر على رقم يفتح الخريطة وفيها قائمة تلك المنشآت.
+- الخريطة: القائمة والخريطة والتفاصيل جنباً إلى جنب، ويمكن إخفاء لوحة التفاصيل. وحلّت قائمتا تصفية تعملان معاً محل أزرار التصفية. وانتقلت أوامر التعديل والحذف والتكبير إلى لوحة التفاصيل.
+- الإجراءات وخطة التفتيش والحوادث والمراجعة الربعية والتقرير صفحات تُفتح من الشريط الجانبي. وصفحة التقرير الجديدة تعرض التقرير وفيها أزرار PDF وتصدير البيانات، ويبقى Ctrl+P لحفظ PDF مباشرة.
+- نص المراجعة الربعية غير المحفوظ يبقى عند تغيير المظهر أو اللغة أو حجم الخط، ويسأل البرنامج قبل أن يضيع. ويُستثنى القفل التلقائي: تسجيل الخروج من شاشة القفل يُسقطه.
+- شاشة الدخول والنماذج والإعدادات والإدارة وبقية النوافذ بالبطاقات والحقول نفسها. ونموذج المنشأة يعرض مستوى الخطر أثناء الكتابة.
+- النافذة الرئيسية تناسب شاشة 1366 × 768.
+- الدليل: صور وخطوات جديدة باللغتين. وكان يقول خطأً إن تقرير PDF يسأل عن دقة الإحداثيات؛ والتقرير يحوي دائماً المواقع الدقيقة والأرقام التسلسلية، وصار الدليل ينبّه إلى ذلك.
+- لا تغيير في الحسابات ولا الصلاحيات ولا قاعدة البيانات: تبقى بالإصدار 5.
+
+## v0.4.0 — Modern look (2026-12-26)
 
 ### English
 

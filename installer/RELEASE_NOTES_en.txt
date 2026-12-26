@@ -1,5 +1,22 @@
-RadRiskMap 0.4.0 - Release Notes
+RadRiskMap 0.5.0 - Release Notes
 ================================
+
+New in 0.5.0
+------------
+- New look for the whole program, light and dark: log-in screen, home page, map, forms, settings and
+  administration.
+- Home page: facilities by risk level, a follow-up table (what is due, and why), a small map and the
+  register figures. A click on a figure opens the map with those facilities listed.
+- Map: list, map and facility details side by side. Two filters that work together replace the row
+  of filter buttons. Edit, Delete and Zoom are in the details panel.
+- Actions, inspection plan, incidents, quarterly review and report open as pages from the side bar,
+  not as separate windows. The new report page previews the report before you save it.
+- The risk level is shown as a four-step gauge with its name, not by colour alone.
+- Facility form: grouped sections, and the risk level is shown while you type, before saving.
+- Fits a 1366 x 768 screen.
+- The user manual (Arabic and English) has new pictures and steps. It now warns that the PDF report
+  holds exact locations and serial numbers.
+- No change to the calculations, permissions or the database: files from 0.4 open as before.
 
 New in 0.4.0 (includes everything planned for 0.3)
 --------------------------------------------------
