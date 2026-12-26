@@ -13,7 +13,7 @@ from ..core.model import is_ranked
 from ..core.risk import LEVELS, RiskConfig, assess
 from . import theme
 from .i18n import enum, level, tr
-from .widgets import ResizableDialog, set_date_format
+from .widgets import ResizableDialog, SpinBox, set_date_format
 from .idle_lock import DEFAULT_MINUTES, SETTING_KEY, lock_minutes
 
 CONFIG_KEY = "risk_config"
@@ -38,7 +38,7 @@ def load_approval(db) -> dict:
 
 
 def _spin(value: int, lo: int = -3, hi: int = 5) -> QSpinBox:
-    sb = QSpinBox()
+    sb = SpinBox()
     sb.setLayoutDirection(Qt.LeftToRight)  # "-1", not "1-", in the Arabic interface
     sb.setRange(lo, hi)
     sb.setValue(int(value))

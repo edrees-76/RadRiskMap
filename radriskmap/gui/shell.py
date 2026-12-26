@@ -1,4 +1,4 @@
-"""Modern window shell (v0.4): navigation rail, top bar and the quick search (Ctrl+F).
+"""Modern window shell (v0.4, restyled in v0.5): navigation rail, top bar and the quick search (Ctrl+F).
 
 The shell only re-arranges what already exists: every button triggers one of the window's
 existing actions, so permissions, read-only mode and shortcuts keep working exactly as before.
@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QSizePolicy, QToolButton, QVBoxLayout,
@@ -24,7 +24,9 @@ ICON_FONT = "Segoe MDL2 Assets"
 GLYPH = {"home": "\ue80f", "map": "\ue826", "farmer": "\ue9d2", "actions": "\ue8fd", "plan": "\ue787",
          "emergency": "\ue7ba", "review": "\ue9f9", "report": "\ue8a5", "admin": "\ue7ef", "help": "\ue9ce",
          "search": "\ue721", "menu": "\ue712", "rail": "\ue700", "sun": "\ue706", "moon": "\ue708",
-         "user": "\ue77b"}
+         "user": "\ue77b", "add": "\ue710", "pin": "\ue707", "edit": "\ue70f", "delete": "\ue74d",
+         "zoom": "\ue71e", "fit": "\ue9a6", "export": "\uede1"}
+RAIL_COLOURS = ("rail_text", "rail_on", "rail_on", "rail_off")
 
 
 def plain(text: str) -> str:
@@ -32,13 +34,15 @@ def plain(text: str) -> str:
     return text.replace("&", "").rstrip(".").rstrip("…").strip()
 
 
-def icon(name: str, color: str | None = None, size: int = 22, badge: int = 0) -> QIcon:
-    """Icon drawn from the Windows icon font (with a red count ``badge``); empty when the font is missing."""
+def icon(name: str, color: str | None = None, size: int = 22, colours: tuple[str, str, str, str] | None = None) -> QIcon:
+    """Icon drawn from the Windows icon font; empty when the font is missing.
+
+    ``colours``: theme colours of the normal, hovered, checked and disabled icon."""
     if ICON_FONT not in QFontDatabase.families():
         return QIcon()
     result = QIcon()
-    for mode, key in ((QIcon.Normal, color or "text2"), (QIcon.Active, color or "text"),
-                      (QIcon.Selected, color or "primary"), (QIcon.Disabled, "line")):
+    keys = colours or (color or "text2", color or "text", color or "primary", "line")
+    for mode, key in zip((QIcon.Normal, QIcon.Active, QIcon.Selected, QIcon.Disabled), keys, strict=True):
         pm = QPixmap(size * 2, size * 2)
         pm.setDevicePixelRatio(2)
         pm.fill(Qt.transparent)
@@ -48,20 +52,6 @@ def icon(name: str, color: str | None = None, size: int = 22, badge: int = 0) ->
         p.setFont(f)
         p.setPen(QColor(theme.css(key)) if not key.startswith("#") else QColor(key))
         p.drawText(0, 0, size, size, Qt.AlignCenter, GLYPH[name])
-        if badge > 0:
-            text = str(badge) if badge < 100 else "99+"
-            r = size * 0.36
-            p.setRenderHint(QPainter.Antialiasing)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(theme.css("danger")))
-            w = r * 2 if len(text) == 1 else r * 2 + (len(text) - 1) * r * 0.7
-            p.drawRoundedRect(size - w, 0, w, r * 2, r, r)
-            bf = QFont("Segoe UI")
-            bf.setPixelSize(int(r * 1.45))
-            bf.setBold(True)
-            p.setFont(bf)
-            p.setPen(QColor(theme.css("on_danger")))
-            p.drawText(int(size - w), 0, int(w), int(r * 2), Qt.AlignCenter, text)
         p.end()
         result.addPixmap(pm, mode, QIcon.Off)
         if mode == QIcon.Selected:
@@ -88,6 +78,39 @@ def sub_menus(parent) -> list[QMenu]:
     return parent.findChildren(QMenu, options=Qt.FindDirectChildrenOnly)
 
 
+class RailButton(QToolButton):
+    """Rail button with a marker bar for the open page and a count beside (never over) its icon."""
+
+    count = 0
+    urgent = False
+
+    def paintEvent(self, ev) -> None:  # noqa: N802
+        super().paintEvent(ev)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        rtl = self.layoutDirection() == Qt.RightToLeft
+        if self.isChecked():
+            p.setBrush(theme.color("rail_on"))
+            p.drawRoundedRect(QRectF(self.width() - 4 if rtl else 0, self.height() * 0.22, 4, self.height() * 0.56), 2, 2)
+        if self.count > 0:
+            text = str(self.count) if self.count < 100 else "99+"
+            f = QFont("Segoe UI")
+            f.setPixelSize(11)
+            f.setBold(True)
+            p.setFont(f)
+            w = max(17, p.fontMetrics().horizontalAdvance(text) + 9)
+            # the icon is centred: the count starts just past its edge
+            x = self.width() / 2 - 11 - w if rtl else self.width() / 2 + 11
+            box = QRectF(min(max(x, 1), self.width() - w - 1), 3, w, 17)
+            p.setBrush(theme.color("danger" if self.urgent else "rail_on"))
+            p.drawRoundedRect(box, 8.5, 8.5)
+            p.setPen(theme.color("on_danger" if self.urgent else "rail") if self.urgent or not theme.is_dark()
+                     else QColor("#0b2a3f"))
+            p.drawText(box, Qt.AlignCenter, text)
+        p.end()
+
+
 class NavRail(QWidget):
     """Vertical navigation: page buttons (exclusive) on top, command buttons, then admin / help."""
 
@@ -103,7 +126,7 @@ class NavRail(QWidget):
         self.lay.setSpacing(2)
         self.pages = QButtonGroup(self)
         self.pages.setExclusive(True)
-        self.buttons: dict[str, QToolButton] = {}
+        self.buttons: dict[str, RailButton] = {}
         self._bottom_started = False
         self.compact = False
         # the system's logo on top (smaller when the rail is folded)
@@ -118,7 +141,7 @@ class NavRail(QWidget):
         # fold / unfold: icons only (narrow) or icons with their names
         self.toggle = QToolButton()
         self.toggle.setObjectName("RailToggle")
-        self.toggle.setIcon(icon("rail"))
+        self.toggle.setIcon(icon("rail", colours=RAIL_COLOURS))
         self.toggle.setIconSize(QSize(20, 20))
         self.toggle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.toggle.setMinimumHeight(36)
@@ -151,10 +174,11 @@ class NavRail(QWidget):
     def compactChanged(self, compact: bool) -> None:  # replaced by the window to remember the choice
         pass
 
-    def _button(self, key: str, text: str, tip: str = "") -> QToolButton:
-        b = QToolButton()
+    def _button(self, key: str, text: str, tip: str = "") -> RailButton:
+        b = RailButton()
+        b.setProperty("badge", 0)
         b.setText(text)
-        b.setIcon(icon(key))
+        b.setIcon(icon(key, colours=RAIL_COLOURS))
         b.setIconSize(QSize(22, 22))
         b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -192,12 +216,15 @@ class NavRail(QWidget):
         return b
 
     def set_badge(self, key: str, n: int) -> None:
-        """Red count on a button's icon (0 removes it); the count is also in the tooltip and name."""
+        """Count beside a button's icon (0 removes it), red for open incidents only; the count is
+        also in the tooltip and the accessible name."""
         b = self.buttons.get(key)
-        if b is None or b.property("badge") == n:
+        if b is None or b.count == n:
             return
+        b.count = n
         b.setProperty("badge", n)
-        b.setIcon(icon(key, badge=n))
+        b.urgent = key == "emergency"
+        b.update()
         base = b.property("base_tip") or b.toolTip()
         b.setProperty("base_tip", base)
         b.setToolTip(f"{base} — {n}" if n else base)
@@ -221,7 +248,7 @@ class TopBar(QWidget):
         lay.setSpacing(8)
         titles = QVBoxLayout()
         titles.setSpacing(0)
-        t = QLabel(tr("app_name"))
+        self.title = t = QLabel(tr("app_name"))
         t.setObjectName("AppTitle")
         st = QLabel(tr("app_subtitle"))
         st.setObjectName("AppSubtitle")
@@ -280,6 +307,9 @@ class TopBar(QWidget):
         self.user.setMenu(self.user_menu)
         self.user.setPopupMode(QToolButton.InstantPopup)
         lay.addWidget(self.user)
+
+    def set_page(self, name: str) -> None:
+        self.title.setText(name or tr("app_name"))
 
     def set_user(self, text: str) -> None:
         self.user.setText(text)

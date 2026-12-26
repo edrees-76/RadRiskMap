@@ -6,14 +6,14 @@ from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialogButtonBox,
-                               QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+                               QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
 
 from ..core.model import SECURITY_STATUS
 from . import theme
 from .i18n import enum, tr
-from .widgets import ResizableDialog, bulk_fill, set_date_format
+from .widgets import DoubleSpinBox, ResizableDialog, bulk_fill, set_date_format
 
 
 def _table(cols) -> QTableWidget:
@@ -47,7 +47,7 @@ class LocationDialog(ResizableDialog):
         mobiles = [i for i, s in enumerate(fac.sources) if s.mobile]
         if mobiles:
             self.source.setCurrentIndex(mobiles[0])
-        self.lat, self.lon = QDoubleSpinBox(), QDoubleSpinBox()
+        self.lat, self.lon = DoubleSpinBox(), DoubleSpinBox()
         for sb, v in ((self.lat, fac.lat), (self.lon, fac.lon)):
             sb.setDecimals(5)
             sb.setRange(0, 90 if sb is self.lat else 180)

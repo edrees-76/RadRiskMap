@@ -6,15 +6,15 @@ import csv
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QListWidget,
                                QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
 
 from ..core.model import SECURITY_STATUS, is_ranked, SETTINGS, THREAT_LEVELS
-from ..core.risk import LEVEL_COLORS, improvements, source_ad, what_if
-from . import theme
+from ..core.risk import improvements, source_ad, what_if
+from . import risk_gauge, theme
 from .i18n import enum, fmt_ad, level, tr
 from .widgets import ResizableDialog
 
@@ -29,9 +29,7 @@ def _combo(values, current) -> QComboBox:
 
 def _level_item(lv: str) -> QTableWidgetItem:
     it = QTableWidgetItem(level(lv))
-    it.setBackground(QBrush(QColor(LEVEL_COLORS[lv])))
-    it.setForeground(QBrush(QColor("#111111")))
-    it.setTextAlignment(Qt.AlignCenter)
+    risk_gauge.set_level(it, lv)
     return it
 
 
@@ -89,6 +87,7 @@ class WhatIfDialog(ResizableDialog):
         lay.addLayout(left, 1)
 
         self.result = QTableWidget(6, 3)
+        risk_gauge.install(self.result)
         self.result.setHorizontalHeaderLabels(["", tr("wi_now"), tr("wi_after")])
         self.result.setVerticalHeaderLabels([])
         self.result.verticalHeader().hide()
@@ -168,6 +167,7 @@ class WhatIfDialog(ResizableDialog):
         self.ranked = improvements([item for item in self.window.items if is_ranked(item[0])], self.cfg)
         cols = ("col_rank", "col_name", "col_level", "wi_score", "wi_secured", "wi_disused", "wi_both", "wi_gain")
         t = QTableWidget(len(self.ranked), len(cols))
+        risk_gauge.install(t)
         t.setHorizontalHeaderLabels([tr(c) for c in cols])
         t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         t.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
@@ -178,7 +178,7 @@ class WhatIfDialog(ResizableDialog):
                      QTableWidgetItem(str(m.now.score))]
             for res in (m.secured, m.disused_removed, m.both):
                 it = QTableWidgetItem(f"{res.score}  ({level(res.level)})")
-                it.setForeground(QBrush(QColor(LEVEL_COLORS[res.level]).darker(115 if theme.is_dark() else 140)))
+                it.setForeground(QBrush(theme.color("lv_" + res.level)))
                 cells.append(it)
             cells.append(QTableWidgetItem(f"−{m.best_gain}" if m.best_gain else "0"))
             for c, it in enumerate(cells):

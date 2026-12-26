@@ -705,8 +705,7 @@ STRINGS: dict[str, dict[str, str]] = {
                         "Sources: {n}<br>Aggregate A/D (today): <b>{ad}</b><br>"
                         "IAEA category: <b>{cat}</b><br><br>"
                         "Consequence C: <b>{c}</b> / 5<br>Likelihood L: <b>{l}</b> / 5<br>"
-                        "L + C = <b>{s}</b><br><br>Risk level: "
-                        "<span style='background:{color};padding:2px 8px;'>&nbsp;<b>{level}</b>&nbsp;</span>{pop}",
+                        "L + C = <b>{s}</b><br><br>Risk level: &nbsp;{level}{pop}",
         "confirm_delete": "Delete facility “{name}” and all its sources?",
         "confirm_demo": "Add the demo (fictional) facilities to the current database?",
         "demo_suffix": " (DEMO)",
@@ -1424,8 +1423,7 @@ STRINGS: dict[str, dict[str, str]] = {
                         "عدد المصادر: {n}<br>A/D التجميعي (اليوم): <b>{ad}</b><br>"
                         "فئة الوكالة الدولية: <b>{cat}</b><br><br>"
                         "درجة العواقب: <b>{c}</b> من 5<br>درجة الاحتمالية: <b>{l}</b> من 5<br>"
-                        "مجموع الدرجات: <b>{s}</b><br><br>مستوى الخطر: "
-                        "<span style='background:{color};padding:2px 8px;'>&nbsp;<b>{level}</b>&nbsp;</span>{pop}</div>",
+                        "مجموع الدرجات: <b>{s}</b><br><br>مستوى الخطر: &nbsp;{level}{pop}</div>",
         "confirm_delete": "حذف المنشأة «{name}» وجميع مصادرها؟",
         "confirm_demo": "إضافة المنشآت التجريبية (الوهمية) إلى قاعدة البيانات الحالية؟",
         "demo_suffix": " (تجريبي)",

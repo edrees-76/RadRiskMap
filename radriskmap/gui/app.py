@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
@@ -25,7 +25,7 @@ from .idle_lock import IdleLock
 from .facility_dialog import FacilityDialog
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
-from . import theme
+from . import risk_gauge, theme
 from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, ltr_dates, rtl_html, rtl_tables, level, pop_label,
                    set_language, sites_summary, tr)
 from .map_view import RiskMapView
@@ -129,6 +129,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         lv.addLayout(grid)
         self.table = QTableWidget(0, len(COLS))
         self.table.setHorizontalHeaderLabels([tr(c) for c in COLS])
+        # shown beside the name, so the level stays in view when the list is narrow
+        self.table.horizontalHeader().moveSection(COLS.index("col_level"), 2)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -142,6 +144,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.setToolTip(tr("table_tip"))
+        risk_gauge.install(self.table)
         # list and assessment share the height (drag the handle); the assessment scrolls
         list_split = QSplitter(Qt.Vertical)
         list_split.setChildrenCollapsible(False)
@@ -344,8 +347,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
                     if c not in (1, 2, 3):
                         it.setTextAlignment(Qt.AlignCenter)
                     if c == len(vals) - 1 and is_ranked(f):
-                        it.setBackground(QBrush(QColor(LEVEL_COLORS[risk.level])))
-                        it.setForeground(QBrush(QColor("#111111")))  # readable on the level colour in both themes
+                        risk_gauge.set_level(it, risk.level)
                     self.table.setItem(r, c, it)
         self.table.blockSignals(False)
         self.map.set_facilities(self.items)
@@ -508,8 +510,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         f, r = found
         esc = html.escape
         if is_ranked(f):
-            badge = (f"<span style='background:{LEVEL_COLORS[r.level]};color:#111;'>&nbsp;<b>{level(r.level)}</b>"
-                     f"&nbsp;</span> &nbsp;{tr('col_cat')}: <b>{r.category or tr('category_none')}</b>")
+            badge = (f"{risk_gauge.gauge_html(r.level)}<br>{tr('col_cat')}: <b>{r.category or tr('category_none')}</b>")
         else:
             badge = f"<b>{tr('empty_unranked')}</b>"
         insp = self.db.inspections(f.id)
@@ -602,8 +603,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             "details_text", name=html.escape(f.name), city=html.escape(f.city) or "—", type=enum(f.type),
             n=len(f.sources), ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("no_sources"),
             c=r.consequence if is_ranked(f) else "—", l=r.likelihood if is_ranked(f) else "—",
-            s=r.score if is_ranked(f) else "—", color=LEVEL_COLORS[r.level] if is_ranked(f) else "#868e96",
-            level=level(r.level) if is_ranked(f) else tr("empty_unranked"), pop=pop)
+            s=r.score if is_ranked(f) else "—",
+            level=risk_gauge.gauge_html(r.level) if is_ranked(f) else f"<b>{tr('empty_unranked')}</b>", pop=pop)
 
     def _surroundings_html(self, f: Facility) -> str:
         """Population, last inspection, sensitive sites and nearest responders."""

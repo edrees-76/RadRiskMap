@@ -1,4 +1,4 @@
-"""Light / dark appearance (v0.4 modern look: Fluent-style light, "operations centre" dark).
+"""Light / dark appearance (v0.5 look: ink-navy rail, quiet surfaces, strong colours only for risk).
 
 ``set_choice("light" | "dark" | "system")`` picks the theme ("system" follows the Windows app
 mode); ``apply(app)`` sets the Qt palette, and the custom-painted widgets (map, Farmer chart)
@@ -8,43 +8,62 @@ read their colours with :func:`color` / :func:`css`.  PDF reports always use the
 from __future__ import annotations
 
 from contextlib import contextmanager
+from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
 
 CHOICES = ("system", "light", "dark")
 SCALES = (100, 115, 130)  # text size, % of the normal 10 pt
+ASSETS = Path(__file__).with_name("assets")
+HEADING_FILE = "Cairo-ExtraBold.ttf"  # bundled, SIL Open Font License
+_heading = ""
 
 LIGHT = {
-    "sea": "#d6e9f5", "land": "#f6f1e4", "border": "#9a9384",
+    "sea": "#dbe6ec", "land": "#f8f6f0", "border": "#a9a498",
     "city": "#222222", "town": "#555555", "city_dot": "#444444", "town_dot": "#777777",
-    "grid": (40, 90, 140, 80), "tag_bg": (255, 255, 255, 200), "tag_fg": (30, 70, 110),
+    "grid": (40, 90, 120, 50), "tag_bg": (255, 255, 255, 200), "tag_fg": (30, 70, 110),
     "cross": (20, 20, 20, 110), "badge_bg": (255, 255, 255, 235), "badge_fg": (20, 20, 20),
     "badge_border": (120, 120, 120),
     "legend_bg": (255, 255, 255, 225), "legend_border": "#999999", "legend_fg": "#222222", "scale": "#222222",
     "marker_pen": "#333333", "marker_sel": "#000000",
     "chart_bg": "#ffffff", "chart_grid": (0, 0, 0, 40), "chart_axis": "#444444", "chart_point_pen": "#000000",
-    "panel_bg": "#fafafa", "panel_border": "#dddddd", "muted": "#5b6773", "accent": "#0B3D63",
-    "error": "#c92a2a", "note_bg": "#f3f6fa", "note_border": "#d5dbe1",
+    "panel_bg": "#ffffff", "panel_border": "#d8dfe4", "muted": "#566673", "accent": "#0b4a70",
+    "error": "#b3261e", "note_bg": "#f6f8f9", "note_border": "#d8dfe4",
     # interface surfaces (style sheet)
-    "bg": "#f3f5f8", "surface": "#ffffff", "surface2": "#f7f9fb", "line": "#e1e6ec", "text": "#1b2430",
-    "text2": "#5b6773", "primary": "#0f6cbd", "primary_hover": "#115ea3", "on_primary": "#ffffff",
-    "sel": "#e8f1fb", "danger": "#c4314b", "on_danger": "#ffffff", "rail": "#ffffff",
+    "bg": "#edf1f3", "surface": "#ffffff", "surface2": "#f6f8f9", "line": "#d8dfe4", "text": "#14222d",
+    "text2": "#566673", "primary": "#0b4a70", "primary_hover": "#0e5c8a", "on_primary": "#ffffff",
+    "sel": "#e3edf3", "danger": "#b3261e", "danger_hover": "#961f18", "on_danger": "#ffffff",
+    # navigation rail (dark in both modes)
+    "rail": "#0b2a3f", "rail_sel": "#1a425c", "rail_text": "#b4c8d5", "rail_on": "#ffffff", "rail_off": "#4a6678",
+    # risk levels as text, and the empty steps of the risk gauge
+    "lv_very_high": "#a61e1e", "lv_high": "#8f4700", "lv_medium": "#6b5600", "lv_low": "#1f6b36",
+    "gauge_off": "#d0d9df",
+    # status labels: background, text
+    "tone_danger_bg": "#fbe4e2", "tone_danger": "#a61e1e", "tone_warn_bg": "#fdf0d9", "tone_warn": "#7d4300",
+    "tone_info_bg": "#e0ecf4", "tone_info": "#0b4a70", "tone_ok_bg": "#e0f1e5", "tone_ok": "#1f6b36",
+    "tone_neutral_bg": "#eceff1", "tone_neutral": "#4b5a66",
 }
 DARK = {
-    "sea": "#0a1520", "land": "#16212e", "border": "#3d5168",
+    "sea": "#0d161d", "land": "#1a2933", "border": "#3d5361",
     "city": "#eceff2", "town": "#a9b0b8", "city_dot": "#d4d8dd", "town_dot": "#8b929a",
-    "grid": (120, 170, 220, 70), "tag_bg": (30, 34, 40, 215), "tag_fg": (170, 200, 235),
+    "grid": (140, 180, 205, 45), "tag_bg": (30, 34, 40, 215), "tag_fg": (170, 200, 235),
     "cross": (235, 235, 235, 110), "badge_bg": (36, 40, 47, 240), "badge_fg": (235, 237, 240),
     "badge_border": (110, 116, 126),
     "legend_bg": (36, 40, 47, 230), "legend_border": "#59606b", "legend_fg": "#e6e8eb", "scale": "#e6e8eb",
     "marker_pen": "#101214", "marker_sel": "#ffffff",
-    "chart_bg": "#111c2a", "chart_grid": (255, 255, 255, 40), "chart_axis": "#c8cdd3", "chart_point_pen": "#101214",
-    "panel_bg": "#16233a", "panel_border": "#243650", "muted": "#8fa1b5", "accent": "#5cc8ec",
-    "error": "#ff7b7b", "note_bg": "#16233a", "note_border": "#243650",
-    "bg": "#0b1420", "surface": "#111c2a", "surface2": "#16233a", "line": "#22344c", "text": "#e6edf5",
-    "text2": "#8fa1b5", "primary": "#22b8e0", "primary_hover": "#4cc9ec", "on_primary": "#04121c",
-    "sel": "#16334a", "danger": "#e5484d", "on_danger": "#ffffff", "rail": "#0e1826",
+    "chart_bg": "#14212b", "chart_grid": (255, 255, 255, 40), "chart_axis": "#c8cdd3", "chart_point_pen": "#101214",
+    "panel_bg": "#14212b", "panel_border": "#273946", "muted": "#93a7b5", "accent": "#7cc0e4",
+    "error": "#ff8a80", "note_bg": "#192934", "note_border": "#273946",
+    "bg": "#0d161d", "surface": "#14212b", "surface2": "#192934", "line": "#273946", "text": "#e4edf3",
+    "text2": "#93a7b5", "primary": "#7cc0e4", "primary_hover": "#9bd0ec", "on_primary": "#06202f",
+    "sel": "#1b3646", "danger": "#c93a34", "danger_hover": "#b02f2a", "on_danger": "#ffffff",
+    "rail": "#081219", "rail_sel": "#17303f", "rail_text": "#93a9b8", "rail_on": "#ffffff", "rail_off": "#3c5260",
+    "lv_very_high": "#ff9b94", "lv_high": "#ffb871", "lv_medium": "#f2dc66", "lv_low": "#7fd696",
+    "gauge_off": "#3a5060",
+    "tone_danger_bg": "#4a2022", "tone_danger": "#ffb0aa", "tone_warn_bg": "#46320f", "tone_warn": "#ffca80",
+    "tone_info_bg": "#1b3a4d", "tone_info": "#9bd0ec", "tone_ok_bg": "#173a25", "tone_ok": "#8fdca4",
+    "tone_neutral_bg": "#263844", "tone_neutral": "#b3c3ce",
 }
 
 _choice = "system"
@@ -145,20 +164,33 @@ def palette() -> QPalette:
     return p
 
 
+def heading_font() -> str:
+    """Family of the headings and big figures: the bundled Cairo, or Segoe UI if it cannot be loaded.
+
+    Windows names the family "Cairo ExtraBold", other font back ends "Cairo" with that weight."""
+    global _heading
+    if not _heading:
+        names = QFontDatabase.applicationFontFamilies(QFontDatabase.addApplicationFont(str(ASSETS / HEADING_FILE)))
+        _heading = max(names, key=len, default="Segoe UI")
+    return _heading
+
+
 def style_sheet() -> str:
     """Application style sheet: rounded surfaces, quiet borders, one accent colour.
 
-    Spin boxes, combo boxes and check boxes are deliberately left out: styling them makes Qt drop
-    their arrows and ticks; the Fusion style draws them in the theme colours from the palette."""
+    Styled combo, spin and check boxes lose Qt's own arrows and ticks, so theirs come from the
+    assets folder."""
     v = {k: css(k) for k in ("bg", "surface", "surface2", "line", "text", "text2", "primary", "primary_hover",
-                             "on_primary", "sel", "danger", "on_danger", "rail")}
-    v.update(pt9=pt(9), pt12=pt(12), pt15=pt(15), pt20=pt(20))
+                             "on_primary", "sel", "danger", "danger_hover", "on_danger", "rail", "rail_sel",
+                             "rail_text", "rail_on", "rail_off")}
+    v.update(pt9=pt(9), pt11=pt(11), pt12=pt(12), pt15=pt(15), pt20=pt(20), heading=heading_font(),
+             assets=ASSETS.as_posix(), mode="dark" if is_dark() else "light")
     return """
 QMainWindow, QDialog {{ background: {bg}; }}
 QToolTip {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 6px; padding: 4px 8px; }}
 QPushButton {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 6px;
               padding: 5px 14px; min-height: 18px; }}
-QPushButton:hover {{ border-color: {primary}; }}
+QPushButton:hover {{ border-color: {text2}; background: {surface2}; }}
 QPushButton:pressed {{ background: {sel}; }}
 QPushButton:default {{ background: {primary}; color: {on_primary}; border-color: {primary}; }}
 QPushButton:default:hover {{ background: {primary_hover}; }}
@@ -166,10 +198,35 @@ QPushButton:disabled {{ color: {text2}; background: {surface2}; border-color: {l
 QPushButton:flat {{ border: none; background: transparent; }}
 QPushButton:flat:hover {{ background: {sel}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser {{
-    background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 6px; padding: 3px 6px;
+    background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 7px; padding: 5px 8px;
     selection-background-color: {primary}; selection-color: {on_primary}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{
     border: 1px solid {primary}; }}
+QComboBox, QAbstractSpinBox {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 7px;
+    padding: 4px 8px; min-height: 18px; selection-background-color: {primary}; selection-color: {on_primary}; }}
+QComboBox:hover, QAbstractSpinBox:hover {{ border-color: {text2}; }}
+QComboBox:focus, QComboBox:on, QAbstractSpinBox:focus {{ border-color: {primary}; }}
+QComboBox:disabled, QAbstractSpinBox:disabled {{ color: {text2}; background: {surface2}; }}
+QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {{ border: none; width: 24px; }}
+QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow {{
+    image: url("{assets}/chevron_down.png"); width: 12px; height: 12px; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ border: none; background: transparent; width: 20px; }}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {sel}; border-radius: 4px; }}
+QAbstractSpinBox::up-arrow {{ image: url("{assets}/chevron_up.png"); width: 10px; height: 10px; }}
+QAbstractSpinBox::down-arrow {{ image: url("{assets}/chevron_down.png"); width: 10px; height: 10px; }}
+QTableView QComboBox, QTableView QAbstractSpinBox, QTableView QLineEdit {{ border-radius: 3px; padding: 1px 6px; }}
+QCheckBox::indicator, QGroupBox::indicator, QAbstractItemView::indicator {{ width: 14px; height: 14px;
+    border: 1px solid {text2}; border-radius: 4px; background: {surface}; }}
+QCheckBox::indicator:hover, QCheckBox::indicator:focus {{ border-color: {primary}; }}
+QCheckBox::indicator:checked, QGroupBox::indicator:checked, QAbstractItemView::indicator:checked {{
+    background: {primary}; border-color: {primary}; image: url("{assets}/check_{mode}.png"); }}
+QCheckBox::indicator:disabled {{ border-color: {line}; background: {surface2}; }}
+QCheckBox::indicator:checked:disabled {{ background: {text2}; }}
+QRadioButton::indicator {{ width: 14px; height: 14px; border: 1px solid {text2}; border-radius: 8px;
+    background: {surface}; }}
+QRadioButton::indicator:hover {{ border-color: {primary}; }}
+QRadioButton::indicator:checked {{ width: 6px; height: 6px; border: 5px solid {primary}; }}
+QRadioButton::indicator:disabled {{ border-color: {line}; }}
 QComboBox QAbstractItemView {{ background: {surface}; border: 1px solid {line}; selection-background-color: {sel};
                                selection-color: {text}; }}
 QTableView, QTreeView, QListView {{ background: {surface}; alternate-background-color: {surface2}; color: {text};
@@ -209,34 +266,40 @@ QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QLabel {{ color: {text}; background: transparent; }}
 /* modern shell */
-#NavRail {{ background: {rail}; border-left: 1px solid {line}; border-right: 1px solid {line}; }}
-#NavRail QToolButton {{ background: transparent; color: {text2}; border: none; border-radius: 8px;
+#NavRail {{ background: {rail}; }}
+#NavRail QToolButton {{ background: transparent; color: {rail_text}; border: none; border-radius: 8px;
                         padding: 6px 2px; font-size: {pt9}; }}
-#NavRail QToolButton:hover {{ background: {sel}; color: {text}; }}
-#NavRail QToolButton:checked {{ background: {sel}; color: {primary}; font-weight: 600; }}
-#NavRail QToolButton:disabled {{ color: {line}; }}
-#RailBrand {{ color: {primary}; font-weight: 700; }}
+#NavRail QToolButton:hover {{ background: {rail_sel}; color: {rail_on}; }}
+#NavRail QToolButton:focus {{ border: 1px solid {rail_text}; }}
+#NavRail QToolButton:checked {{ background: {rail_sel}; color: {rail_on}; font-weight: 600; }}
+#NavRail QToolButton:disabled {{ color: {rail_off}; }}
 #TopBar {{ background: {surface}; border-bottom: 1px solid {line}; }}
-#AppTitle {{ font-size: {pt15}; font-weight: 700; color: {text}; }}
+#AppTitle {{ font-family: "{heading}"; font-weight: 800; font-size: {pt15}; color: {text}; }}
+#Heading {{ font-family: "{heading}"; font-weight: 800; font-size: {pt11}; color: {text}; }}
 #AppSubtitle {{ color: {text2}; }}
-#SearchButton {{ background: {bg}; color: {text2}; border: 1px solid {line}; border-radius: 16px;
+#SearchButton {{ background: {surface2}; color: {text2}; border: 1px solid {line}; border-radius: 8px;
                  padding: 6px 16px; text-align: left; }}
-#SearchButton:hover {{ border-color: {primary}; }}
-#EmergencyButton {{ background: {danger}; color: {on_danger}; border: none; border-radius: 16px;
-                    padding: 6px 16px; font-weight: 600; }}
-#EmergencyButton:hover {{ background: {danger}; border: 2px solid {text}; }}
+#SearchButton:hover {{ border-color: {text2}; }}
+#EmergencyButton {{ background: {danger}; color: {on_danger}; border: none; border-radius: 8px;
+                    padding: 7px 16px; font-weight: 600; }}
+#EmergencyButton:hover {{ background: {danger_hover}; }}
+#EmergencyButton:focus {{ border: 2px solid {text}; }}
 #EmergencyButton:disabled {{ background: {surface2}; color: {text2}; }}
-#TopIcon, #UserChip {{ background: transparent; color: {text}; border: 1px solid transparent; border-radius: 16px;
-                       padding: 3px 10px; }}
+#TopIcon, #UserChip {{ background: transparent; color: {text}; border: 1px solid transparent; border-radius: 8px;
+                       padding: 5px 10px; }}
 #TopIcon:hover, #UserChip:hover {{ background: {sel}; }}
 #UserChip::menu-indicator {{ image: none; width: 0; }}
+QScrollArea {{ border: none; }}
 #Card {{ background: {surface}; border: 1px solid {line}; border-radius: 10px; }}
+#PrimaryCommand {{ background: {primary}; color: {on_primary}; font-weight: 600; }}
+#PrimaryCommand:hover {{ background: {primary_hover}; }}
+#PrimaryCommand:disabled {{ background: {surface2}; color: {text2}; }}
 #Card:hover {{ border-color: {primary}; }}
-#Chip {{ background: {surface}; color: {text2}; border: 1px solid {line}; border-radius: 12px; padding: 2px 10px;
-         min-height: 16px; font-size: {pt9}; }}
-#Chip:hover {{ border-color: {primary}; color: {text}; }}
+#Chip {{ background: {surface}; color: {text2}; border: 1px solid {line}; border-radius: 7px; padding: 3px 9px;
+         min-height: 18px; font-size: {pt9}; }}
+#Chip:hover {{ border-color: {text2}; color: {text}; }}
 #Chip:checked {{ background: {sel}; color: {primary}; border-color: {primary}; font-weight: 600; }}
-#CardValue {{ font-size: {pt20}; font-weight: 700; }}
+#CardValue {{ font-family: "{heading}"; font-weight: 800; font-size: {pt20}; }}
 #CardTitle {{ color: {text2}; }}
 #Palette {{ background: {surface}; border: 1px solid {line}; border-radius: 12px; }}
 #Palette QLineEdit {{ border: none; border-bottom: 1px solid {line}; border-radius: 0; padding: 10px 12px;

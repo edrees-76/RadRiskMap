@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QDateTime, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QTextDocument
+from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
@@ -22,15 +22,15 @@ from .. import __version__
 from ..core.model import MISSING_STATUS, SOURCE_STATUS, Facility, held
 from ..core.nuclides import NUCLIDES
 from ..core.risk import CORDONS
-from . import theme
+from . import risk_gauge, theme
 from .export_dialog import ExportOptionsDialog
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
 from .i18n import enum, is_rtl, language, rtl_html, tr
-from .widgets import ResizableDialog, bulk_fill, set_date_format
+from .widgets import DoubleSpinBox, ResizableDialog, bulk_fill, set_date_format
 
-BANNER_BG = "#c92a2a"
+BANNER_BG = "#a92a25"
 
 _T = {
     "en": {
@@ -200,7 +200,7 @@ def card_html(inc) -> str:
 
 
 def _coord_spin(lo: float, hi: float) -> QDoubleSpinBox:
-    s = QDoubleSpinBox()
+    s = DoubleSpinBox()
     s.setDecimals(5)
     s.setRange(lo, hi)
     s.setSingleStep(0.001)
@@ -570,6 +570,7 @@ class IncidentsDialog(ResizableDialog):
         self.resize(1000, 520)
         lay = QVBoxLayout(self)
         self.table = QTableWidget(0, len(self.COLS))
+        risk_gauge.install(self.table)
         self.table.setHorizontalHeaderLabels([t(c) for c in self.COLS])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -611,8 +612,7 @@ class IncidentsDialog(ResizableDialog):
                 for c, v in enumerate(vals):
                     it = QTableWidgetItem(v)
                     if inc["state"] == "open" and c == 1:
-                        it.setForeground(QBrush(QColor("#ffffff")))
-                        it.setBackground(QBrush(QColor(BANNER_BG)))
+                        risk_gauge.set_tone(it, "danger")
                     self.table.setItem(r, c, it)
         target = next((i for i, inc in enumerate(self.rows) if inc["id"] == select), 0 if self.rows else -1)
         if target >= 0:
@@ -680,14 +680,19 @@ class EmergencyBanner(QFrame):
         self.setObjectName("emergency_banner")
         self.setStyleSheet(f"QFrame#emergency_banner {{ background:{BANNER_BG}; }}"
                            "QFrame#emergency_banner QLabel { color:white; font-weight:bold; }"
-                           "QFrame#emergency_banner QPushButton { background:white; color:#c92a2a;"
-                           " font-weight:bold; border-radius:3px; padding:3px 10px; }")
+                           "QFrame#emergency_banner QPushButton { background:transparent; color:white;"
+                           " border:1px solid rgba(255,255,255,150); border-radius:7px; padding:5px 12px; }"
+                           "QFrame#emergency_banner QPushButton:hover { background:rgba(255,255,255,40); }"
+                           "QFrame#emergency_banner QPushButton:focus { border:2px solid white; }"
+                           "QFrame#emergency_banner QPushButton#banner_first { background:white; color:#8e1f1b;"
+                           " font-weight:bold; }")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(10, 5, 10, 5)
         self.label = QLabel()
         self.label.setWordWrap(True)
         lay.addWidget(self.label, 1)
         self.b_map = QPushButton(t("b_map"))
+        self.b_map.setObjectName("banner_first")
         self.b_response = QPushButton(t("b_response"))
         self.b_sheet = QPushButton(t("b_sheet"))
         self.b_register = QPushButton(t("b_register"))

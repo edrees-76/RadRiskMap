@@ -650,7 +650,7 @@ class RiskMapView(QGraphicsView):
                     break
 
     def _legend_rect(self) -> QRectF:
-        w, h, pad = 170, 22 + 20 * (len(LEVELS) + self._has_empty_facilities), 10
+        w, h, pad = 170, 28 + 20 * (len(LEVELS) + self._has_empty_facilities), 10
         if self._layers["population"]:
             h += 52
         if self._layers["sites"]:

@@ -4,7 +4,6 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
@@ -19,8 +18,9 @@ from ..core.validate import ValidationError, validate_facility
 from .. import geo
 from ..geo.population import suggested_setting
 from . import theme
-from .i18n import enum, fmt_ad, fmt_pop, language, level, tr
-from .widgets import ResizableDialog, set_date_format
+from .i18n import enum, fmt_ad, fmt_pop, language, tr
+from .risk_gauge import gauge_html
+from .widgets import DoubleSpinBox, ResizableDialog, set_date_format
 
 COLS = ("s_nuclide", "s_activity", "s_unit", "s_ref_date", "s_form", "s_mobile", "s_serial",
         "s_status", "s_now")
@@ -41,7 +41,7 @@ class FacilityDialog(ResizableDialog):
         self.cfg = cfg
         self.fac = fac or Facility(name="", lat=32.9, lon=13.2)
         self.setWindowTitle(tr("dlg_edit") if fac and fac.id else tr("dlg_new"))
-        self.resize(980, 640)
+        self.resize(980, 720)
         lay = QVBoxLayout(self)
 
         top = QHBoxLayout()
@@ -99,7 +99,8 @@ class FacilityDialog(ResizableDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.verticalHeader().setDefaultSectionSize(32)
+        self.table.setMinimumHeight(118)  # the heading and at least two sources stay in view
         v3.addWidget(self.table)
         btns = QHBoxLayout()
         add = QPushButton(tr("btn_add_source"))
@@ -142,7 +143,7 @@ class FacilityDialog(ResizableDialog):
 
     # ------------------------------------------------------------- widgets
     def _coord(self, v) -> QDoubleSpinBox:
-        sb = QDoubleSpinBox()
+        sb = DoubleSpinBox()
         sb.setDecimals(5)
         sb.setRange(0, 180)  # Libya range is checked on OK
         sb.setSingleStep(0.001)
@@ -160,7 +161,7 @@ class FacilityDialog(ResizableDialog):
         nuc.completer().setFilterMode(Qt.MatchContains)
         nuc.completer().setCaseSensitivity(Qt.CaseInsensitive)
         nuc.setCurrentText(s.nuclide)
-        act = QDoubleSpinBox()
+        act = DoubleSpinBox()
         act.setDecimals(4)
         act.setRange(0, 1e7)
         act.setValue(s.activity)
@@ -245,12 +246,10 @@ class FacilityDialog(ResizableDialog):
             return
         self.preview.setText(tr("preview_text", ad=fmt_ad(risk.aggregate_ad),
                                 cat=risk.category or tr("category_none"), c=risk.consequence,
-                                l=risk.likelihood, s=risk.score, level=level(risk.level)))
-        col = QColor(LEVEL_COLORS[risk.level])
+                                l=risk.likelihood, s=risk.score, level=gauge_html(risk.level)))
         side = "right" if language() == "ar" else "left"
         self.preview.setStyleSheet(
-            f"background:rgba({col.red()},{col.green()},{col.blue()},60);"
-            f"border-{side}:6px solid {col.name()}; padding:6px;")
+            f"background:{theme.css('surface2')}; border-{side}:4px solid {LEVEL_COLORS[risk.level]}; padding:8px;")
 
     def _update_pop_hint(self, *_) -> None:
         lat, lon = self.lat.value(), self.lon.value()

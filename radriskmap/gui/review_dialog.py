@@ -14,7 +14,7 @@ from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
-                               QPushButton, QSpinBox, QSplitter, QTextBrowser, QVBoxLayout, QWidget)
+                               QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..core.model import PENDING_ACTION, held
@@ -23,7 +23,7 @@ from ..core.risk import LEVEL_COLORS, LEVELS
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, level, ltr_dates, rtl_html, tr
-from .widgets import ResizableDialog, set_date_format
+from .widgets import ResizableDialog, SpinBox, set_date_format
 
 LIST_MAX = 15  # facilities / actions listed by name in each section
 
@@ -253,7 +253,7 @@ class ReviewDialog(ResizableDialog):
         top = QHBoxLayout()
         y, q = default_quarter(self.today)
         top.addWidget(QLabel(t("year")))
-        self.year = QSpinBox()
+        self.year = SpinBox()
         self.year.setRange(2020, self.today.year + 1)
         self.year.setValue(y)
         self.year.setLayoutDirection(Qt.LeftToRight)

@@ -11,13 +11,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QFormLayout, QHBoxLayout,
                                QLabel, QVBoxLayout, QWidget)
 
 from ..core.nuclides import NUCLIDES, UNITS, decay_corrected, get_nuclide, to_tbq
 from ..core.risk import category_for
 from .i18n import is_rtl, language, rtl_html
-from .widgets import set_date_format
+from .widgets import DoubleSpinBox, set_date_format
 
 CI_TBQ = UNITS["Ci"]
 # lower A/D bound of categories 1-4 (RS-G-1.9); category 5 is below 0.01
@@ -264,7 +264,7 @@ class CategoryCalculator(QWidget):
         self.nuclide.setInsertPolicy(QComboBox.NoInsert)
         self.nuclide.completer().setCompletionMode(QCompleter.PopupCompletion)
         self.nuclide.completer().setFilterMode(Qt.MatchContains)
-        self.activity = QDoubleSpinBox()
+        self.activity = DoubleSpinBox()
         self.activity.setLayoutDirection(Qt.LeftToRight)
         self.activity.setDecimals(6)
         self.activity.setRange(0, 1e9)
