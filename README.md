@@ -72,7 +72,7 @@ and development ranges in `requirements-dev.txt` match `pyproject.toml`.
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.4.0.exe
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.5.0.exe
 ```
 
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
