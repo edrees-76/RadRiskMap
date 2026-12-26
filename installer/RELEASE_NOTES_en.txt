@@ -9,6 +9,7 @@ New in 0.5.0
   register figures. A click on a figure opens the map with those facilities listed.
 - Map: list, map and facility details side by side. Two filters that work together replace the row
   of filter buttons. Edit, Delete and Zoom are in the details panel.
+- The map zooms and moves at once, also with a large register. New + and - buttons on the map.
 - Actions, inspection plan, incidents, quarterly review and report open as pages from the side bar,
   not as separate windows. The new report page previews the report before you save it.
 - The risk level is shown as a four-step gauge with its name, not by colour alone.

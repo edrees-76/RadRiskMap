@@ -41,6 +41,8 @@ def _render_images(items, cfg: RiskConfig, overlays=None):
     m.set_facilities(items)
     m.set_overlays(overlays or [])
     m.fit_country()
+    for b in (m.home_button, m.zoom_in_button, m.zoom_out_button):
+        b.hide()  # they do nothing on paper
     map_img = m.grab().toImage()
     f = FarmerChart()
     f.resize(1000, 650)

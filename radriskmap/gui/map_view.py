@@ -6,10 +6,12 @@ cordon radius in metres can be drawn directly (with a cos(lat) correction).
 from __future__ import annotations
 
 import math
+import time
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+import numpy as np
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
@@ -21,7 +23,7 @@ from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPat
 from .. import geo
 from ..core.model import Facility, is_ranked
 from ..core.risk import LEVEL_COLORS, LEVELS, FacilityRisk
-from . import theme
+from . import road_layer, theme
 from .i18n import language, level, tr
 
 M_PER_DEG = 111_320.0
@@ -31,11 +33,12 @@ COS0 = math.cos(math.radians(LAT0))
 MARKER_PX = 14
 HIT_PX = 30  # the mouse catches a facility within this diameter (the dot stays MARKER_PX)
 LAYERS = ("cities", "grid", "roads", "population", "sites", "mobile")
-# road classes (geo/roads.CLASSES order): colour, width, smallest scale (scene px per metre) shown
-# below this scale (scene px per metre, ~650 m per pixel: the whole country or a region) roads
-# are drawn 1 px wide: wider antialiased strokes of the whole network take ~0.5 s per redraw
-ROAD_THIN_SCALE = 0.0015
+ZOOM_STEP = 1.25  # one notch of the wheel, or one click on + / -
+SCALE_RANGE = (1e-5, 5.0)  # whole country ... ~0.2 m per pixel
+SETTLE_MS = 70  # the map is drawn again this long after the last zoom or drag step
 ZOOM_RADIUS_M = 1000  # zoom to a facility: about 1 km around it (the population radius)
+# road classes (geo/roads.CLASSES order): colour, width, smallest scale (scene px per metre) shown.
+# Only the coarsest level of detail (road_layer) ignores the width and draws them 1 px wide.
 ROAD_STYLE = (("#e8590c", 2.2, 0), ("#f08c00", 1.8, 0), ("#f59f00", 1.4, 0),
               ("#fab005", 1.1, 0.0004), ("#adb5bd", 0.9, 0.002), ("#adb5bd", 0.8, 0.002))
 ROAD_STYLE_DARK = (("#ff922b", 2.2, 0), ("#ffa94d", 1.8, 0), ("#ffc078", 1.4, 0),
@@ -78,8 +81,8 @@ def dms(v: float) -> str:
     return f"{d}°{m:02d}′{sec:04.1f}″"
 
 
-def _home_icon() -> QIcon:
-    """Four corner brackets around a dot: "show the whole country"."""
+def _map_icon(kind: str) -> QIcon:
+    """"home": four corner brackets around a dot (the whole country); "in" / "out": plus / minus."""
     size = 64
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
@@ -87,12 +90,39 @@ def _home_icon() -> QIcon:
     p.setRenderHint(QPainter.Antialiasing)
     colour = QColor("#c9ced6") if theme.is_dark() else QColor("#2b3440")
     p.setPen(QPen(colour, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    if kind != "home":
+        p.drawLine(12, 32, 52, 32)
+        if kind == "in":
+            p.drawLine(32, 12, 32, 52)
+        p.end()
+        return QIcon(pm)
     for x0, y0, dx, dy in ((8, 8, 1, 1), (56, 8, -1, 1), (8, 56, 1, -1), (56, 56, -1, -1)):
         p.drawPolyline([QPointF(x0, y0 + 16 * dy), QPointF(x0, y0), QPointF(x0 + 16 * dx, y0)])
     p.setBrush(colour)
     p.drawEllipse(QPointF(32, 32), 7, 7)
     p.end()
     return QIcon(pm)
+
+
+# a 14 px dot is hard to hit: hover, click and right-click use a wider circle around it
+_HIT_RECT = QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX)
+_HIT_SHAPE = QPainterPath()
+_HIT_SHAPE.addEllipse(_HIT_RECT)
+
+
+class _RoadItem(QGraphicsPathItem):
+    """Roads are never clicked: without a shape, looking for the item under the mouse skips them
+    (outlining the network for that took ~0.3 s per mouse move)."""
+
+    def __init__(self, path: QPainterPath, margin_m: float):
+        super().__init__(path)
+        self._bounds = path.controlPointRect().adjusted(-margin_m, -margin_m, margin_m, margin_m)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        return self._bounds  # Qt would take it from the shape
+
+    def shape(self) -> QPainterPath:
+        return QPainterPath()
 
 
 class _Marker(QGraphicsEllipseItem):
@@ -115,14 +145,11 @@ class _Marker(QGraphicsEllipseItem):
     def set_selected(self, on: bool) -> None:
         self.setPen(QPen(theme.color("marker_sel"), 3.0) if on else QPen(theme.color("marker_pen"), 1.2))
 
-    # a 14 px dot is hard to hit: hover, click and right-click use a wider circle around it
     def boundingRect(self) -> QRectF:  # noqa: N802
-        return super().boundingRect().united(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
+        return _HIT_RECT  # larger than the dot and its outline
 
     def shape(self) -> QPainterPath:
-        path = QPainterPath()
-        path.addEllipse(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
-        return path
+        return _HIT_SHAPE
 
 
 INCIDENT_COLOR = "#e03131"
@@ -145,12 +172,10 @@ class _IncidentMarker(QGraphicsEllipseItem):
         self.setZValue(40)  # above every facility
 
     def boundingRect(self) -> QRectF:  # noqa: N802
-        return super().boundingRect().united(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
+        return _HIT_RECT
 
     def shape(self) -> QPainterPath:
-        path = QPainterPath()
-        path.addEllipse(QRectF(-HIT_PX / 2, -HIT_PX / 2, HIT_PX, HIT_PX))
-        return path
+        return _HIT_SHAPE
 
 
 class RiskMapView(QGraphicsView):
@@ -166,10 +191,11 @@ class RiskMapView(QGraphicsView):
         self.setScene(QGraphicsScene(self))
         self.setRenderHint(QPainter.Antialiasing)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setInteractive(False)  # clicks, cards and the cursor are handled here, not by the items
         self.setFrameShape(QGraphicsView.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # moved by dragging
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setTransformationAnchor(QGraphicsView.NoAnchor)  # see _zoom_step
         self.setBackgroundBrush(theme.color("sea"))
         self.setMouseTracking(True)
         # the legend / scale bar are drawn in viewport pixels; partial blits would smear them
@@ -190,9 +216,20 @@ class RiskMapView(QGraphicsView):
         self._city_dots: list[QGraphicsEllipseItem] = []
         self._land_rect = QRectF()
         # the scene is drawn once into a pixmap per view position; mouse moves only redraw the
-        # crosshair / legend on top of it (a full redraw of the roads takes ~0.5 s)
+        # crosshair / legend on top of it
         self._cache: QPixmap | None = None
         self._cache_key = None
+        self._cache_dirty = False  # the scene changed since the pixmap was drawn
+        self._cache_transform = QTransform()  # scene -> viewport when it was drawn
+        self._cache_time = 0.0  # when it was drawn, and how long that took (seconds)
+        self._cache_cost = 0.0
+        # while zooming or dragging, that pixmap is moved and stretched to follow the mouse at once;
+        # the map is drawn again when the movement pauses
+        self._moving = False
+        self._settle_timer = QTimer(self)
+        self._settle_timer.setSingleShot(True)
+        self._settle_timer.setInterval(SETTLE_MS)
+        self._settle_timer.timeout.connect(self._settle)
         self._no_foreground = False
         # full facility card shown on hover; set by the main window (it knows inspections etc.)
         self.card_provider: Callable[[int], str] | None = None
@@ -204,20 +241,30 @@ class RiskMapView(QGraphicsView):
         self._pulse_timer = QTimer(self)
         self._pulse_timer.setInterval(350)
         self._pulse_timer.timeout.connect(self._next_pulse)
-        self.home_button = QToolButton(self)
-        self.home_button.setObjectName("map_home")
-        self.home_button.setIcon(_home_icon())
-        self.home_button.setIconSize(self.home_button.iconSize() * 1.3)
-        self.home_button.setStyleSheet(
-            f"QToolButton#map_home {{ background: {theme.css('legend_bg')}; padding: 4px;"
-            f" border: 1px solid {theme.css('legend_border')}; border-radius: 6px; }}"
-            f"QToolButton#map_home:hover {{ border-color: {theme.css('marker_sel')}; }}")
-        self.home_button.setCursor(Qt.PointingHandCursor)
-        self.home_button.setToolTip(tr("map_home_tip"))
-        self.home_button.clicked.connect(self.fit_country)
+        self.home_button = self._map_button("home", self.fit_country)
+        self.zoom_in_button = self._map_button("in", lambda: self.zoom_by(ZOOM_STEP))
+        self.zoom_out_button = self._map_button("out", lambda: self.zoom_by(1 / ZOOM_STEP))
+        for b in (self.zoom_in_button, self.zoom_out_button):
+            b.setAutoRepeat(True)  # keep it pressed to go on
         self.scene().changed.connect(self._invalidate_cache)
         self._draw_base()
         self.setSceneRect(self.scene().itemsBoundingRect().adjusted(-300_000, -300_000, 300_000, 300_000))
+
+    def _map_button(self, kind: str, slot) -> QToolButton:
+        b = QToolButton(self)
+        b.setObjectName(f"map_{kind}")
+        b.setIcon(_map_icon(kind))
+        b.setIconSize(b.iconSize() * 1.3)
+        b.setStyleSheet(
+            f"QToolButton {{ background: {theme.css('legend_bg')}; padding: 4px;"
+            f" border: 1px solid {theme.css('legend_border')}; border-radius: 6px; }}"
+            f"QToolButton:hover {{ border-color: {theme.css('marker_sel')}; }}")
+        b.setCursor(Qt.PointingHandCursor)
+        b.setFocusPolicy(Qt.NoFocus)
+        b.setToolTip(tr(f"map_{kind}_tip"))
+        b.setAccessibleName(tr(f"map_{kind}_tip"))
+        b.clicked.connect(slot)
+        return b
 
     # ---------------------------------------------------------------- base map
     def _draw_base(self) -> None:
@@ -266,7 +313,8 @@ class RiskMapView(QGraphicsView):
         self._site_items: list[QGraphicsRectItem] | None = None
         self._overlay_items: list[QGraphicsItem] = []
         self._mobile_items: list[QGraphicsItem] = []
-        self._road_items: list[QGraphicsPathItem] | None = None
+        self._road_levels: dict[int, list[_RoadItem]] = {}  # tiles per level of detail, built on first use
+        self._marker_xy = np.empty((0, 2))  # scene positions of the facilities and incidents
         self._plan_items: list[QGraphicsItem] = []
 
     def set_overlays(self, overlays) -> None:
@@ -354,10 +402,25 @@ class RiskMapView(QGraphicsView):
             it = _IncidentMarker(iid, lat, lon, card)
             self.scene().addItem(it)
             self._incidents.append(it)
+        self._index_markers()
         if self._incidents:
             self._pulse_timer.start()
         else:
             self._pulse_timer.stop()
+
+    def _index_markers(self) -> None:
+        points = [m.pos() for m in (*self._markers.values(), *self._incidents)]
+        self._marker_xy = np.array([(p.x(), p.y()) for p in points]).reshape(-1, 2)
+
+    def _marker_at(self, pos: QPoint) -> _Marker | _IncidentMarker | None:
+        """Facility or incident under the mouse. Asked on every mouse move, so the scene is searched
+        only when one of them is close enough."""
+        p = self.mapToScene(pos)
+        reach = (HIT_PX / 2 + 1) / self.transform().m11()
+        if not (np.abs(self._marker_xy - (p.x(), p.y())).max(axis=1) <= reach).any():
+            return None
+        item = self.itemAt(pos)
+        return item if isinstance(item, (_Marker, _IncidentMarker)) else None
 
     def set_due(self, facility_ids) -> None:
         """Ring these facilities (inspection plan); drawn over the cached scene."""
@@ -442,47 +505,43 @@ class RiskMapView(QGraphicsView):
                 self._site_items.append(it)
         return self._site_items
 
-    def _roads_items(self) -> list[QGraphicsPathItem]:
-        """One path per road class (built on first use)."""
-        if self._road_items is None:
+    def _road_tiles(self, detail: int) -> list[_RoadItem]:
+        """The roads at one level of detail (road_layer.DETAILS), built on first use."""
+        if detail not in self._road_levels:
             from ..geo.roads import network
             net = network()
             x = net.lon.astype(float) * (M_PER_DEG * COS0)
             y = -net.lat.astype(float) * M_PER_DEG
-            ends = list(net.edge_start[1:]) + [len(x)]
             style = ROAD_STYLE_DARK if theme.is_dark() else ROAD_STYLE
-            paths = [QPainterPath() for _ in net.classes]
-            for i, (s0, e0) in enumerate(zip(net.edge_start, ends)):
-                path = paths[net.edge_class[i]]
-                path.moveTo(x[s0], y[s0])
-                for k in range(s0 + 1, e0):
-                    path.lineTo(x[k], y[k])
-            self._road_items = []
-            # "thin": 1 px copy of the classes visible when zoomed far out (see ROAD_THIN_SCALE)
-            thin = [(c, p) for c, p in enumerate(paths) if style[c][2] < ROAD_THIN_SCALE]
-            for lod, items in (("full", enumerate(paths)), ("thin", thin)):
-                for c, path in items:
-                    it = QGraphicsPathItem(path)
-                    pen = QPen(QColor(style[c][0]), 1.0 if lod == "thin" else style[c][1])
-                    pen.setCosmetic(True)
-                    pen.setCapStyle(Qt.RoundCap)
-                    pen.setJoinStyle(Qt.RoundJoin)
-                    it.setPen(pen)
-                    it.setZValue(0.4 - c * 0.01)  # main roads over minor ones
-                    it.setData(0, style[c][2])
-                    it.setData(1, lod)
-                    it.setVisible(False)
-                    self.scene().addItem(it)
-                    self._road_items.append(it)
-        return self._road_items
+            pens = []
+            for colour, width, _min_scale in style:
+                pen = QPen(QColor(colour), width if detail else 1.0)
+                pen.setCosmetic(True)
+                pen.setCapStyle(Qt.FlatCap)  # round ends and joins take three times as long
+                pen.setJoinStyle(Qt.BevelJoin)
+                pens.append(pen)
+            # room for the line width (2 px) where this level is shown the smallest
+            margin = 2 / (road_layer.DETAILS[detail - 1].max_scale if detail else SCALE_RANGE[0])
+            items = []
+            for c, path in road_layer.tiles(x, y, net.edge_start, net.edge_class, road_layer.DETAILS[detail]):
+                it = _RoadItem(path, margin)
+                it.setPen(pens[c])
+                it.setZValue(0.4 - c * 0.01)  # main roads over minor ones
+                it.setData(0, style[c][2])
+                it.setVisible(False)
+                self.scene().addItem(it)
+                items.append(it)
+            self._road_levels[detail] = items
+        return self._road_levels[detail]
 
     def _update_roads(self) -> None:
-        if not self._layers["roads"] and self._road_items is None:
-            return
         scale = self.transform().m11()
-        thin = scale < ROAD_THIN_SCALE
-        for it in self._roads_items():
-            it.setVisible(self._layers["roads"] and scale >= it.data(0) and (it.data(1) == "thin") == thin)
+        detail = road_layer.detail_for(scale) if self._layers["roads"] else None
+        if detail is not None:
+            self._road_tiles(detail)
+        for d, items in self._road_levels.items():
+            for it in items:
+                it.setVisible(d == detail and scale >= it.data(0))
 
     def clear_plan(self) -> None:
         for it in self._plan_items:
@@ -552,7 +611,6 @@ class RiskMapView(QGraphicsView):
     def _population_item(self) -> QGraphicsPixmapItem:
         """Density overlay: people per km², log colour scale, transparent where empty."""
         if self._pop_item is None:
-            import numpy as np
             from ..geo.population import grid
             g, x0, y0, res = grid().density_grid(POP_BLOCK)
             km2 = (res * M_PER_DEG / 1000) ** 2 * math.cos(math.radians(27))
@@ -593,6 +651,8 @@ class RiskMapView(QGraphicsView):
         return self._layers[name]
 
     def _view_changed(self) -> None:
+        self._moving = False
+        self._settle_timer.stop()
         self._declutter()
         self._update_grid()
         self._update_sites()
@@ -679,19 +739,20 @@ class RiskMapView(QGraphicsView):
         bar = QRectF(vw - 280, vh - 50, 280, 50) if language() != "ar" else QRectF(0, vh - 50, 280, 50)
         return [self._legend_rect(), bar]
 
-    def _place_home_button(self) -> None:
+    def _place_buttons(self) -> None:
         """Top corner away from the latitude labels (left in Arabic, right otherwise)."""
-        b = self.home_button
-        b.adjustSize()
         vp = self.viewport().geometry()
-        x = vp.left() + 8 if language() == "ar" else vp.right() - b.width() - 8
-        b.move(x, vp.top() + 26)
-        b.raise_()
+        y = vp.top() + 26
+        for b in (self.home_button, self.zoom_in_button, self.zoom_out_button):
+            b.adjustSize()
+            b.move(vp.left() + 8 if language() == "ar" else vp.right() - b.width() - 8, y)
+            b.raise_()
+            y += b.height() + 4
 
     def resizeEvent(self, ev):  # noqa: N802
         whole = self._home_view is not None and self._home_view == self._view_key()
         super().resizeEvent(ev)
-        self._place_home_button()
+        self._place_buttons()
         if whole:  # the whole country keeps filling the map when the window or a panel changes size
             self.fit_country()
         self._declutter_scale = None
@@ -699,7 +760,8 @@ class RiskMapView(QGraphicsView):
 
     def scrollContentsBy(self, dx, dy):  # noqa: N802
         super().scrollContentsBy(dx, dy)
-        self._update_grid()
+        if not self._moving:  # else when the movement pauses
+            self._update_grid()
 
     # ---------------------------------------------------------------- data
     def set_facilities(self, items: list[tuple[Facility, FacilityRisk]]) -> None:
@@ -711,6 +773,7 @@ class RiskMapView(QGraphicsView):
             m = _Marker(fac, risk)
             self.scene().addItem(m)
             self._markers[fac.id] = m
+        self._index_markers()
         self._declutter_scale = None
         self._declutter()
         if self._selected not in self._markers:
@@ -780,11 +843,45 @@ class RiskMapView(QGraphicsView):
 
     # ---------------------------------------------------------------- events
     def wheelEvent(self, ev):  # noqa: N802
-        f = 1.25 if ev.angleDelta().y() > 0 else 0.8
-        scale = self.transform().m11() * f
-        if 1e-5 < scale < 5.0:  # whole country ... ~0.2 m per pixel
-            self.scale(f, f)
+        delta = ev.angleDelta().y()
+        if delta:  # a wheel notch is 120; touch pads send many small steps
+            self._zoom_step(ZOOM_STEP ** (max(-240, min(240, delta)) / 120), ev.position())
+        ev.accept()
+
+    def _zoom_step(self, factor: float, at: QPointF) -> None:
+        """Zoom, keeping the place at this point of the viewport where it is."""
+        scale = self.transform().m11()
+        target = max(SCALE_RANGE[0], min(SCALE_RANGE[1], scale * factor))
+        if target != scale:
+            self._start_moving()
+            place = self.viewportTransform().inverted()[0].map(at)
+            self.scale(target / scale, target / scale)
+            off = self.viewportTransform().map(place) - at
+            across, down = self.horizontalScrollBar(), self.verticalScrollBar()
+            # the horizontal bar runs the other way in a right-to-left window
+            across.setValue(across.value() + round(-off.x() if self.isRightToLeft() else off.x()))
+            down.setValue(down.value() + round(off.y()))
+            self.viewport().update()
+
+    def zoom_by(self, factor: float) -> None:
+        """Zoom around the centre of the map (the + / - buttons and keys)."""
+        self._zoom_step(factor, QRectF(self.viewport().rect()).center())
+
+    def _start_moving(self) -> None:
+        """The view is about to be zoomed or dragged: follow with the last picture of the map, and
+        draw it again after a pause. A long movement gets a new picture from time to time."""
+        if self._cache is None:
+            return
+        age = time.monotonic() - self._cache_time
+        if self._moving and age > max(0.15, 5 * self._cache_cost):
             self._view_changed()
+            self._render_scene()
+        self._moving = True
+        self._settle_timer.start()
+
+    def _settle(self) -> None:
+        self._view_changed()
+        self.viewport().update()
 
     def mousePressEvent(self, ev):  # noqa: N802
         if ev.button() == Qt.LeftButton:
@@ -793,7 +890,7 @@ class RiskMapView(QGraphicsView):
                 self.set_picking(False)
                 self.locationPicked.emit(lat, lon)
                 return
-            item = self.itemAt(ev.position().toPoint())
+            item = self._marker_at(ev.position().toPoint())
             if isinstance(item, _Marker):
                 self.facilityClicked.emit(item.facility_id)
                 return
@@ -801,7 +898,7 @@ class RiskMapView(QGraphicsView):
 
     def mouseDoubleClickEvent(self, ev):  # noqa: N802
         if ev.button() == Qt.LeftButton and not self._picking:
-            item = self.itemAt(ev.position().toPoint())
+            item = self._marker_at(ev.position().toPoint())
             if isinstance(item, _Marker):
                 self.facilityDoubleClicked.emit(item.facility_id)
                 return
@@ -809,7 +906,7 @@ class RiskMapView(QGraphicsView):
 
     def viewportEvent(self, ev):  # noqa: N802
         if ev.type() == QEvent.ToolTip and self.card_provider is not None:
-            item = self.itemAt(ev.pos())
+            item = self._marker_at(ev.pos())
             html = ""
             if isinstance(item, _IncidentMarker):
                 html = item.card
@@ -821,7 +918,7 @@ class RiskMapView(QGraphicsView):
         return super().viewportEvent(ev)
 
     def contextMenuEvent(self, ev):  # noqa: N802
-        item = self.itemAt(ev.pos())
+        item = self._marker_at(ev.pos())
         if isinstance(item, _IncidentMarker) and not self._picking:
             self.incidentMenuRequested.emit(item.incident_id, ev.globalPos())
             return
@@ -836,11 +933,13 @@ class RiskMapView(QGraphicsView):
         self._cursor = ev.position()
         self._hover_card(ev)
         self.viewport().update()
+        if ev.buttons() & Qt.LeftButton and self.dragMode() == QGraphicsView.ScrollHandDrag:
+            self._start_moving()
         super().mouseMoveEvent(ev)
 
     def _hover_card(self, ev) -> None:
         """Show the facility card as soon as the mouse reaches a facility (no tooltip delay)."""
-        item = self.itemAt(ev.position().toPoint())
+        item = None if ev.buttons() else self._marker_at(ev.position().toPoint())
         key: object = None
         if not ev.buttons():
             if isinstance(item, _IncidentMarker):
@@ -850,6 +949,8 @@ class RiskMapView(QGraphicsView):
         if key == self._hover_fid:
             return
         self._hover_fid = key
+        if not ev.buttons() and not self._picking:
+            self.viewport().setCursor(Qt.OpenHandCursor if key is None else Qt.PointingHandCursor)
         html = ""
         if isinstance(item, _IncidentMarker) and key is not None:
             html = item.card
@@ -870,38 +971,69 @@ class RiskMapView(QGraphicsView):
         if ev.key() == Qt.Key_Escape and self._picking:
             self.set_picking(False)
             return
+        if ev.key() in (Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus) and not ev.modifiers() & Qt.ControlModifier:
+            self.zoom_by(1 / ZOOM_STEP if ev.key() == Qt.Key_Minus else ZOOM_STEP)
+            return
         super().keyPressEvent(ev)
 
     # ---------------------------------------------------------------- drawing
     def _invalidate_cache(self, *_):
-        self._cache = None
+        self._cache_dirty = True
         self.viewport().update()
+
+    def _view_position(self) -> tuple:
+        t, vp = self.viewportTransform(), self.viewport()
+        return (t.m11(), t.m12(), t.m21(), t.m22(), t.dx(), t.dy(), vp.width(), vp.height(), vp.devicePixelRatioF())
+
+    def _render_scene(self) -> None:
+        """Draw the scene into the pixmap for the present view."""
+        # the scene reports its changes a little later; take the report now, or the labels and
+        # roads just switched for this view would have it drawn a second time
+        QCoreApplication.sendPostedEvents(self.scene(), QEvent.MetaCall)
+        began = time.monotonic()
+        vp = self.viewport()
+        dpr = vp.devicePixelRatioF()
+        pm = QPixmap(max(1, round(vp.width() * dpr)), max(1, round(vp.height() * dpr)))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHints(self.renderHints())
+        self._no_foreground = True
+        try:
+            self.render(p, QRectF(0, 0, vp.width(), vp.height()), vp.rect())
+        finally:
+            self._no_foreground = False
+            p.end()
+        self._cache, self._cache_key, self._cache_dirty = pm, self._view_position(), False
+        self._cache_transform = self.viewportTransform()
+        self._cache_time = time.monotonic()
+        self._cache_cost = self._cache_time - began
+
+    def _draw_moved_scene(self, painter: QPainter) -> None:
+        """The last pixmap, moved and stretched to where the view is now."""
+        moved = self._cache_transform.inverted()[0] * self.viewportTransform()
+        painter.fillRect(self.viewport().rect(), self.backgroundBrush())
+        painter.save()
+        if abs(moved.m11() - 1) < 1e-9:  # dragged: whole device pixels keep it sharp
+            dpr = self.viewport().devicePixelRatioF()
+            moved = QTransform.fromTranslate(round(moved.dx() * dpr) / dpr, round(moved.dy() * dpr) / dpr)
+        painter.setTransform(moved, True)
+        painter.drawPixmap(0, 0, self._cache)
+        painter.restore()
 
     def paintEvent(self, ev):  # noqa: N802
         """Scene from the cached pixmap (redrawn only when the view or the scene changed), then
         the legend, scale bar and crosshair on top."""
-        vp = self.viewport()
-        dpr = vp.devicePixelRatioF()
-        t = self.transform()
-        key = (t.m11(), t.m12(), t.m21(), t.m22(), t.dx(), t.dy(), self.horizontalScrollBar().value(),
-               self.verticalScrollBar().value(), vp.width(), vp.height(), dpr)
-        if self._cache is None or self._cache_key != key:
-            pm = QPixmap(max(1, round(vp.width() * dpr)), max(1, round(vp.height() * dpr)))
-            pm.setDevicePixelRatio(dpr)
-            pm.fill(Qt.transparent)
-            p = QPainter(pm)
-            p.setRenderHints(self.renderHints())
-            self._no_foreground = True
-            try:
-                self.render(p, QRectF(0, 0, vp.width(), vp.height()), vp.rect())
-            finally:
-                self._no_foreground = False
-                p.end()
-            self._cache, self._cache_key = pm, key
-        p = QPainter(vp)
-        p.drawPixmap(0, 0, self._cache)
+        if self._cache is None or (not self._moving
+                                   and (self._cache_dirty or self._cache_key != self._view_position())):
+            self._render_scene()
+        p = QPainter(self.viewport())
+        if self._moving:
+            self._draw_moved_scene(p)
+        else:
+            p.drawPixmap(0, 0, self._cache)
         p.setRenderHints(self.renderHints())
-        self.drawForeground(p, QRectF(vp.rect()))
+        self.drawForeground(p, QRectF(self.viewport().rect()))
         p.end()
 
     def drawForeground(self, painter: QPainter, rect) -> None:  # noqa: N802
@@ -1034,7 +1166,7 @@ class RiskMapView(QGraphicsView):
         painter.drawLine(QPointF(0, c.y()), QPointF(vw, c.y()))
         painter.drawLine(QPointF(c.x(), 0), QPointF(c.x(), vh))
 
-        if isinstance(self.itemAt(c.toPoint()), (_Marker, _IncidentMarker)):
+        if self._marker_at(c.toPoint()) is not None:
             return  # the facility card is shown instead; the read-out would sit underneath it
         scene_pt = self.mapToScene(c.toPoint())
         lat, lon = unproject(scene_pt)
