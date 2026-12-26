@@ -166,12 +166,16 @@ class RiskMapView(QGraphicsView):
         self.setScene(QGraphicsScene(self))
         self.setRenderHint(QPainter.Antialiasing)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setFrameShape(QGraphicsView.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # moved by dragging
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setBackgroundBrush(theme.color("sea"))
         self.setMouseTracking(True)
         # the legend / scale bar are drawn in viewport pixels; partial blits would smear them
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
         self._markers: dict[int, _Marker] = {}
+        self._home_view: tuple[float, int, int] | None = None  # set while the whole country is shown
         self._has_empty_facilities = False
         self._cordons: list[QGraphicsItem] = []
         self._selected: int | None = None
@@ -229,9 +233,9 @@ class RiskMapView(QGraphicsView):
             self._land_rect = self._land_rect.united(item.boundingRect())
         # labels are placed in list order, so main cities win over towns
         main_font, town_font = QFont(), QFont()
-        main_font.setPointSize(9)
+        main_font.setPointSizeF(9 * theme.scale() / 100)
         main_font.setBold(True)
-        town_font.setPointSize(8)
+        town_font.setPointSizeF(8 * theme.scale() / 100)
         for pl in geo.places():
             main = pl.rank == 1
             r = 3.0 if main else 2.0
@@ -651,12 +655,23 @@ class RiskMapView(QGraphicsView):
 
     def _legend_rect(self) -> QRectF:
         w, h, pad = 170, 28 + 20 * (len(LEVELS) + self._has_empty_facilities), 10
+        k = theme.scale() / 100
         if self._layers["population"]:
             h += 52
         if self._layers["sites"]:
             h += 22 + 18 * len(SITE_LEGEND)
+        w, h = round(w * k), round(h * k)
+        if self._layers["sites"]:
+            font = QFont(self.font())
+            font.setPointSizeF(8 * k)
+            font.setBold(True)
+            w = max(w, math.ceil(QFontMetricsF(font).horizontalAdvance(self._sites_title())) + 20)
         x = pad if language() != "ar" else self.viewport().width() - w - pad
         return QRectF(x, self.viewport().height() - h - pad, w, h)
+
+    def _sites_title(self) -> str:
+        hint = " — " + tr("sites_zoom_hint") if self.transform().m11() < SITE_MIN_SCALE else ""
+        return tr("sites_legend") + hint
 
     def _overlay_rects(self) -> list[QRectF]:
         """Viewport areas covered by the legend and the scale bar."""
@@ -674,8 +689,11 @@ class RiskMapView(QGraphicsView):
         b.raise_()
 
     def resizeEvent(self, ev):  # noqa: N802
+        whole = self._home_view is not None and self._home_view == self._view_key()
         super().resizeEvent(ev)
         self._place_home_button()
+        if whole:  # the whole country keeps filling the map when the window or a panel changes size
+            self.fit_country()
         self._declutter_scale = None
         self._view_changed()
 
@@ -750,6 +768,10 @@ class RiskMapView(QGraphicsView):
         r = self._land_rect.adjusted(-40_000, -40_000, 40_000, 40_000)
         self.fitInView(r, Qt.KeepAspectRatio)
         self._view_changed()
+        self._home_view = self._view_key()
+
+    def _view_key(self) -> tuple[float, int, int]:
+        return self.transform().m11(), self.horizontalScrollBar().value(), self.verticalScrollBar().value()
 
     def set_picking(self, on: bool) -> None:
         self._picking = on
@@ -889,8 +911,9 @@ class RiskMapView(QGraphicsView):
         painter.save()
         painter.resetTransform()
         rtl = language() == "ar"
+        k = theme.scale() / 100  # the boxes grow with the text
         lr = self._legend_rect()
-        x, y, w, h, row = lr.x(), lr.y(), lr.width(), lr.height(), 20
+        x, y, w, h, row = lr.x(), lr.y(), lr.width(), lr.height(), round(20 * k)
         painter.setPen(QPen(theme.color("legend_border")))
         painter.setBrush(theme.color("legend_bg"))
         painter.drawRoundedRect(QRectF(x, y, w, h), 6, 6)
@@ -898,30 +921,31 @@ class RiskMapView(QGraphicsView):
         f = painter.font()
         f.setBold(True)
         painter.setFont(f)
-        flags = Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft)
-        painter.drawText(QRectF(x + 8, y + 4, w - 16, 18), flags, tr("legend_title"))
+        # AlignAbsolute: the text stays beside its symbol, whatever the direction of the window
+        flags = Qt.AlignVCenter | Qt.AlignAbsolute | (Qt.AlignRight if rtl else Qt.AlignLeft)
+        painter.drawText(QRectF(x + 8, y + 4 * k, w - 16, 18 * k), flags, tr("legend_title"))
         f.setBold(False)
         painter.setFont(f)
         entries = [(level(lv), LEVEL_COLORS[lv]) for lv in reversed(LEVELS)]
         if self._has_empty_facilities:
             entries.append((tr("no_sources"), "#868e96"))
         for i, (label, color) in enumerate(entries):
-            yy = y + 24 + i * row
-            sx = x + 10 if not rtl else x + w - 24
+            yy = y + 24 * k + i * row
+            sx = x + 10 if not rtl else x + w - 10 - 13 * k
             painter.setBrush(QColor(color))
             painter.setPen(QPen(theme.color("legend_border")))
-            painter.drawEllipse(QRectF(sx, yy + 2, 13, 13))
+            painter.drawEllipse(QRectF(sx, yy + 2 * k, 13 * k, 13 * k))
             painter.setPen(theme.color("legend_fg"))
-            tx = QRectF(x + 30, yy, w - 40, 18) if not rtl else QRectF(x + 8, yy, w - 40, 18)
+            tx = QRectF(x + (30 * k if not rtl else 8), yy, w - 30 * k - 8, 18 * k)
             painter.drawText(tx, flags, label)
         if self._layers["population"]:
-            yy = y + 24 + len(entries) * row + 4
+            yy = y + 24 * k + len(entries) * row + 4
             f.setBold(True)
             painter.setFont(f)
-            painter.drawText(QRectF(x + 8, yy, w - 16, 16), flags, tr("pop_legend"))
+            painter.drawText(QRectF(x + 8, yy, w - 16, 16 * k), flags, tr("pop_legend"))
             f.setBold(False)
             painter.setFont(f)
-            bar = QRectF(x + 10, yy + 18, w - 20, 9)
+            bar = QRectF(x + 10, yy + 18 * k, w - 20, 9)
             grad = QLinearGradient(bar.topLeft(), bar.topRight())
             lo, hi = QColor(120, 60, 200, 90), QColor(240, 0, 80, 230)
             grad.setColorAt(0, lo)
@@ -931,34 +955,32 @@ class RiskMapView(QGraphicsView):
             painter.drawRect(bar)
             painter.setPen(theme.color("legend_fg"))
             small = QFont(f)
-            small.setPointSize(7)
+            small.setPointSizeF(7 * k)
             painter.setFont(small)
             # AlignAbsolute: the bar is not mirrored in RTL, so neither are its end labels
-            lab = QRectF(bar.left(), bar.bottom() + 1, bar.width(), 12)
+            lab = QRectF(bar.left(), bar.bottom() + 1, bar.width(), 12 * k)
             painter.drawText(lab, Qt.AlignLeft | Qt.AlignAbsolute, "1")
             painter.drawText(lab, Qt.AlignRight | Qt.AlignAbsolute, "10,000")
             painter.setFont(f)
         if self._layers["sites"]:
-            yy = y + 24 + len(entries) * row + (56 if self._layers["population"] else 0)
+            yy = y + 24 * k + len(entries) * row + (56 * k if self._layers["population"] else 0)
             f.setBold(True)
             painter.setFont(f)
-            title = tr("sites_legend")
-            if self.transform().m11() < SITE_MIN_SCALE:
-                title += " — " + tr("sites_zoom_hint")
             small = QFont(f)
-            small.setPointSize(8)
+            small.setPointSizeF(8 * k)
             painter.setFont(small)
             painter.setPen(theme.color("legend_fg"))
-            painter.drawText(QRectF(x + 8, yy, w - 16, 16), flags, title)
+            painter.drawText(QRectF(x + 8, yy, w - 16, 16 * k), flags, self._sites_title())
             for i, (key, color) in enumerate(SITE_LEGEND):
-                ry = yy + 18 + i * 18
-                sx = x + 12 if not rtl else x + w - 22
+                ry = yy + (18 + i * 18) * k
+                sx = x + 12 if not rtl else x + w - 13 - 9 * k
                 painter.setPen(QPen(QColor("#ffffff")))
                 painter.setBrush(site_color(key[5:]))
-                painter.drawRect(QRectF(sx, ry + 4, 9, 9))
+                painter.drawRect(QRectF(sx, ry + 4 * k, 9 * k, 9 * k))
                 painter.setPen(theme.color("legend_fg"))
-                tx = QRectF(x + 30, ry, w - 40, 16) if not rtl else QRectF(x + 8, ry, w - 40, 16)
+                tx = QRectF(x + (30 * k if not rtl else 8), ry, w - 30 * k - 8, 16 * k)
                 painter.drawText(tx, flags, tr(key))
+            f.setBold(False)
             painter.setFont(f)
         self._draw_scale_bar(painter, rtl)
         if self._layers["grid"]:
@@ -987,7 +1009,7 @@ class RiskMapView(QGraphicsView):
 
     def _draw_grid_labels(self, painter: QPainter, rtl: bool) -> None:
         f = painter.font()
-        f.setPointSize(8)
+        f.setPointSizeF(8 * theme.scale() / 100)
         painter.setFont(f)
         dec = _decimals(self._grid_step)
         mid_lat, _ = unproject(self.mapToScene(self.viewport().rect().center()))
@@ -1056,4 +1078,6 @@ class RiskMapView(QGraphicsView):
         painter.drawLine(QPointF(x0, y0), QPointF(x0 + px, y0))
         painter.drawLine(QPointF(x0, y0 - 5), QPointF(x0, y0 + 2))
         painter.drawLine(QPointF(x0 + px, y0 - 5), QPointF(x0 + px, y0 + 2))
-        painter.drawText(QRectF(x0, y0 - 22, px, 18), Qt.AlignCenter, text)
+        w = max(px, QFontMetricsF(painter.font()).horizontalAdvance(text) + 4)
+        left = min(max(4.0, x0 + (px - w) / 2), self.viewport().width() - w - 4)
+        painter.drawText(QRectF(left, y0 - 24, w, 20), Qt.AlignCenter, text)

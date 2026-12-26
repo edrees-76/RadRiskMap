@@ -25,7 +25,7 @@ GLYPH = {"home": "\ue80f", "map": "\ue826", "farmer": "\ue9d2", "actions": "\ue8
          "emergency": "\ue7ba", "review": "\ue9f9", "report": "\ue8a5", "admin": "\ue7ef", "help": "\ue9ce",
          "search": "\ue721", "menu": "\ue712", "rail": "\ue700", "sun": "\ue706", "moon": "\ue708",
          "user": "\ue77b", "add": "\ue710", "pin": "\ue707", "edit": "\ue70f", "delete": "\ue74d",
-         "zoom": "\ue71e", "fit": "\ue9a6", "export": "\uede1"}
+         "zoom": "\ue71e", "fit": "\ue9a6", "layers": "\ue81e", "panel": "\ue90d", "export": "\uede1"}
 RAIL_COLOURS = ("rail_text", "rail_on", "rail_on", "rail_off")
 
 
@@ -259,10 +259,12 @@ class TopBar(QWidget):
         self.search = QPushButton(tr("search_hint"))
         self.search.setObjectName("SearchButton")
         self.search.setIcon(icon("search", size=16))
-        self.search.setMinimumWidth(380)
+        self.search.setMinimumWidth(240)
+        self.search.setMaximumWidth(480)
+        self.search.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.search.setCursor(Qt.IBeamCursor)
         self.search.clicked.connect(lambda: open_palette(window))
-        lay.addWidget(self.search)
+        lay.addWidget(self.search, 4)
         lay.addStretch(1)
         self.emergency = QPushButton(tr("emergency_button"))
         self.emergency.setObjectName("EmergencyButton")

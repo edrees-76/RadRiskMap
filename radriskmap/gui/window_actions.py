@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QPushButton, QToolBar
+from PySide6.QtWidgets import QMenu, QPushButton, QSizePolicy, QToolBar, QToolButton, QWidget
 from . import theme
 from .i18n import LANGUAGES, language, tr
 from .manual import open_manual
@@ -99,6 +99,7 @@ class WindowActions:
         m.addAction(act("act_overlays", self.show_overlays, "Ctrl+Shift+H"))
         m.addAction(act("act_clear_plan", self.map.clear_plan))
         m.addSeparator()
+        self.layer_actions: list[QAction] = []
         for name in ("cities", "grid", "roads", "population", "sites", "mobile"):
             default = "false" if name in ("population", "sites") else "true"
             on = str(self.settings.value(f"layers/{name}", default)).lower() == "true"
@@ -111,6 +112,7 @@ class WindowActions:
                 )
             )
             m.addAction(a)
+            self.layer_actions.append(a)
         m.addSeparator()
         tm = m.addMenu(tr("menu_theme"))
         tgrp = QActionGroup(self)
@@ -167,43 +169,46 @@ class WindowActions:
         m.addSeparator()
         m.addAction(act("act_about", self.about))
 
+        # commands of the map, above it (_build_shell() places the bar)
         tb = QToolBar()
+        tb.setObjectName("MapBar")
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         tb.setIconSize(QSize(16, 16))
-        self.command_bar = tb  # placed under the top bar by _build_shell()
-        for key, a in (
-            ("tb_add", self.a_add),
-            ("tb_pick", self.a_pick),
-            ("tb_edit", self.a_edit),
-            ("tb_delete", self.a_delete),
-        ):
-            glyph = {"tb_add": "add", "tb_pick": "pin", "tb_edit": "edit", "tb_delete": "delete"}[key]
-            b = QAction(icon(glyph, "on_primary" if key == "tb_add" else "text", 16), tr(key), self)
-            b.triggered.connect(a.trigger)
-            a.enabledChanged.connect(b.setEnabled)
-            tb.addAction(b)
-            if key == "tb_add":
-                tb.widgetForAction(b).setObjectName("PrimaryCommand")
-        tb.addSeparator()
-        zoom = QAction(icon("zoom", "text", 16), tr("tb_zoom"), self)
-        zoom.triggered.connect(self.a_zoom.trigger)
-        zoom.setToolTip(tr("act_zoom_fac").replace("&", "") + " (Ctrl+Shift+F)")
-        tb.addAction(zoom)
-        fit = QAction(icon("fit", "text", 16), tr("tb_fit"), self)
-        fit.triggered.connect(self.map.fit_country)
-        tb.addAction(fit)
-        tb.addSeparator()
+        self.command_bar = tb
+        pick = QAction(icon("pin", "text", 16), tr("tb_pick"), self)
+        pick.triggered.connect(self.a_pick.trigger)
+        self.a_pick.enabledChanged.connect(pick.setEnabled)
+        tb.addAction(pick)
+        layers = QToolButton()
+        layers.setIcon(icon("layers", "text", 16))
+        layers.setText(tr("tb_layers"))
+        layers.setToolTip(tr("tb_layers_tip"))
+        layers.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        layers.setPopupMode(QToolButton.InstantPopup)
+        self.layers_menu = QMenu(self)
+        self.layers_menu.addActions(self.layer_actions)
+        layers.setMenu(self.layers_menu)
+        tb.addWidget(layers)
         exp = QAction(icon("export", "text", 16), tr("tb_export"), self)
         exp.triggered.connect(lambda: self.export("geojson"))
         exp.setProperty("perm", "export")
         self._guarded.append(exp)
         tb.addAction(exp)
+        tb.addWidget(self.cordon)
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        tb.addWidget(space)
+        self.a_panel = QAction(icon("panel", "text", 16), tr("panel_show"), self, checkable=True)
+        self.a_panel.setChecked(str(self.settings.value("ui/details_panel", "true")).lower() == "true")
+        self.a_panel.toggled.connect(lambda on: (self.settings.setValue("ui/details_panel", on), self._sync_panels()))
+        tb.addAction(self.a_panel)
+        tb.widgetForAction(self.a_panel).setToolButtonStyle(Qt.ToolButtonIconOnly)
         self._build_shell()
 
     def _build_shell(self) -> None:
         """Navigation rail and top bar around the work area; the classic menu bar is hidden."""
-        from .shell import NavRail, TopBar, menu_actions, open_palette, sub_menus
+        from .shell import NavRail, TopBar, menu_actions, open_palette, plain, sub_menus
 
         mb = self.menuBar()
         menus = {m.menuAction(): m for m in sub_menus(mb)}
@@ -252,14 +257,23 @@ class WindowActions:
 
         self.tabs.currentChanged.connect(page_title)
         page_title()
-        self._content_layout.insertWidget(1, self.command_bar)
-        # buttons for the selected facility, next to "Facility Details"
-        for key, a in (("fb_why", self.a_why), ("fb_insp", self.a_inspections), ("fb_response", self.a_response),
-                       ("fb_report", self.a_report_incident)):
+        self._centre_layout.insertWidget(0, self.command_bar)
+        add = QPushButton(icon("add", "on_primary", 16), " " + tr("tb_add"))
+        add.setObjectName("PrimaryCommand")
+        add.setToolTip(plain(self.a_add.text()))
+        add.setEnabled(self.a_add.isEnabled())
+        add.clicked.connect(self.a_add.trigger)
+        self.a_add.enabledChanged.connect(add.setEnabled)
+        self.list_head.addWidget(add)
+        # commands on the selected facility, around "Facility Details"
+        for n, (key, a) in enumerate((("tb_edit", self.a_edit), ("fb_why", self.a_why), ("fb_insp", self.a_inspections),
+                                      ("fb_response", self.a_response), ("fb_zoom", self.a_zoom),
+                                      ("fb_report", self.a_report_incident), ("tb_delete", self.a_delete)), 2):
             b = QPushButton(tr(key))
-            b.setToolTip(a.text().replace("&", "").rstrip("."))
+            b.setToolTip(plain(a.text()))
             b.clicked.connect(a.trigger)
             a.enabledChanged.connect(lambda _=False: self._update_fac_bar())
-            self.fac_bar.addWidget(b)
+            self.fac_bar.addWidget(b, n // 3, n % 3)
             self.fac_buttons.append((b, a))
+        self._sync_panels()
         self._update_fac_bar()

@@ -206,7 +206,7 @@ def test_data_quality_card_updates_for_notes_sources_and_inspections(window):
                                       sources=[Source("F-18", 1, ref_date=date(2020, 1, 1))]))
     window.refresh()
     values = window.dashboard.quality_values
-    assert window.dashboard.quality_card.title()
+    assert window.dashboard.quality_heading.text()
     assert [values[key].text() for key in ("dq_approximate", "dq_assumed", "dq_inspections", "dq_old_sources")] == ["1", "1", "1", "1"]
     window.db.save_inspection({"facility_id": facility.id, "date": date.today().isoformat()})
     window.refresh()
@@ -734,22 +734,98 @@ def visible(window):
     return {window.table.item(r, 1).text() for r in range(window.table.rowCount()) if not window.table.isRowHidden(r)}
 
 
-def test_quick_filters_and_dashboard_cards_filter_the_list(window, qtbot):
+def test_quick_filters_and_home_figures_filter_the_list(window, qtbot):
     _three_facilities(window)
     window.set_quick_filter("unranked")
-    assert visible(window) == {"Fictional empty"} and window.chips["unranked"].isChecked()
-    window.chips["disused"].click()
-    assert visible(window) == {"Fictional small"}
+    assert visible(window) == {"Fictional empty"} and window.level_filter.currentData() == "unranked"
+    assert "(1)" in window.level_filter.currentText()
+    window.set_quick_filter("disused")  # replaces the filter before it
+    assert visible(window) == {"Fictional small"} and window.level_filter.currentData() == "all_levels"
+    # the two filters and the text work together
+    window.level_filter.setCurrentIndex(window.level_filter.findData("unranked"))
+    assert visible(window) == set() and not window.no_match.isHidden()
+    window.set_quick_filter("all")
     window.filter.setText("big")
-    window.chips["all"].click()
-    assert visible(window) == {"Fictional big"}
-    window.filter.clear()
-    assert "(1)" in window.chips["unranked"].text()
-    # a click on the very-high card of the dashboard filters the list
+    assert visible(window) == {"Fictional big"} and window.no_match.isHidden()
+    # a click on the very-high figure of the home page opens the map with those facilities listed
+    window.tabs.setCurrentWidget(window.dashboard)
     window.dashboard.filterRequested.emit("very_high")
+    assert window.tabs.currentWidget() is window.map and not window.filter.text()
     assert visible(window) == {f.name for f, r in window.items if f.sources and r.level == "very_high"}
     window.set_quick_filter("no such key")
-    assert window.quick == "all" and len(visible(window)) == 3
+    assert len(visible(window)) == 3
+
+
+def test_home_has_the_whole_width_and_the_map_its_side_panels(window, qtbot):
+    window.tabs.setCurrentWidget(window.dashboard)
+    assert window.list_panel.isHidden() and window.details_panel.isHidden() and window.command_bar.isHidden()
+    window.tabs.setCurrentWidget(window.map)
+    assert not (window.list_panel.isHidden() or window.details_panel.isHidden() or window.command_bar.isHidden())
+    window.a_panel.trigger()  # the details panel can be put away, and that is remembered
+    assert window.details_panel.isHidden() and not window.list_panel.isHidden()
+    assert str(window.settings.value("ui/details_panel")).lower() == "false"
+    window.tabs.setCurrentWidget(window.farmer)  # a click on the chart shows the facility here
+    assert not window.details_panel.isHidden() and window.list_panel.isHidden()
+    window.a_panel.trigger()
+
+
+def test_home_lists_each_facility_once_with_its_reasons(window, qtbot):
+    big, small, _ = _three_facilities(window)
+    window.db.save_inspection({"facility_id": small.id, "facility": small.name, "date": "2025-01-01"},
+                              [{"description": "Fictional overdue", "due": "2025-02-01", "status": "open"}])
+    window.refresh()
+    home = window.dashboard
+    names = [home.table.item(r, 0).text() for r in range(home.table.rowCount())]
+    assert sorted(names) == ["Fictional big", "Fictional empty", "Fictional small"]
+    assert names[0] == "Fictional small" and "2025-02-01" in home.table.item(0, 2).text()  # late actions first
+    home.reason.setCurrentIndex(home.reason.findData("al_disused"))
+    assert home.table.rowCount() == 1
+    window.tabs.setCurrentWidget(home)
+    home.table.itemClicked.emit(home.table.item(0, 0))
+    assert window.tabs.currentWidget() is window.map and window.selected_id() == small.id
+
+
+def test_home_figures_work_from_the_keyboard(window, qtbot):
+    from radriskmap.gui.dashboard import _ClickFrame
+    _three_facilities(window)
+    window.tabs.setCurrentWidget(window.dashboard)
+    frame = window.dashboard.values["disused"].parent()
+    assert isinstance(frame, _ClickFrame)
+    qtbot.keyClick(frame, Qt.Key_Return)
+    assert window.state_filter.currentData() == "disused" and window.tabs.currentWidget() is window.map
+
+
+def test_list_row_tells_a_screen_reader_place_and_level(window):
+    from radriskmap.gui.i18n import level
+    _three_facilities(window)
+    text = window.table.item(0, 1).data(Qt.AccessibleTextRole)
+    assert window.items[0][0].name in text and level(window.items[0][1].level) in text
+
+
+def test_whole_country_view_follows_the_size_but_a_chosen_view_stays(window):
+    fac = _card_facility(window)
+    view = window.map
+    view.fit_country()
+    before = view.transform().m11()
+    window.a_panel.setChecked(False)
+    window.resize(window.width() + 200, window.height() + 200)
+    app.QApplication.processEvents()
+    assert view.transform().m11() > before
+    view.zoom_to(fac)
+    zoomed = view.transform().m11()
+    window.a_panel.setChecked(True)
+    app.QApplication.processEvents()
+    assert view.transform().m11() == zoomed
+
+
+def test_map_legend_grows_with_the_text_size(window):
+    from radriskmap.gui import theme
+    normal = window.map._legend_rect().height()
+    theme.set_scale(130)
+    try:
+        assert window.map._legend_rect().height() == pytest.approx(normal * 1.3, abs=1)
+    finally:
+        theme.set_scale(100)
 
 
 def test_rail_badges_count_overdue_actions_due_plan_and_incidents(window):

@@ -8,9 +8,9 @@ from pathlib import Path
 from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-                               QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
-                               QTabWidget, QVBoxLayout, QWidget)
+                               QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+                               QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QStyleOptionViewItem, QTableWidget,
+                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import export
 from ..core.model import PENDING_ACTION, Facility, is_ranked
@@ -25,9 +25,9 @@ from .idle_lock import IdleLock
 from .facility_dialog import FacilityDialog
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
-from . import risk_gauge, theme
-from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, ltr_dates, rtl_html, rtl_tables, level, pop_label,
-                   set_language, sites_summary, tr)
+from . import facility_panel, risk_gauge, theme
+from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, rtl_html, level, pop_label,
+                   responders, sensitive_sites, set_language, tr)
 from .map_view import RiskMapView
 from .widgets import bulk_fill
 
@@ -39,6 +39,8 @@ ASSETS = Path(__file__).with_name("assets")
 
 COLS = ("col_rank", "col_name", "col_city", "col_type", "col_sources", "col_ad", "col_cat",
         "col_l", "col_c", "col_level")
+LEVEL_FILTERS = ("all_levels", "very_high", "high", "medium", "low", "unranked")
+STATE_FILTERS = ("all_states", "due", "cat12", "disused", "mobile")
 
 
 def default_db_path() -> Path:
@@ -92,99 +94,39 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.banner = EmergencyBanner(self)
         cv.addWidget(self.banner)
         split = QSplitter(Qt.Horizontal)
-        split.setContentsMargins(8, 8, 8, 8)
+        split.setHandleWidth(1)
         cv.addWidget(split, 1)
         self.setCentralWidget(central)
         self._pick_handler = None  # set while a dialog waits for a point on the map
-
-        left = QWidget()
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(6, 6, 6, 6)
-        self.filter = QLineEdit()
-        self.filter.setPlaceholderText(tr("filter_placeholder"))
-        self.filter.setClearButtonEnabled(True)
-        self.filter.textChanged.connect(self._apply_filter)
-        lv.addWidget(self.filter)
-        # quick filters (also set by a click on a dashboard card)
-        from PySide6.QtWidgets import QButtonGroup, QGridLayout
-        self.quick = "all"
-        self._due_ids: set[int] = set()
-        self.chips: dict[str, QPushButton] = {}
-        self._chip_group = QButtonGroup(self)
-        grid = QGridLayout()
-        grid.setSpacing(4)
-        rows = (("all", "very_high", "high", "medium", "low", "unranked"),
-                ("due", "cat12", "disused", "mobile"))
-        for r, keys in enumerate(rows):
-            for c, key in enumerate(keys):
-                b = QPushButton(level(key) if key in LEVEL_COLORS else tr(f"chip_{key}"))
-                b.setObjectName("Chip")
-                b.setCheckable(True)
-                b.setCursor(Qt.PointingHandCursor)
-                b.clicked.connect(lambda _=False, k=key: self.set_quick_filter(k))
-                self._chip_group.addButton(b)
-                self.chips[key] = b
-                grid.addWidget(b, r, c)
-        self.chips["all"].setChecked(True)
-        lv.addLayout(grid)
-        self.table = QTableWidget(0, len(COLS))
-        self.table.setHorizontalHeaderLabels([tr(c) for c in COLS])
-        # shown beside the name, so the level stays in view when the list is narrow
-        self.table.horizontalHeader().moveSection(COLS.index("col_level"), 2)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Interactive)
-        self.table.setColumnWidth(1, 230)
-        self.table.itemSelectionChanged.connect(self._on_table_selection)
-        # double-click edits (zooms for a viewer); right-click offers zoom, edit, response plan ...
-        self.table.doubleClicked.connect(lambda _: self.edit_facility() if self.can("edit") else self.zoom_selected())
-        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.table.customContextMenuRequested.connect(self._table_menu)
-        self.table.setToolTip(tr("table_tip"))
-        risk_gauge.install(self.table)
-        # list and assessment share the height (drag the handle); the assessment scrolls
-        list_split = QSplitter(Qt.Vertical)
-        list_split.setChildrenCollapsible(False)
-        list_split.addWidget(self.table)
-
-        self.details = QLabel(tr("details_empty"))
-        self.details.setWordWrap(True)
-        self.details.setTextFormat(Qt.RichText)
-        self.details.setAlignment(Qt.AlignTop)
-        self.details.setStyleSheet(f"QLabel{{background:{theme.css('panel_bg')};padding:8px;}}")
-        details_scroll = QScrollArea()
-        details_scroll.setWidget(self.details)
-        details_scroll.setWidgetResizable(True)
-        details_scroll.setMinimumHeight(160)
-        details_scroll.setStyleSheet(f"QScrollArea{{border:1px solid {theme.css('panel_border')};border-radius:8px;"
-                                     f"background:{theme.css('panel_bg')};}}")
-        list_split.addWidget(details_scroll)
-        list_split.setSizes([330, 420])
-        lv.addWidget(list_split, 1)
-        # actions on the selected facility (connected to the window's actions in _build_shell)
-        self.details_button = QPushButton(tr("act_details").replace("&", ""))
-        self.details_button.setToolTip(tr("details_button_tip"))
-        self.details_button.clicked.connect(lambda: self.show_facility_details())
-        self.fac_bar = QHBoxLayout()
-        self.fac_bar.setSpacing(4)
-        self.fac_bar.addWidget(self.details_button, 1)
-        self.fac_buttons: list[tuple[QPushButton, object]] = []
-        lv.addLayout(self.fac_bar)
-        row = QHBoxLayout()
-        row.addWidget(QLabel(tr("cordon_label")))
+        # the map page: list | map | details; the other pages take the whole width (_sync_panels)
+        self.list_panel = self._build_list_panel()
+        split.addWidget(self.list_panel)
+        centre = QWidget()
+        self._centre_layout = QVBoxLayout(centre)
+        self._centre_layout.setContentsMargins(0, 0, 0, 0)
+        self._centre_layout.setSpacing(0)
+        split.addWidget(centre)
+        self.details_panel = self._build_details_panel()
+        split.addWidget(self.details_panel)
+        for n in range(3):
+            split.setCollapsible(n, False)
+            split.setStretchFactor(n, int(n == 1))
+        self.panels = split
         self.cordon = QComboBox()
-        self.cordon.addItem(tr("cordon_none"), None)
+        self.cordon.setAccessibleName(tr("cordon_label").rstrip(":"))
+        self.cordon.setToolTip(tr("cordon_label").rstrip(":"))
+        self.cordon.addItem(tr("cordon_off"), None)
         for k, m in CORDONS.items():
             self.cordon.addItem(tr(f"cordon_{k}"), m)
+        self.cordon.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cordon.setMinimumContentsLength(14)
+        self.cordon.view().setMinimumWidth(round(270 * theme.scale() / 100))
         self.cordon.currentIndexChanged.connect(lambda _: self._show_cordon(zoom=True))
-        row.addWidget(self.cordon, 1)
-        lv.addLayout(row)
-        split.addWidget(left)
 
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("Pages")
+        # the home page needs more, but it never shares the window with the side panels
+        self.tabs.setMinimumWidth(420)
         self.map = RiskMapView()
         self.map.facilityClicked.connect(self.select_facility)
         self.map.facilityDoubleClicked.connect(self._zoom_facility)
@@ -201,10 +143,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         from .dashboard import Dashboard
         self.dashboard = Dashboard(self)
         self.dashboard.facilityClicked.connect(self._dashboard_select)
-        self.dashboard.filterRequested.connect(self.set_quick_filter)
+        self.dashboard.filterRequested.connect(self._dashboard_filter)
+        self.dashboard.mapRequested.connect(lambda: self.tabs.setCurrentWidget(self.map))
         self.tabs.addTab(self.dashboard, tr("tab_dashboard"))
-        split.addWidget(self.tabs)
-        split.setSizes([620, 780])
+        self._centre_layout.addWidget(self.tabs, 1)
+        # with large text the panels start at their smallest width and leave the rest to the map
+        extra = 45 if theme.scale() == 100 else 0
+        split.setSizes([self.list_panel.minimumWidth() + extra, 760, self.details_panel.minimumWidth() + extra])
+        self.tabs.currentChanged.connect(self._sync_panels)
 
         self.count_label = QLabel()
         # transient messages in their own label: QStatusBar.showMessage draws over the
@@ -236,6 +182,119 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.statusBar().addPermanentWidget(self.coord_label)
         self.statusBar().addPermanentWidget(self.user_label)
         self.statusBar().addPermanentWidget(self.credit_label)
+
+    def _build_list_panel(self) -> QWidget:
+        """Search box, filters and the ranked facilities."""
+        panel = QWidget()
+        panel.setObjectName("SidePanel")
+        panel.setAttribute(Qt.WA_StyledBackground, True)
+        panel.setMinimumWidth(round(270 * theme.scale() / 100))
+        lv = QVBoxLayout(panel)
+        lv.setContentsMargins(0, 10, 0, 0)
+        lv.setSpacing(8)
+        self.list_head = QHBoxLayout()  # the "Add" button joins it in _build_shell()
+        self.list_head.setContentsMargins(12, 0, 12, 0)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText(tr("filter_placeholder"))
+        self.filter.setClearButtonEnabled(True)
+        self.filter.textChanged.connect(self._apply_filter)
+        self.list_head.addWidget(self.filter, 1)
+        lv.addLayout(self.list_head)
+        # two filters that work together (also set by a click on a figure of the home page)
+        self._due_ids: set[int] = set()
+        self.level_filter, self.state_filter = QComboBox(), QComboBox()
+        row = QHBoxLayout()
+        row.setContentsMargins(12, 0, 12, 2)
+        for combo, keys, name in ((self.level_filter, LEVEL_FILTERS, "filter_level_name"),
+                                  (self.state_filter, STATE_FILTERS, "filter_state_name")):
+            for key in keys:
+                combo.addItem(self._filter_text(key), key)
+            combo.setAccessibleName(tr(name))
+            combo.setToolTip(tr(name))
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+            combo.currentIndexChanged.connect(lambda _: self._apply_filter())
+            row.addWidget(combo, 1)
+        lv.addLayout(row)
+        self.table = QTableWidget(0, len(COLS))
+        self.table.setObjectName("FacilityList")
+        self.table.setAccessibleName(tr("dash_facilities"))
+        self.table.setHorizontalHeaderLabels([tr(c) for c in COLS])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setShowGrid(False)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # one two-line row per facility, drawn from the name cell; the other cells keep the plain values
+        header = self.table.horizontalHeader()
+        header.hide()
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.Interactive)
+        header.setStretchLastSection(True)
+        for c in range(len(COLS)):
+            self.table.setColumnHidden(c, c != 1)
+        delegate = facility_panel.FacilityRowDelegate(self.table)
+        self.table.setItemDelegate(delegate)
+        option = QStyleOptionViewItem()
+        option.font = self.table.font()
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        self.table.verticalHeader().setDefaultSectionSize(delegate.sizeHint(option, None).height())
+        self.table.itemSelectionChanged.connect(self._on_table_selection)
+        # double-click edits (zooms for a viewer); right-click offers zoom, edit, response plan ...
+        self.table.doubleClicked.connect(lambda _: self.edit_facility() if self.can("edit") else self.zoom_selected())
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._table_menu)
+        lv.addWidget(self.table, 1)
+        self.no_match = QLabel(tr("filter_none"))
+        self.no_match.setObjectName("CardTitle")
+        self.no_match.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
+        self.no_match.setWordWrap(True)
+        self.no_match.setVisible(False)
+        lv.addWidget(self.no_match, 1)
+        return panel
+
+    def _build_details_panel(self) -> QWidget:
+        """Card of the selected facility beside the map, with its commands at the bottom."""
+        panel = QWidget()
+        panel.setObjectName("SidePanel")
+        panel.setAttribute(Qt.WA_StyledBackground, True)
+        panel.setMinimumWidth(round(290 * theme.scale() / 100))
+        lv = QVBoxLayout(panel)
+        lv.setContentsMargins(0, 0, 0, 10)
+        lv.setSpacing(8)
+        self.details = QLabel(tr("details_empty"))
+        self.details.setWordWrap(True)
+        self.details.setTextFormat(Qt.RichText)
+        self.details.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.details.setAlignment(Qt.AlignTop)
+        self.details.setContentsMargins(16, 10, 16, 10)
+        scroll = QScrollArea()
+        scroll.setObjectName("PanelScroll")
+        scroll.setWidget(self.details)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        lv.addWidget(scroll, 1)
+        # commands on the selected facility (connected to the window's actions in _build_shell)
+        self.details_button = QPushButton(tr("act_details").replace("&", "").rstrip("."))
+        self.details_button.setObjectName("PrimaryCommand")
+        self.details_button.setToolTip(tr("details_button_tip"))
+        self.details_button.clicked.connect(lambda: self.show_facility_details())
+        self.fac_bar = QGridLayout()
+        self.fac_bar.setContentsMargins(12, 0, 12, 0)
+        self.fac_bar.setSpacing(6)
+        self.fac_bar.addWidget(self.details_button, 0, 0, 1, 2)
+        self.fac_buttons: list[tuple[QPushButton, object]] = []
+        lv.addLayout(self.fac_bar)
+        return panel
+
+    def _sync_panels(self, _=None) -> None:
+        """The list and the map commands belong to the map; the home page has the full width."""
+        page = self.tabs.currentWidget()
+        self.list_panel.setVisible(page is self.map)
+        if hasattr(self, "command_bar"):
+            self.command_bar.setVisible(page is self.map)
+            self.details_panel.setVisible(page is self.farmer or (page is self.map and self.a_panel.isChecked()))
 
 
     # ================================================================ data
@@ -348,6 +407,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
                         it.setTextAlignment(Qt.AlignCenter)
                     if c == len(vals) - 1 and is_ranked(f):
                         risk_gauge.set_level(it, risk.level)
+                    if c == 1:
+                        facility_panel.fill_row(it, f, risk, is_ranked(f))
                     self.table.setItem(r, c, it)
         self.table.blockSignals(False)
         self.map.set_facilities(self.items)
@@ -396,17 +457,21 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     def _apply_filter(self, text: str | None = None) -> None:
         t = (self.filter.text() if text is None else text).strip().lower()
+        keys = self.level_filter.currentData(), self.state_filter.currentData()
+        shown = 0
         for r in range(self.table.rowCount()):
             name = self.table.item(r, 1).text().lower()
             city = self.table.item(r, 2).text().lower()
             found = self._find(self.table.item(r, 0).data(Qt.UserRole))
-            hide = (bool(t) and t not in name and t not in city) or not (found and self._quick_match(*found))
+            hide = (bool(t) and t not in name and t not in city) or not (
+                found and all(self._matches(k, *found) for k in keys))
             self.table.setRowHidden(r, hide)
+            shown += not hide
+        self.table.setVisible(bool(shown) or not self.items)
+        self.no_match.setVisible(not shown and bool(self.items))
 
-    def _quick_match(self, f: Facility, r: FacilityRisk) -> bool:
-        k = self.quick
-        if k == "all":
-            return True
+    def _matches(self, k: str, f: Facility, r: FacilityRisk) -> bool:
+        """Does the facility pass the filter ``k`` (one of LEVEL_FILTERS or STATE_FILTERS)?"""
         if k in LEVEL_COLORS:
             return is_ranked(f) and r.level == k
         if k == "unranked":
@@ -422,14 +487,27 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             return any(s.mobile for s in f.sources)
         return True
 
+    @staticmethod
+    def _filter_text(key: str, n: int | None = None) -> str:
+        if key.startswith("all_"):
+            return tr(f"filter_{key}")
+        base = level(key) if key in LEVEL_COLORS else tr(f"chip_{key}")
+        return base if n is None else f"{base} ({n})"
+
     def set_quick_filter(self, key: str) -> None:
-        """Show only the facilities of ``key`` in the list (a chip or a dashboard card)."""
-        self.quick = key if key in self.chips else "all"
-        self.chips[self.quick].setChecked(True)
+        """Show only the facilities of ``key`` in the list; anything else clears both filters."""
+        for combo in (self.level_filter, self.state_filter):
+            combo.setCurrentIndex(max(0, combo.findData(key)))
         self._apply_filter()
 
+    def _dashboard_filter(self, key: str) -> None:
+        """A figure of the home page was clicked: its facilities in the list beside the map."""
+        self.filter.clear()
+        self.set_quick_filter(key)
+        self.tabs.setCurrentWidget(self.map)
+
     def _update_counts(self) -> None:
-        """Chip counts, the plan's due facilities and the badges of the side bar."""
+        """Counts of the filters, the plan's due facilities and the badges of the side bar."""
         from datetime import date
 
         from .actions_dialogs import is_overdue
@@ -439,22 +517,15 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             self._due_ids = {p.facility_id for p in current_plan(self, today) if p.due <= today}
         except Exception:  # a broken plan setting must never block the main window
             self._due_ids = set()
-        for key, b in self.chips.items():
-            n = sum(1 for f, r in self.items if self._quick_match_key(key, f, r))
-            base = level(key) if key in LEVEL_COLORS else tr(f"chip_{key}")
-            b.setText(base if key == "all" else f"{base} ({n})")
+        for combo in (self.level_filter, self.state_filter):
+            for i in range(combo.count()):
+                key = combo.itemData(i)
+                combo.setItemText(i, self._filter_text(key, sum(self._matches(key, f, r) for f, r in self.items)))
         if hasattr(self, "rail"):
             overdue = sum(1 for a in self.db.actions() if is_overdue(a, today))
             self.rail.set_badge("actions", overdue)
             self.rail.set_badge("plan", len(self._due_ids))
             self.rail.set_badge("emergency", len(self.db.incidents(open_only=True)))
-
-    def _quick_match_key(self, key: str, f: Facility, r: FacilityRisk) -> bool:
-        old, self.quick = self.quick, key
-        try:
-            return self._quick_match(f, r)
-        finally:
-            self.quick = old
 
     # ================================================================ selection
     def selected_id(self) -> int | None:
@@ -524,33 +595,33 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         """Everything about a facility: two columns on screen (``width``), one column on paper.
 
         ``f`` may be a copy at rounded coordinates (``decimals``) for printing."""
-        found = (f, self._find(f.id)[1])
+        r = self._find(f.id)[1]
         esc = html.escape
         d = 5 if decimals is None else decimals
-        rows = [(tr("f_operator"), esc(f.operator) or "—"),
+        info = [(tr("f_operator"), esc(f.operator) or "—"),
                 (tr("card_coords"), f"⁦{f.lat:.{d}f}° N, {f.lon:.{d}f}° E⁩"),
                 (tr("f_setting"), enum(f.setting)),
                 (tr("f_security"), enum(f.security)),
                 (tr("f_threat"), enum(f.threat)),
                 (tr("f_incidents"), tr("yes") if f.incidents else tr("no"))]
-        info = "".join(f"{k.rstrip(':')}: <b>{v}</b><br>" for k, v in rows)
+        state = facility_panel.score(r) if is_ranked(f) else f"<p><b>{tr('empty_unranked')}</b></p>"
+        main = (self._card_title(f) + state + facility_panel.rows(self._card_rows(f, r))
+                + facility_panel.heading(tr("card_info")) + facility_panel.rows(info))
         if f.notes.strip():
-            info += f"{tr('f_notes').rstrip(':')}: {esc(f.notes.strip()).replace(chr(10), '<br>')}<br>"
-        extra = f"<br><br><b>{tr('card_info')}</b><br>{info}"
+            main += (f"<p>{facility_panel.muted(tr('f_notes').rstrip(':'))}<br>"
+                     f"{esc(f.notes.strip()).replace(chr(10), '<br>')}</p>")
         if f.sources:
-            head = "".join(f"<th>{tr(k)}</th>" for k in ("s_nuclide", "s_activity", "s_form",
-                                                           "s_status", "s_serial", "s_now"))
-            body = "".join(
-                f"<tr><td>{esc(src.nuclide)}</td><td>⁦{src.activity:g} {esc(src.unit)}⁩</td>"
-                f"<td>{enum(src.form)}{' · ' + tr('s_mobile') if src.mobile else ''}</td>"
-                f"<td>{enum(src.status)}</td><td>{esc(src.serial) or '—'}</td>"
-                f"<td>{fmt_ad(source_ad(src))}</td></tr>" for src in f.sources)
-            extra += (f"<br><b>{tr('card_sources')}</b><table width='100%' cellspacing='0' cellpadding='3' border='1' "
-                      f"style='border-collapse:collapse'><tr>{head}</tr>{body}</table>")
-        main = self._details_html(found, pop=extra)
-        around = self._surroundings_html(f)
-        if is_rtl():  # tables read from the right; the two-column layout below is ordered by hand
-            main, around = ltr_dates(rtl_tables(main)), rtl_html(around)
+            side = "right" if is_rtl() else "left"
+            line = f"border-bottom:1px solid {theme.css('line')}"
+            head = "".join(f"<td align='{side}' style='{line}'>{facility_panel.muted(tr(k))}</td>" for k in (
+                "s_nuclide", "s_activity", "s_form", "s_status", "s_serial", "s_now"))
+            body = "".join("<tr>" + "".join(f"<td align='{side}' style='{line}'>{v}</td>" for v in (
+                f"<b>{esc(src.nuclide)}</b>", f"⁦{src.activity:g} {esc(src.unit)}⁩",
+                enum(src.form) + (f" · {tr('s_mobile')}" if src.mobile else ""), enum(src.status),
+                esc(src.serial) or "—", fmt_ad(source_ad(src)))) + "</tr>" for src in f.sources)
+            main += (facility_panel.heading(tr("card_sources"))
+                     + f"<table width='100%' cellspacing='0' cellpadding='4'><tr>{head}</tr>{body}</table>")
+        main, around = rtl_html(main), rtl_html(self._surroundings_html(f))
         if width is None:
             return f"{main}<br>{around}"
         # two columns keep the card within the screen height: the facility, then its surroundings
@@ -594,34 +665,52 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         menu.addAction(self.a_report_incident)
         menu.exec(global_pos)
 
-    def _details_html(self, found, pop: str | None = None) -> str:
-        """Assessment text of the details panel; ``pop`` replaces the surroundings block."""
+    def _card_rows(self, f: Facility, r: FacilityRisk) -> list[tuple[str, str]]:
+        """The figures of a facility: label, value (HTML)."""
+        nuclides = ", ".join(sorted({s.nuclide for s in f.sources}))
+        sources = f"<b>{len(f.sources)}</b>" + (f"<br>\u2066{html.escape(nuclides)}\u2069" if nuclides else "")
+        insp = self.db.inspections(f.id)
+        out = [(tr("card_ad"), f"<b>{fmt_ad(r.aggregate_ad)}</b>"),
+               (tr("card_cat"), f"<b>{r.category or tr('category_none')}</b>" if is_ranked(f) else "—"),
+               (tr("card_sources"), sources),
+               (tr("card_last_insp"), f"<b>{insp[0]['date']}</b>" if insp else tr("card_none"))]
+        actions = self.db.actions(facility_id=f.id)
+        waiting = sum(a["status"] in PENDING_ACTION for a in actions)
+        if waiting:
+            from .actions_dialogs import is_overdue
+            late = sum(is_overdue(a) for a in actions)
+            text = f"<b>{waiting}</b>"
+            if late:
+                text += f" · <b style='color:{theme.css('tone_danger')}'>{tr('card_overdue', n=late)}</b>"
+            out.append((tr("card_open"), text))
+        return out
+
+    @staticmethod
+    def _card_title(f: Facility) -> str:
+        place = " · ".join(html.escape(p) for p in (f.city or "—", enum(f.type)))
+        return facility_panel.heading(f.name, 13) + facility_panel.muted(place)
+
+    def _details_html(self, found) -> str:
+        """Card of the details panel."""
         f, r = found
-        if pop is None:
-            pop = "<br><br>" + self._surroundings_html(f)
-        return tr(
-            "details_text", name=html.escape(f.name), city=html.escape(f.city) or "—", type=enum(f.type),
-            n=len(f.sources), ad=fmt_ad(r.aggregate_ad), cat=r.category or tr("no_sources"),
-            c=r.consequence if is_ranked(f) else "—", l=r.likelihood if is_ranked(f) else "—",
-            s=r.score if is_ranked(f) else "—",
-            level=risk_gauge.gauge_html(r.level) if is_ranked(f) else f"<b>{tr('empty_unranked')}</b>", pop=pop)
+        state = facility_panel.score(r) if is_ranked(f) else f"<p><b>{tr('empty_unranked')}</b></p>"
+        return rtl_html(self._card_title(f) + state + facility_panel.rows(self._card_rows(f, r))
+                        + self._surroundings_html(f))
 
     def _surroundings_html(self, f: Facility) -> str:
-        """Population, last inspection, sensitive sites and nearest responders."""
-        pops = [f"{pop_label(rad)}: <b>{fmt_pop(population_within(f.lat, f.lon, rad))}</b>"
-                for rad in POP_RADII]
-        out = f"<b>{tr('pop_title')}</b><br>" + " · ".join(pops[:4]) + "<br>" + " · ".join(pops[4:])
-        site_lines, near = sites_summary(f.lat, f.lon)
-        insp = self.db.inspections(f.id)
-        if insp:
-            open_actions = sum(a["status"] in PENDING_ACTION for a in self.db.actions(facility_id=f.id))
-            out += f"<br><br><b>{tr('insp_last', d=insp[0]['date'])}</b>"
-            if open_actions:
-                out += f" · {tr('insp_open_actions', n=open_actions)}"
-        else:
-            out += f"<br><br><b>{tr('insp_never')}</b>"
-        return (out + f"<br><br><b>{tr('sites_title')}</b><br>" + "<br>".join(site_lines)
-                + f"<br><br><b>{tr('responders_title')}</b><br>" + "<br>".join(near))
+        """Nearest responders, sensitive sites and population around a facility."""
+        esc = html.escape
+        near = [(kind, f"<b>{esc(name)}</b><br>{facility_panel.muted(esc(distance))}")
+                for kind, name, distance in responders(f.lat, f.lon)]
+        def within(r: str) -> str:
+            return tr("card_within", r=r).replace(" ", "\u00a0")  # kept on one line
+
+        sites = [(within(r), esc(text)) for r, text in sensitive_sites(f.lat, f.lon)]
+        people = [(within(pop_label(rad)), f"<b>{fmt_pop(population_within(f.lat, f.lon, rad))}</b>")
+                  for rad in POP_RADII]
+        blocks = "".join(facility_panel.heading(tr(title)) + facility_panel.rows(block, width) for title, block, width in (
+            ("card_nearest", near, 34), ("card_sites", sites, 30), ("pop_title", people, 50)) if block)
+        return blocks + f"<p>{facility_panel.muted(tr('card_osm_note'))}</p>"
 
     def show_whole_country(self) -> None:
         """Back to the default map view: all of Libya."""

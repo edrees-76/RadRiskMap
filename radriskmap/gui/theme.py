@@ -180,7 +180,7 @@ def style_sheet() -> str:
 
     Styled combo, spin and check boxes lose Qt's own arrows and ticks, so theirs come from the
     assets folder."""
-    v = {k: css(k) for k in ("bg", "surface", "surface2", "line", "text", "text2", "primary", "primary_hover",
+    v = {k: css(k) for k in ("sea", "bg", "surface", "surface2", "line", "text", "text2", "primary", "primary_hover",
                              "on_primary", "sel", "danger", "danger_hover", "on_danger", "rail", "rail_sel",
                              "rail_text", "rail_on", "rail_off")}
     v.update(pt9=pt(9), pt11=pt(11), pt12=pt(12), pt15=pt(15), pt20=pt(20), heading=heading_font(),
@@ -252,6 +252,24 @@ QMenu::item:disabled {{ color: {text2}; }}
 QMenu::separator {{ height: 1px; background: {line}; margin: 4px 8px; }}
 QStatusBar {{ background: {surface}; color: {text2}; border-top: 1px solid {line}; }}
 QStatusBar QLabel {{ color: {text2}; }}
+#Page {{ background: {bg}; }}
+#Pages::pane {{ border: none; border-radius: 0; top: 0; }}
+#MiniMap {{ background: {sea}; border: 1px solid {line}; border-radius: 10px; }}
+#MiniMap:hover, #MiniMap:focus {{ border-color: {primary}; }}
+#qt_toolbar_ext_button {{ image: url("{assets}/chevron_down.png"); background: {surface2}; border: 1px solid {line};
+                          border-radius: 6px; padding: 2px; }}
+#MapBar QToolButton::menu-indicator {{ image: none; width: 0; }}
+#SidePanel {{ background: {surface}; }}
+#PanelScroll, #PanelScroll > QWidget > QWidget {{ background: {surface}; }}
+#FacilityList {{ border: none; border-top: 1px solid {line}; border-radius: 0; }}
+#Plain {{ border: none; border-radius: 0; }}
+#Plain::item {{ border-bottom: 1px solid {line}; padding: 0 8px; }}
+#Plain QHeaderView::section {{ background: {surface}; font-weight: 400; }}
+#StatRow {{ border: 1px solid transparent; border-radius: 6px; }}
+#StatRow:hover {{ background: {surface2}; }}
+#StatRow:focus {{ border-color: {primary}; }}
+QSplitter::handle {{ background: {line}; }}
+#MapBar {{ background: {surface}; border-bottom: 1px solid {line}; padding: 5px 8px; }}
 QToolBar {{ background: {bg}; border: none; spacing: 4px; padding: 0 8px; }}
 QToolBar QToolButton {{ background: transparent; color: {text}; border: 1px solid transparent; border-radius: 6px;
                        padding: 3px 10px; }}
