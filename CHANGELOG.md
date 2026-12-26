@@ -4,6 +4,7 @@
 
 ### English
 
+- Forgotten password: each user can set a recovery question (File › Recovery Question, or the user's menu). “Forgot password?” on the log-in screen then asks it, and the right answer opens the database and sets a new password. It is optional; the answer has a minimum strength, is never stored, shares the failed-attempt limit with the password, and every use is in the audit log. The Users window shows who has a question, and resetting a user's password there removes it. A file saved by an earlier build loses the questions but nothing else.
 - Speed with a national-size register (found in the simulation with 606 facilities and 2,320 sources): the window no longer freezes for minutes after each save or refresh (0.5 s now); the full PDF report takes about 30 s instead of 3½ minutes, with the same road distances and population figures. The large tables (actions, plan, history, incidents) fill at once too.
 - Excel and register import refuse an activity such as “1,500” written as text: it means 1500 in some registers and 1.5 in others (decimal comma), a thousand-fold difference. The message asks for it without the thousands separator. “2,5” and “0,250” still read as 2.5 and 0.25, and coordinates with a decimal comma are unchanged. A ticked box is no longer read as the number 1 (found in a review).
 - A facility whose only sources are lost or stolen is no longer ranked, drawn on the Farmer curve or written to the ranked CSV / GeoJSON / KML exports with no category; like a facility with no sources it shows “No sources on site”. Its open incident covers those sources (found in a review).
@@ -30,6 +31,7 @@
 
 ### العربية
 
+- نسيان كلمة المرور: يستطيع كل مستخدم ضبط سؤال استرجاع (ملف ← سؤال استرجاع كلمة المرور، أو من قائمة المستخدم). وزر «نسيت كلمة المرور؟» في شاشة الدخول يطرح السؤال، والإجابة الصحيحة تفتح قاعدة البيانات وتعيّن كلمة مرور جديدة. السؤال اختياري، ولإجابته حد أدنى من القوة، ولا تُخزَّن أبداً، وتخضع لحد المحاولات الفاشلة نفسه، ويُسجَّل كل استخدام في سجل التدقيق. وتبيّن نافذة المستخدمين من ضبط سؤالاً، وإعادة تعيين كلمة مرور المستخدم منها تزيل سؤاله. وإذا حُفظ الملف بنسخة أقدم من البرنامج تُفقد الأسئلة فقط دون غيرها.
 - السرعة مع سجل بحجم وطني (ظهرت في المحاكاة بـ 606 منشأة و2,320 مصدراً): لم تعد النافذة تتجمد دقائق بعد كل حفظ أو تحديث (نصف ثانية الآن)، والتقرير PDF الكامل يستغرق نحو 30 ثانية بدل 3 دقائق ونصف، بالمسافات على الطرق وأعداد السكان نفسها. وتمتلئ الجداول الكبيرة (الإجراءات، والخطة، والتاريخ، والحوادث) فوراً أيضاً.
 - الاستيراد من Excel ومن سجلات الجهات يرفض نشاطاً مكتوباً كنص مثل «1,500»: هو 1500 في بعض السجلات و1.5 في غيرها (فاصلة عشرية)، أي فرق ألف ضعف. وتطلب الرسالة كتابته دون فاصلة الآلاف. ويبقى «2,5» و«0,250» يُقرآن 2.5 و0.25، ولم يتغير شيء في الإحداثيات ذات الفاصلة العشرية. ولم تعد خانة الاختيار المعلَّمة تُقرأ رقماً 1 (ظهر في مراجعة).
 - المنشأة التي كل مصادرها مفقودة أو مسروقة لم تعد تدخل ترتيب المخاطر، ولا تُرسم على منحنى Farmer، ولا تُكتب في ملفات CSV وGeoJSON وKML المرتبة دون فئة؛ وتظهر مثل المنشأة التي لا مصادر لها بعبارة «لا توجد مصادر في الموقع»، والحادث المفتوح يغطي تلك المصادر (ظهر في مراجعة).

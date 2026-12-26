@@ -80,8 +80,9 @@ class PasswordEdit(QLineEdit):
     never left readable on screen (after a failed attempt, when a dialog closes, or
     when the idle lock comes back)."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, answer: bool = False):
         super().__init__(parent)
+        self._tips = ("answer_show", "answer_hide") if answer else ("pw_show", "pw_hide")
         self.setEchoMode(QLineEdit.Password)
         self.reveal = QAction(self)
         self.reveal.setCheckable(True)
@@ -92,7 +93,7 @@ class PasswordEdit(QLineEdit):
     def _show(self, on: bool) -> None:
         self.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password)
         self.reveal.setIcon(_eye_icon(crossed=on))
-        tip = tr("pw_hide" if on else "pw_show")
+        tip = tr(self._tips[on])
         self.reveal.setToolTip(tip)
         self.reveal.setText(tip)
 

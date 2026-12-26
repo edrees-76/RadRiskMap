@@ -177,6 +177,7 @@ class SessionCommands:
             a.setEnabled(self.can(a.property("perm")))
         if hasattr(self, "a_password"):
             self.a_password.setEnabled(not self.session.read_only)
+            self.a_recovery.setEnabled(not self.session.read_only)
         for m in self._admin_menus:
             m.menuAction().setVisible(self.can("users"))
         if hasattr(self, "rail"):
@@ -248,6 +249,17 @@ class SessionCommands:
             return
         if ChangePasswordDialog(self.session, self).exec():
             QMessageBox.information(self, title, tr("password_changed"))
+
+    def recovery_question(self) -> None:
+        from .recovery_dialogs import RecoveryQuestionDialog
+
+        title = tr("act_recovery").replace("&", "").rstrip(".")
+        if self.session.read_only:
+            QMessageBox.information(self, title, tr("err_password_read_only"))
+            return
+        dlg = RecoveryQuestionDialog(self.session, self)
+        if dlg.exec():
+            QMessageBox.information(self, title, dlg.message)
 
     def manage_users(self) -> None:
         UsersDialog(self.session, self).exec()

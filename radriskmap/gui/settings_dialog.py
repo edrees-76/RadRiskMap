@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QDateEdit, QDialogButtonBox, QFormLayout, QGridLa
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
+from ..core.model import is_ranked
 from ..core.risk import LEVELS, RiskConfig, assess
 from . import theme
 from .i18n import enum, level, tr

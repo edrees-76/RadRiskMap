@@ -17,6 +17,14 @@ made before that, such as old backups, still open with the passwords valid then.
 Files of version 0.1 held the data key wrapped directly with the password key
 ("wrapped"); such a user gets a key pair at their next log-in.
 
+A user may also set a recovery question.  It works like a second credential with
+its own X25519 key pair, whose private key is encrypted with a key derived from
+the answer, so the answer opens the file exactly as a password does and is held
+to a similar minimum strength.  Neither the answer nor anything that reveals it
+is stored; the question itself is readable by anyone who has the file.  These
+entries are a separate part of the header, so versions that do not know them can
+still open the file (and drop them when they save it).
+
 The whole header is authenticated as associated data of the ciphertext:
 editing it (for example raising a role) makes the file fail to open.
 """
@@ -29,6 +37,8 @@ import os
 import sqlite3
 import struct
 import tempfile
+import unicodedata
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -47,6 +57,7 @@ MAGIC = b"RRM1\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
 ROLES = ("admin", "analyst", "viewer")
 MIN_PASSWORD = 8
+MIN_ANSWER = 8
 COMMON_PASSWORDS = frozenset(
     {
         "password",
@@ -112,6 +123,19 @@ def _unseal(sealed_b64: str, priv: X25519PrivateKey, username: str) -> bytes:
 
 
 @dataclass
+class Recovery:
+    """A recovery question: a second way to the data key, opened by the answer."""
+
+    question: str
+    salt: str
+    n: int
+    pub: str
+    priv_nonce: str
+    priv: str  # X25519 private key, encrypted with the answer key
+    sealed: str = ""  # data key sealed to ``pub``; empty = no access (disabled)
+
+
+@dataclass
 class User:
     username: str
     display: str
@@ -125,6 +149,7 @@ class User:
     priv_nonce: str = ""
     priv: str = ""  # X25519 private key, encrypted with the password key
     sealed: str = ""  # data key sealed to ``pub``; empty = no access (disabled)
+    recovery: Recovery | None = None  # stored apart from the user entries, see _header_users
 
     def can(self, permission: str) -> bool:
         return permission in PERMISSIONS[self.role]
@@ -135,6 +160,20 @@ PERMISSIONS = {
     "analyst": {"view", "report", "edit", "import", "export"},
     "viewer": {"view", "report"},
 }
+
+
+def _recovery_name(username: str) -> str:
+    return "recovery " + username
+
+
+def _header_users(header: dict) -> list[User]:
+    """The users of a parsed header, each with their recovery question if one is set."""
+    users = [User(**u) for u in header["users"]]
+    entries = header.get("recovery", {})
+    for u in users:
+        if u.username in entries:
+            u.recovery = Recovery(**entries[u.username])
+    return users
 
 
 def kind(path: Path) -> str:
@@ -179,7 +218,7 @@ class SecureStore:
         header_bytes = raw[start : start + hlen]
         try:
             header = json.loads(header_bytes.decode("utf-8"))
-            users = [User(**u) for u in header["users"]]
+            users = _header_users(header)
             nonce = _unb64(header["nonce"])
         except (ValueError, KeyError, TypeError) as e:
             raise FileFormatError(f"damaged header: {e}") from None
@@ -205,12 +244,26 @@ class SecureStore:
     def login(
         self, username: str, password: str, *, upgrade: bool = True
     ) -> tuple[sqlite3.Connection, User]:
+        return self._throttled(
+            username, lambda: self._authenticate(username, password, upgrade=upgrade)
+        )
+
+    def recover(self, username: str, answer: str) -> tuple[sqlite3.Connection, User]:
+        """Open the file with the answer to the user's recovery question.
+
+        Counts against the same failed-attempt limit as the password.  The caller must
+        give the user a new password (set_password) as soon as the file can be written."""
+        return self._throttled(username, lambda: self._authenticate_answer(username, answer))
+
+    def _throttled(
+        self, username: str, authenticate: Callable[[], tuple[sqlite3.Connection, User]]
+    ) -> tuple[sqlite3.Connection, User]:
         ledger = LoginLedger(self.path)
         account = self.user(username)
         identity = account.username if account is not None else "<unknown>"
         ledger.check(identity)
         try:
-            result = self._authenticate(username, password, upgrade=upgrade)
+            result = authenticate()
         except AuthError:
             ledger.failed(identity)
             raise
@@ -246,14 +299,7 @@ class SecureStore:
                 raise AuthError(username)
         except InvalidTag:
             raise AuthError(username) from None
-        try:
-            plain = AESGCM(key).decrypt(self._nonce, self._ciphertext, self._header_bytes)
-        except InvalidTag:
-            raise FileFormatError("the file was altered or is damaged") from None
-        con = sqlite3.connect(":memory:")
-        if plain:
-            con.deserialize(plain)
-        self._key = key
+        con = self._open_content(key)
         if upgrade and user.n < SCRYPT_N:
             # Rewrap the existing private key; do not rotate the user's identity
             # or the shared data key. Persist on the next authorized store save.
@@ -274,6 +320,31 @@ class SecureStore:
             self.upgraded = self.dirty = True
         return con, user
 
+    def _authenticate_answer(self, username: str, answer: str) -> tuple[sqlite3.Connection, User]:
+        user = self.user(username)
+        if user is None or not user.active or user.recovery is None or not user.recovery.sealed:
+            raise AuthError(username)
+        r, name = user.recovery, _recovery_name(user.username)
+        kek = _kek(normalize_answer(answer), _unb64(r.salt), r.n)
+        try:
+            raw = AESGCM(kek).decrypt(_unb64(r.priv_nonce), _unb64(r.priv), name.encode())
+            key = _unseal(r.sealed, X25519PrivateKey.from_private_bytes(raw), name)
+        except InvalidTag:
+            raise AuthError(username) from None
+        return self._open_content(key), user
+
+    def _open_content(self, key: bytes) -> sqlite3.Connection:
+        """The decrypted database, in memory; from now on this store holds the data key."""
+        try:
+            plain = AESGCM(key).decrypt(self._nonce, self._ciphertext, self._header_bytes)
+        except InvalidTag:
+            raise FileFormatError("the file was altered or is damaged") from None
+        con = sqlite3.connect(":memory:")
+        if plain:
+            con.deserialize(plain)
+        self._key = key
+        return con
+
     def defer_login_upgrade(self) -> None:
         """Initial read-only opening: defer credential changes until a writable login.
 
@@ -281,7 +352,7 @@ class SecureStore:
         The authenticated on-disk header is the original credential snapshot.
         """
         if self.upgraded:
-            self.users = [User(**u) for u in json.loads(self._header_bytes)["users"]]
+            self.users = _header_users(json.loads(self._header_bytes))
             self.upgraded = self.dirty = False
 
     # ------------------------------------------------------------------ save
@@ -313,14 +384,18 @@ class SecureStore:
             if on_disk is not None and on_disk != self._nonce:
                 raise ConcurrentModificationError(str(self.path))
         nonce = os.urandom(12)
+        users = [asdict(u) for u in self.users]
+        recovery = {u["username"]: r for u in users if (r := u.pop("recovery"))}
         header = {
             "version": 2,
             "kdf": "scrypt",
             "cipher": "AES-256-GCM",
             "seal": "X25519-HKDF-SHA256",
-            "users": [asdict(u) for u in self.users],
+            "users": users,
             "nonce": _b64(nonce),
         }
+        if recovery:
+            header["recovery"] = recovery
         header_bytes = json.dumps(header, ensure_ascii=False).encode("utf-8")
         ct = AESGCM(self._key).encrypt(nonce, con.serialize(), header_bytes)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -397,6 +472,7 @@ class SecureStore:
         lost = []
         for u in self.users:
             u.nonce = u.wrapped = ""  # 0.1 entries hold the old key
+            self._seal_recovery(u)
             if u.active and u.pub:
                 u.sealed = _seal(self._key, u.pub, u.username)
             else:
@@ -405,6 +481,44 @@ class SecureStore:
                     lost.append(u.username)
         return lost
 
+    def _seal_recovery(self, u: User) -> None:
+        """Give (or, for a disabled user, withdraw) the current data key to the recovery entry."""
+        if u.recovery is None:
+            return
+        if self._key is None:
+            raise AuthError("not logged in")
+        name = _recovery_name(u.username)
+        u.recovery.sealed = _seal(self._key, u.recovery.pub, name) if u.active else ""
+
+    def set_recovery(self, username: str, question: str, answer: str) -> None:
+        """Set or replace the user's recovery question; its answer then opens the file."""
+        u = self.user(username)
+        if u is None:
+            raise ValueError("username")
+        question = " ".join(question.split())
+        check_answer(answer, question, u.username)
+        salt, nonce = os.urandom(16), os.urandom(12)
+        kek = _kek(normalize_answer(answer), salt, SCRYPT_N)
+        priv = X25519PrivateKey.generate()
+        private = AESGCM(kek).encrypt(
+            nonce, priv.private_bytes_raw(), _recovery_name(u.username).encode()
+        )
+        u.recovery = Recovery(
+            question,
+            _b64(salt),
+            SCRYPT_N,
+            _b64(priv.public_key().public_bytes_raw()),
+            _b64(nonce),
+            _b64(private),
+        )
+        self._seal_recovery(u)
+
+    def clear_recovery(self, username: str) -> None:
+        u = self.user(username)
+        if u is None:
+            raise ValueError("username")
+        u.recovery = None
+
     def add_user(self, username: str, display: str, role: str, password: str) -> User:
         if self.user(username):
             raise ValueError("exists")
@@ -412,13 +526,17 @@ class SecureStore:
         self.users.append(u)
         return u
 
-    def set_password(self, username: str, password: str) -> None:
+    def set_password(self, username: str, password: str, *, keep_recovery: bool = False) -> None:
+        """New password and key pair.  The recovery question is kept only on request: when the
+        users themselves change the password, not when an administrator resets it."""
         old = self.user(username)
         if old is None:
             raise ValueError("username")
         new = self._new_user(old.username, old.display, old.role, password)
         if not old.active:
             new.active, new.sealed = False, ""
+        if keep_recovery:
+            new.recovery = old.recovery
         self.users[self.users.index(old)] = new
 
     def update_user(
@@ -451,6 +569,7 @@ class SecureStore:
         if was_active and not new_active:
             return self.rotate_key()
         if new_active and not was_active:
+            self._seal_recovery(u)
             if u.pub:
                 if self._key is None:
                     raise AuthError("not logged in")
@@ -479,6 +598,34 @@ def check_password(password: str, username: str = "") -> None:
         raise ValueError("password_username")
     if normalized in COMMON_PASSWORDS:
         raise ValueError("common_password")
+
+
+def normalize_answer(answer: str) -> str:
+    """One spelling for the ways the same answer gets typed: letter case, extra spaces, Arabic
+    vowel marks, hamza / taa marbuta / alif maqsura variants and Arabic-Indic digits."""
+    out = []
+    for ch in unicodedata.normalize("NFKD", answer):
+        if ch == "\u0640" or unicodedata.category(ch) in ("Mn", "Cf"):  # tatweel, marks, bidi
+            continue
+        digit = unicodedata.decimal(ch, None)
+        out.append(ch if digit is None else str(digit))
+    text = "".join(out).replace("\u0649", "\u064a").replace("\u0629", "\u0647")
+    return " ".join(text.casefold().split())
+
+
+def check_answer(answer: str, question: str, username: str = "") -> None:
+    if not question.strip():
+        raise ValueError("question")
+    normalized = normalize_answer(answer)
+    if len(normalized) < MIN_ANSWER:
+        raise ValueError("short_answer")
+    if (
+        normalized in normalize_answer(question)
+        or normalized == normalize_answer(username)
+        or normalized in COMMON_PASSWORDS
+        or len(set(normalized)) < 4
+    ):
+        raise ValueError("weak_answer")
 
 
 def import_plain(path: Path) -> sqlite3.Connection:

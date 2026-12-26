@@ -41,10 +41,11 @@ class WindowActions:
         m.addAction(act("act_open_db", self.choose_db, "Ctrl+O"))
         m.addSeparator()
         self.a_password = act("act_password", self.change_password)
+        self.a_recovery = act("act_recovery", self.recovery_question)
         self.a_lock = act("act_lock_now", self.lock_screen, "Ctrl+Shift+L")
         self.a_logout = act("act_logout", self.request_logout, "Ctrl+L")
         self.a_exit = act("act_exit", self.close, "Ctrl+Q")
-        m.addActions([self.a_password, self.a_lock, self.a_logout, self.a_exit])
+        m.addActions([self.a_password, self.a_recovery, self.a_lock, self.a_logout, self.a_exit])
 
         m = mb.addMenu(tr("menu_facilities"))
         m.addActions([self.a_add, self.a_pick, self.a_edit, self.a_delete])
@@ -236,7 +237,7 @@ class WindowActions:
         self.rail.check(pages.get(self.tabs.currentWidget(), ""))
 
         self.top_bar = TopBar(self, self.classic_menus,
-                              [self.a_password, self.a_lock, None, self.a_logout, self.a_exit],
+                              [self.a_password, self.a_recovery, self.a_lock, None, self.a_logout, self.a_exit],
                               self.a_report_incident)
         self._content_layout.insertWidget(0, self.top_bar)
         self._content_layout.insertWidget(1, self.command_bar)
