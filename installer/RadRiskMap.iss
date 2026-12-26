@@ -80,8 +80,8 @@ Name: "arabic";  MessagesFile: "compiler:Languages\Arabic.isl";  LicenseFile: "L
 Name: "english"; MessagesFile: "compiler:Default.isl";           LicenseFile: "LICENSE_en.txt"
 
 [Messages]
-english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nOn first start the program asks you to create the administrator account of the encrypted database. Keep that password safe: it cannot be recovered.
-arabic.FinishedLabel=اكتمل تثبيت [name] على جهازك.%n%nعند التشغيل الأول يطلب البرنامج إنشاء حساب المدير لقاعدة البيانات المشفّرة. احتفظ بكلمة المرور في مكان آمن، فلا يمكن استرجاعها.
+english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nOn first start the program asks you to create the administrator account of the encrypted database. Keep that password safe, and set a recovery question afterwards (File > Recovery Question): without one, a forgotten password cannot be recovered.
+arabic.FinishedLabel=اكتمل تثبيت [name] على جهازك.%n%nعند التشغيل الأول يطلب البرنامج إنشاء حساب المدير لقاعدة البيانات المشفّرة. احتفظ بكلمة المرور في مكان آمن، ثم اضبط سؤال الاسترجاع (ملف ← سؤال استرجاع كلمة المرور): فبدونه لا يمكن استرجاع كلمة المرور إذا نسيتها.
 
 [CustomMessages]
 english.TypeFull=Full installation

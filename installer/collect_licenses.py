@@ -81,7 +81,12 @@ def main(dist_dir: Path | None) -> None:
     lines = ["RadRiskMap - third-party components", "=" * 36, "",
              "Each component keeps its own license; the full texts are in this folder.", ""]
     for dist, comp, lic, files in COMPONENTS:
-        ver = (sys.version.split()[0] if comp.startswith("Python") else "") if dist is None else metadata.version(dist)
+        try:
+            ver = (sys.version.split()[0] if comp.startswith("Python") else "") if dist is None else metadata.version(dist)
+        except metadata.PackageNotFoundError:
+            if dist != "pywin32":
+                raise
+            continue  # optional: bundled only when the build environment has it
         for f in files:
             shutil.copy(SRC / f, OUT / f)
         lines.append(f"- {comp} {ver}: {lic}  ({', '.join(files)})")

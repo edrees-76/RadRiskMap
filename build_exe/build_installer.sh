@@ -16,7 +16,11 @@ DIST=build_exe/dist_onedir
 
 if [[ "${1:-}" != "--iss-only" ]]; then
     python scripts/check_build_lock.py
-    python installer/make_wizard_images.py
+    if python -c "import PIL" 2>/dev/null; then
+        python installer/make_wizard_images.py
+    else  # Pillow is not a build dependency; the images are in the repository
+        echo "Pillow not installed: using the wizard images already in installer/images"
+    fi
     python -m PyInstaller --paths . --windowed --onedir --noupx --clean -y --name RadRiskMap \
         --icon "$ROOT/radriskmap/gui/assets/radriskmap.ico" \
         --version-file "$ROOT/build_exe/version_gui.txt" \

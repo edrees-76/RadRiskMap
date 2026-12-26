@@ -22,6 +22,8 @@ New in 0.4.0 (includes everything planned for 0.3)
   show all of Libya (Ctrl+0).
 - Security: audit log verification, stronger password rules, a delay after 5 failed log-ins,
   export precision choice (rounded by default).
+- Forgotten password: an optional recovery question for each user (File > Recovery Question), used
+  from "Forgot password?" on the log-in screen. The eye button shows the password as you type.
 - Demo data loads only into an empty database.
 - The user manual (Arabic and English) is rewritten as a task-oriented guide.
 - Note: the database format is now version 5. A database saved by 0.4 does not open in older
