@@ -13,7 +13,6 @@ DEFAULT_LANGUAGE = "ar"
 
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
-        "dq_title": "Data quality",
         "dq_approximate": "Facilities with approximate locations",
         "dq_assumed": "Facilities with assumed import values",
         "dq_inspections": "Facilities without a valid inspection in 12 months (including never inspected)",
@@ -52,7 +51,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "menu_data": "&Data",
         "menu_facilities": "&Facilities", "menu_followup": "F&ollow-up", "menu_analysis": "A&nalysis",
         "menu_io": "&Import / Export", "menu_font": "Text size",
-        "chip_all": "All", "chip_unranked": "No sources", "chip_due": "Inspection due", "chip_cat12": "Category 1–2",
+        "chip_unranked": "No sources", "chip_due": "Inspection due", "chip_cat12": "Category 1–2",
         "chip_disused": "Disused", "chip_mobile": "Mobile",
         "card_click_tip": "Click to show these facilities in the list",
         "fb_why": "Why?", "fb_insp": "Inspections", "fb_response": "Response", "fb_report": "Report lost",
@@ -127,8 +126,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "tb_edit": "Edit",
         "tb_delete": "Delete",
         "tb_pick": "Add on Map",
-        "tb_fit": "Whole Country",
-        "tb_zoom": "Zoom to Facility",
         "act_zoom_fac": "&Zoom to Facility",
         "zoom_none": "Select a facility in the list first.",
         "zoom_approx": "Approximate location (city centre): check this facility's coordinates.",
@@ -225,7 +222,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "audit_incident_print": "Incident sheet printed",
         "audit_incident_pdf": "Incident sheet saved as PDF",
         "cordon_label": "Cordon scenario:",
-        "cordon_none": "None",
+        "cordon_off": "No cordon",
         "cordon_unshielded": "Unshielded / damaged source — 30 m",
         "cordon_spill": "Major spill — 100 m",
         "cordon_fire": "Fire / explosion / fumes — 300 m",
@@ -345,7 +342,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "insp_overdue": "OVERDUE",
         "insp_confirm_delete": "Delete this inspection record?",
         "insp_last": "Last inspection: {d}",
-        "insp_open_actions": "open actions: {n}",
         "insp_never": "No inspection recorded",
         "audit_inspection_save": "Inspection saved",
         "audit_inspection_delete": "Inspection deleted",
@@ -476,7 +472,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "sites_title": "Sensitive sites (OpenStreetMap)",
         "sites_within": "Within {r}: {items}",
         "sites_none": "none recorded",
-        "responders_title": "Response facilities (OpenStreetMap)",
         "unnamed": "unnamed",
         "sites_zoom_hint": "Zoom in to show the sites",
         "sites_legend": "Sites",
@@ -701,11 +696,30 @@ STRINGS: dict[str, dict[str, str]] = {
         "preview_text": "Aggregate A/D = <b>{ad}</b> &nbsp;→&nbsp; Category <b>{cat}</b><br>"
                         "Consequence C = <b>{c}</b> &nbsp;·&nbsp; Likelihood L = <b>{l}</b> &nbsp;·&nbsp; "
                         "L + C = <b>{s}</b><br>Risk level: <b>{level}</b>",
-        "details_text": "<b>{name}</b><br>{city} · {type}<br><br>"
-                        "Sources: {n}<br>Aggregate A/D (today): <b>{ad}</b><br>"
-                        "IAEA category: <b>{cat}</b><br><br>"
-                        "Consequence C: <b>{c}</b> / 5<br>Likelihood L: <b>{l}</b> / 5<br>"
-                        "L + C = <b>{s}</b><br><br>Risk level: &nbsp;{level}{pop}",
+        "card_score": "Consequence <b>{c}</b> + Likelihood <b>{l}</b> = <b>{s}</b> of 10",
+        "card_ad": "Aggregate A/D today", "card_cat": "IAEA category",
+        "card_last_insp": "Last inspection", "card_none": "None", "card_open": "Open actions",
+        "card_overdue": "{n} overdue", "card_within": "Within {r}", "card_nearest": "Nearest response facilities",
+        "card_sites": "Sensitive sites", "card_osm_note": "Sites and roads: OpenStreetMap.",
+        "panel_show": "Details panel", "tb_layers": "Layers",
+        "tb_layers_tip": "Choose what the map shows",
+        "filter_all_levels": "All levels", "filter_all_states": "All states",
+        "filter_level_name": "Risk level filter", "filter_state_name": "State filter",
+        "filter_none": "No facility matches the filter.",
+        "rs_emergency": "Source lost or stolen", "rs_overdue": "Overdue actions: {n}",
+        "rs_old_inspection": "Inspection due, last {d}", "rs_never_inspected": "Never inspected",
+        "rs_disused": "Disused sources: {n}", "rs_mobile": "Mobile sources without a recent location: {n}",
+        "rs_unverified": "Actions to verify: {n}", "rs_approx": "Approximate location",
+        "rs_very_high": "Very high risk", "fb_zoom": "Zoom",
+        "home_levels": "Facilities by risk level", "home_total": "Facilities: {n}",
+        "home_register": "Register and data quality", "home_weights": "Scoring weights",
+        "home_weights_no": "Not approved yet", "home_weights_yes": "Approved",
+        "home_reason": "Reason", "home_due": "Due", "home_risk": "Risk", "home_all_reasons": "All reasons",
+        "home_since": "since {d}", "home_now": "now", "home_due_now": "due",
+        "home_reason_name": "Reason filter", "home_map_tip": "Click to open the map",
+        "home_row_tip": "Click to show the facility on the map",
+        "dqs_approximate": "Approximate locations", "dqs_assumed": "Assumed import values",
+        "dqs_inspections": "No valid inspection in 12 months", "dqs_old_sources": "Reference date over 20 half-lives",
         "confirm_delete": "Delete facility “{name}” and all its sources?",
         "confirm_demo": "Add the demo (fictional) facilities to the current database?",
         "demo_suffix": " (DEMO)",
@@ -735,7 +749,6 @@ STRINGS: dict[str, dict[str, str]] = {
                        "every change is recorded in the audit log.</p>",
     },
     "ar": {
-        "dq_title": "جودة البيانات",
         "dq_approximate": "منشآت ذات مواقع تقريبية",
         "dq_assumed": "منشآت بها قيم استيراد مفترضة",
         "dq_inspections": "منشآت دون تفتيش صالح خلال 12 شهراً (بما فيها غير المفتشة سابقاً)",
@@ -774,7 +787,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "menu_data": "&بيانات",
         "menu_facilities": "ال&منشآت", "menu_followup": "المت&ابعة", "menu_analysis": "الت&حليل",
         "menu_io": "الا&ستيراد والتصدير", "menu_font": "حجم الخط",
-        "chip_all": "الكل", "chip_unranked": "بلا مصادر", "chip_due": "تفتيش مستحق", "chip_cat12": "الفئتان 1–2",
+        "chip_unranked": "بلا مصادر", "chip_due": "تفتيش مستحق", "chip_cat12": "الفئتان 1–2",
         "chip_disused": "مهملة", "chip_mobile": "متنقلة",
         "card_click_tip": "انقر لعرض هذه المنشآت في القائمة",
         "fb_why": "لماذا؟", "fb_insp": "التفتيش", "fb_response": "الاستجابة", "fb_report": "إبلاغ فقد",
@@ -847,8 +860,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "tb_edit": "تعديل",
         "tb_delete": "حذف",
         "tb_pick": "إضافة على الخريطة",
-        "tb_fit": "كامل البلاد",
-        "tb_zoom": "تكبير على المنشأة",
         "act_zoom_fac": "&تكبير على المنشأة",
         "zoom_none": "اختر منشأة من القائمة أولاً.",
         "zoom_approx": "الموقع تقريبي (مركز المدينة): راجع إحداثيات هذه المنشأة.",
@@ -945,7 +956,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "audit_incident_print": "طباعة ورقة حادثة",
         "audit_incident_pdf": "حفظ ورقة حادثة PDF",
         "cordon_label": "سيناريو الطوق الأمني:",
-        "cordon_none": "بدون",
+        "cordon_off": "بلا طوق أمني",
         "cordon_unshielded": "مصدر مكشوف / متضرر — 30 م",
         "cordon_spill": "انسكاب كبير — 100 م",
         "cordon_fire": "حريق / انفجار / أبخرة — 300 م",
@@ -1065,7 +1076,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "insp_overdue": "متأخر",
         "insp_confirm_delete": "حذف سجل التفتيش هذا؟",
         "insp_last": "آخر تفتيش: {d}",
-        "insp_open_actions": "إجراءات مفتوحة: {n}",
         "insp_never": "لا يوجد تفتيش مسجّل",
         "audit_inspection_save": "حفظ تفتيش",
         "audit_inspection_delete": "حذف تفتيش",
@@ -1196,7 +1206,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "sites_title": "المرافق الحساسة (OpenStreetMap)",
         "sites_within": "ضمن {r}: {items}",
         "sites_none": "لا يوجد مسجّل",
-        "responders_title": "جهات الاستجابة (OpenStreetMap)",
         "unnamed": "بدون اسم",
         "sites_zoom_hint": "كبّر الخريطة لعرض المرافق",
         "sites_legend": "المرافق",
@@ -1419,11 +1428,30 @@ STRINGS: dict[str, dict[str, str]] = {
         "preview_text": "<div dir='rtl'>A/D التجميعي: <b>{ad}</b> &nbsp;←&nbsp; الفئة <b>{cat}</b><br>"
                         "درجة العواقب: <b>{c}</b> &nbsp;·&nbsp; درجة الاحتمالية: <b>{l}</b> &nbsp;·&nbsp; "
                         "المجموع: <b>{s}</b><br>مستوى الخطر: <b>{level}</b></div>",
-        "details_text": "<div dir='rtl'><b>{name}</b><br>{city} · {type}<br><br>"
-                        "عدد المصادر: {n}<br>A/D التجميعي (اليوم): <b>{ad}</b><br>"
-                        "فئة الوكالة الدولية: <b>{cat}</b><br><br>"
-                        "درجة العواقب: <b>{c}</b> من 5<br>درجة الاحتمالية: <b>{l}</b> من 5<br>"
-                        "مجموع الدرجات: <b>{s}</b><br><br>مستوى الخطر: &nbsp;{level}{pop}</div>",
+        "card_score": "العواقب <b>{c}</b> + الاحتمالية <b>{l}</b> = <b>{s}</b> من 10",
+        "card_ad": "A/D التجميعي اليوم", "card_cat": "فئة الوكالة الدولية",
+        "card_last_insp": "آخر تفتيش", "card_none": "لا يوجد", "card_open": "إجراءات مفتوحة",
+        "card_overdue": "{n} متأخر", "card_within": "ضمن {r}", "card_nearest": "أقرب جهات الاستجابة",
+        "card_sites": "المرافق الحساسة", "card_osm_note": "المرافق والطرق من OpenStreetMap.",
+        "panel_show": "لوحة التفاصيل", "tb_layers": "الطبقات",
+        "tb_layers_tip": "اختيار ما تعرضه الخريطة",
+        "filter_all_levels": "كل المستويات", "filter_all_states": "كل الحالات",
+        "filter_level_name": "تصفية حسب مستوى الخطر", "filter_state_name": "تصفية حسب الحالة",
+        "filter_none": "لا توجد منشأة مطابقة للتصفية.",
+        "rs_emergency": "مصدر مفقود أو مسروق", "rs_overdue": "إجراءات متأخرة: {n}",
+        "rs_old_inspection": "تفتيش مستحق، آخر تفتيش {d}", "rs_never_inspected": "لم تُفتَّش أبداً",
+        "rs_disused": "مصادر مهملة: {n}", "rs_mobile": "مصادر متنقلة بلا موقع حديث: {n}",
+        "rs_unverified": "إجراءات بانتظار التحقق: {n}", "rs_approx": "موقع تقريبي",
+        "rs_very_high": "خطر مرتفع جداً", "fb_zoom": "تكبير",
+        "home_levels": "توزيع المنشآت حسب مستوى الخطر", "home_total": "المنشآت: {n}",
+        "home_register": "السجل وجودة البيانات", "home_weights": "أوزان التقييم",
+        "home_weights_no": "لم تُعتمد بعد", "home_weights_yes": "معتمدة",
+        "home_reason": "السبب", "home_due": "الموعد", "home_risk": "الخطر", "home_all_reasons": "كل الأسباب",
+        "home_since": "منذ {d}", "home_now": "الآن", "home_due_now": "مستحق",
+        "home_reason_name": "تصفية حسب السبب", "home_map_tip": "انقر لفتح الخريطة",
+        "home_row_tip": "انقر لعرض المنشأة على الخريطة",
+        "dqs_approximate": "مواقع تقريبية", "dqs_assumed": "قيم استيراد مفترضة",
+        "dqs_inspections": "دون تفتيش صالح خلال 12 شهراً", "dqs_old_sources": "تاريخ مرجع تجاوز 20 عمر نصف",
         "confirm_delete": "حذف المنشأة «{name}» وجميع مصادرها؟",
         "confirm_demo": "إضافة المنشآت التجريبية (الوهمية) إلى قاعدة البيانات الحالية؟",
         "demo_suffix": " (تجريبي)",
@@ -1576,16 +1604,22 @@ def fmt_km(metres: float) -> str:
     return tr("pop_km", r=f"{km:.1f}" if km < 10 else f"{km:.0f}")
 
 
-def sites_summary(lat: float, lon: float) -> tuple[list[str], list[str]]:
-    """(sensitive-site lines, nearest-responder lines) for a location, plain text."""
-    from ..geo.sites import RESPONDERS, SENSITIVE, index
-    idx = index()
-    lines = []
+def sensitive_sites(lat: float, lon: float) -> list[tuple[str, str]]:
+    """(radius, sensitive sites found within it) for a location, plain text."""
+    from ..geo.sites import SENSITIVE, index
+    out = []
     for r in (1000, 5000):
-        c = idx.counts_within(lat, lon, r, SENSITIVE)
+        c = index().counts_within(lat, lon, r, SENSITIVE)
         items = "، ".join if _lang == "ar" else ", ".join
         found = items(f"{tr('site_' + t)} {n}" for t, n in c.items() if n)
-        lines.append(tr("sites_within", r=pop_label(r), items=found or tr("sites_none")))
+        out.append((pop_label(r), found or tr("sites_none")))
+    return out
+
+
+def responders(lat: float, lon: float) -> list[tuple[str, str, str]]:
+    """(kind, name, distance) of the nearest hospital, fire station and police station."""
+    from ..geo.sites import RESPONDERS, index
+    idx = index()
     from ..geo.roads import nearest_responders
     by_road = nearest_responders(round(lat, 6), round(lon, 6))
     near = []
@@ -1594,14 +1628,20 @@ def sites_summary(lat: float, lon: float) -> tuple[list[str], list[str]]:
             site, route = by_road[t]
             straight = haversine_m(lat, lon, site.lat, site.lon)
             key = "near_road_rough" if route.rough else "near_road"
-            near.append(f"{tr('near_' + t)}: {site.name(_lang) or tr('unnamed')} — "
-                        + tr(key, road=fmt_km(route.metres), line=fmt_km(straight)))
+            near.append((tr("near_" + t), site.name(_lang) or tr("unnamed"),
+                         tr(key, road=fmt_km(route.metres), line=fmt_km(straight))))
         else:
             hit = idx.nearest(lat, lon, t)
             if hit:
                 site, d = hit
-                near.append(f"{tr('near_' + t)}: {site.name(_lang) or tr('unnamed')} — {fmt_km(d)}")
-    return lines, near
+                near.append((tr("near_" + t), site.name(_lang) or tr("unnamed"), fmt_km(d)))
+    return near
+
+
+def sites_summary(lat: float, lon: float) -> tuple[list[str], list[str]]:
+    """(sensitive-site lines, nearest-responder lines) for a location, plain text."""
+    return ([tr("sites_within", r=r, items=found) for r, found in sensitive_sites(lat, lon)],
+            [f"{kind}: {name} — {distance}" for kind, name, distance in responders(lat, lon)])
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:

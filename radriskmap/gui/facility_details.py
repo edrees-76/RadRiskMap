@@ -40,7 +40,7 @@ class FacilityDetailsDialog(ResizableDialog):
         found = window._find(facility_id)
         self.facility = found[0]
         self.setWindowTitle(tr("details_win_title", name=self.facility.name))
-        self.resize(1000, 640)
+        self.resize(1000, 720)
         lay = QVBoxLayout(self)
         self.view = QTextBrowser()
         self.view.setOpenLinks(False)

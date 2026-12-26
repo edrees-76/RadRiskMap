@@ -101,7 +101,7 @@ class FarmerChart(QWidget):
             p.drawText(QRectF(x - 25, r.bottom() + 4, 50, 18), Qt.AlignCenter, f"10{str(d).translate(SUPS)}")
         for d in range(Y_DEC[0], Y_DEC[1] + 1):
             y = self._to_px(r, 1, 10.0 ** d).y()
-            p.drawText(QRectF(r.left() - 52, y - 9, 46, 18), Qt.AlignRight | Qt.AlignVCenter,
+            p.drawText(QRectF(r.left() - 52, y - 9, 46, 18), Qt.AlignRight | Qt.AlignVCenter | Qt.AlignAbsolute,
                        f"10{str(d).translate(SUPS)}")
         p.drawText(QRectF(r.left(), r.bottom() + 24, r.width(), 20), Qt.AlignCenter, tr("farmer_x"))
         p.save()
@@ -132,7 +132,11 @@ class FarmerChart(QWidget):
                 p.drawEllipse(c, rad, rad)
                 self._pts.append((c, fac.id))
                 if sel:
-                    p.drawText(QRectF(c.x() + 10, c.y() - 20, 260, 18), Qt.AlignLeft, fac.name)
+                    # beside the point, on the side with room (AlignAbsolute: not mirrored in Arabic)
+                    fits = c.x() + 270 < r.right()
+                    box = QRectF(c.x() + 10 if fits else c.x() - 270, c.y() - 26, 260, 22)
+                    p.drawText(box, (Qt.AlignLeft if fits else Qt.AlignRight) | Qt.AlignVCenter | Qt.AlignAbsolute,
+                               fac.name)
 
     def _hit(self, pos) -> int | None:
         for c, fid in reversed(self._pts):
