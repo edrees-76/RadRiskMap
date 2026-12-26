@@ -13,24 +13,26 @@ from pathlib import Path
 from PySide6.QtCore import QDateTime, Qt, QTimer
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-                               QRadioButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+                               QRadioButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..core.model import MISSING_STATUS, SOURCE_STATUS, Facility, held
 from ..core.nuclides import NUCLIDES
 from ..core.risk import CORDONS
-from . import risk_gauge, theme
+from . import facility_panel, risk_gauge, theme
 from .export_dialog import ExportOptionsDialog
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
-from .i18n import enum, is_rtl, language, rtl_html, tr
+from .i18n import enum, is_rtl, language, ltr_dates, rtl_html, tr
+from .pages import Page, SidePanel, heading_label, plain_table, strong
 from .widgets import DoubleSpinBox, ResizableDialog, bulk_fill, set_date_format
 
 BANNER_BG = "#a92a25"
+STATE_TONES = {"open": "danger", "found": "ok", "written_off": "neutral"}
 
 _T = {
     "en": {
@@ -55,11 +57,13 @@ _T = {
         "b_map": "Show on Map", "b_response": "Response Plan", "b_sheet": "Incident Sheet",
         "b_register": "Incidents Register", "b_close": "Close Incident...",
         "ago_min": "{n} min", "ago_h": "{n} h", "ago_d": "{n} days",
-        "reg_title": "Incidents Register",
+        "reg_title": "Incidents Register", "b_all_map": "Open Incidents on the Map",
+        "reg_empty": "No lost or stolen source has been reported.\nThe red button above starts a report.",
+        "reg_count": "{n} incidents · {open} open", "since": "{ago} ago",
         "c_ref": "Reference", "c_state": "State", "c_kind": "Event", "c_source": "Source", "c_facility": "Facility",
         "c_discovered": "Discovered", "c_closed": "Closed",
         "st_open": "OPEN", "st_found": "Found", "st_written_off": "Written off",
-        "b_pdf": "Save Sheet as PDF", "b_print": "Print Sheet",
+        "b_pdf": "Save as PDF", "b_print": "Print Sheet",
         "sheet_denied": "You need the export permission to print or save incident sheets.",
         "close_denied": "Only an administrator can close an incident.",
         "cl_title": "Close Incident {ref}", "cl_found": "The source was found",
@@ -116,11 +120,13 @@ _T = {
         "b_map": "عرض على الخريطة", "b_response": "خطة الاستجابة", "b_sheet": "ورقة الحادث",
         "b_register": "سجل الحوادث", "b_close": "إغلاق الحادثة...",
         "ago_min": "{n} دقيقة", "ago_h": "{n} ساعة", "ago_d": "{n} يوم",
-        "reg_title": "سجل الحوادث",
+        "reg_title": "سجل الحوادث", "b_all_map": "الحوادث المفتوحة على الخريطة",
+        "reg_empty": "لم يُبلَّغ عن فقد أو سرقة أي مصدر.\nللإبلاغ استخدم الزر الأحمر أعلى الشاشة.",
+        "reg_count": "الحوادث: {n} · المفتوحة: {open}", "since": "منذ {ago}",
         "c_ref": "المرجع", "c_state": "الحالة", "c_kind": "الحدث", "c_source": "المصدر", "c_facility": "المنشأة",
         "c_discovered": "الاكتشاف", "c_closed": "الإغلاق",
         "st_open": "مفتوحة", "st_found": "عُثر عليه", "st_written_off": "شُطب",
-        "b_pdf": "حفظ الورقة PDF", "b_print": "طباعة الورقة",
+        "b_pdf": "حفظ PDF", "b_print": "طباعة الورقة",
         "sheet_denied": "تحتاج صلاحية التصدير لطباعة أوراق الحوادث أو حفظها.",
         "close_denied": "إغلاق الحادثة للمدير فقط.",
         "cl_title": "إغلاق الحادثة {ref}", "cl_found": "عُثر على المصدر",
@@ -559,29 +565,24 @@ def save_sheet_pdf(parent, window, inc, path: Path | None = None, decimals: int 
 
 
 # ====================================================================== register
-class IncidentsDialog(ResizableDialog):
+class IncidentsPage(Page):
     COLS = ("c_ref", "c_state", "c_kind", "c_source", "c_facility", "c_discovered", "c_closed")
 
     def __init__(self, window, select: int | None = None):
         super().__init__(window)
-        self.win = window
-        self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setWindowTitle(t("reg_title"))
-        self.resize(1000, 520)
-        lay = QVBoxLayout(self)
-        self.table = QTableWidget(0, len(self.COLS))
-        risk_gauge.install(self.table)
-        self.table.setHorizontalHeaderLabels([t(c) for c in self.COLS])
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        lay.addWidget(self.table, 1)
-        row = QHBoxLayout()
-        self.b_map = QPushButton(t("b_map"))
+        self.head.addWidget(heading_label(t("reg_title")))
+        self.head.addStretch(1)
+        self.b_all = QPushButton(t("b_all_map"))
+        self.b_all.clicked.connect(lambda: show_on_map(self.win))
+        self.head.addWidget(self.b_all)
+        table = plain_table([t(c) for c in self.COLS], stretch=4)
+        table.setAccessibleName(t("reg_title"))
+        self.add_table(table, t("reg_empty"))
+
+        self.side = SidePanel()
         self.b_response = QPushButton(t("b_response"))
+        self.b_response.setObjectName("PrimaryCommand")
+        self.b_map = QPushButton(t("b_map"))
         self.b_print = QPushButton(t("b_print"))
         self.b_pdf = QPushButton(t("b_pdf"))
         self.b_close = QPushButton(t("b_close"))
@@ -590,18 +591,18 @@ class IncidentsDialog(ResizableDialog):
         self.b_print.clicked.connect(lambda: print_sheet(self, self.win, self.current()))
         self.b_pdf.clicked.connect(lambda: save_sheet_pdf(self, self.win, self.current()))
         self.b_close.clicked.connect(self._close_incident)
-        for b in (self.b_map, self.b_response, self.b_print, self.b_pdf, self.b_close):
-            row.addWidget(b)
-        row.addStretch()
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.button(QDialogButtonBox.Close).setText(tr("btn_close"))
-        bb.rejected.connect(self.close)
-        row.addWidget(bb)
-        lay.addLayout(row)
-        self.table.itemSelectionChanged.connect(self._update_buttons)
+        for row in ((self.b_response,), (self.b_map,), (self.b_print, self.b_pdf), (self.b_close,)):
+            self.side.add_commands(*row)
+        self.body.addWidget(self.side, 1)
+        self.table.itemSelectionChanged.connect(self._update_side)
         self.fill(select)
 
+    def refresh(self) -> None:
+        self.fill()
+
     def fill(self, select: int | None = None) -> None:
+        if select is None and self.current() is not None:
+            select = self.current()["id"]
         self.rows = list(self.win.db.incidents())
         with bulk_fill(self.table):
             self.table.setRowCount(len(self.rows))
@@ -610,20 +611,27 @@ class IncidentsDialog(ResizableDialog):
                 vals = (ref(inc), t(f"st_{inc['state']}"), enum(inc["kind"]),
                         f"{inc['nuclide']} {inc['serial'] or '—'}", inc["facility"], _when(inc["discovered"]), closed)
                 for c, v in enumerate(vals):
-                    it = QTableWidgetItem(v)
-                    if inc["state"] == "open" and c == 1:
-                        risk_gauge.set_tone(it, "danger")
+                    it = QTableWidgetItem(ltr_dates(v))
+                    if c == 0:
+                        strong(it, self.table)
+                    if c == 1:
+                        risk_gauge.set_tone(it, STATE_TONES[inc["state"]])
                     self.table.setItem(r, c, it)
         target = next((i for i, inc in enumerate(self.rows) if inc["id"] == select), 0 if self.rows else -1)
         if target >= 0:
             self.table.setCurrentCell(target, 0)
-        self._update_buttons()
+        self.show_empty()
+        n_open = sum(inc["state"] == "open" for inc in self.rows)
+        self.count.setText(t("reg_count", n=len(self.rows), open=n_open))
+        self.b_all.setEnabled(n_open > 0)
+        self._update_side()
 
     def current(self):
         r = self.table.currentRow()
-        return self.rows[r] if 0 <= r < len(self.rows) else None
+        rows = getattr(self, "rows", [])
+        return rows[r] if 0 <= r < len(rows) else None
 
-    def _update_buttons(self) -> None:
+    def _update_side(self) -> None:
         inc = self.current()
         for b in (self.b_map, self.b_response):
             b.setEnabled(inc is not None)
@@ -632,6 +640,31 @@ class IncidentsDialog(ResizableDialog):
             b.setToolTip("" if self.win.can("export") else t("sheet_denied"))
         self.b_close.setEnabled(inc is not None and inc["state"] == "open" and self.win.can("close_incident"))
         self.b_close.setToolTip("" if self.win.can("close_incident") else t("close_denied"))
+        self.side.text.setText(rtl_html(self._side_html(inc)) if inc is not None else "")
+
+    @staticmethod
+    def _side_html(inc) -> str:
+        """What happened, to which source, and how it ended (the exact place is on the map and the sheet)."""
+        cat = category_now(inc)
+        state = f"<b style='color:{theme.css('tone_' + STATE_TONES[inc['state']])}'>{t('st_' + inc['state'])}</b>"
+        when = _when(inc["discovered"])
+        if inc["state"] == "open":
+            when += "<br>" + facility_panel.muted(t("since", ago=ago(inc["discovered"])))
+        out = [facility_panel.heading(f"{ref(inc)} — {enum(inc['kind'])}", 13), f"<p style='margin:0 0 8px 0'>{state}</p>",
+               facility_panel.rows((
+            (t("sh_nuclide"), f"<b>{escape(inc['nuclide'])}</b>"), (t("sh_serial"), escape(inc["serial"] or "—")),
+            (t("sh_cat"), str(cat.category) if cat else "—"), (t("c_facility"), escape(inc["facility"])),
+            (t("c_discovered"), when)))]
+        for key, value in (("sh_note", inc["location_note"]), ("sh_circ", inc["circumstances"]),
+                           ("sh_to", inc["reported_to"])):
+            if value:
+                text = escape(value).replace("\n", "<br>")
+                out.append(facility_panel.heading(t(key)) + f"<p style='margin:2px 0'>{text}</p>")
+        if inc["state"] != "open":
+            closed = t("sh_closed", when=_when(inc["closed"]), who=escape(inc["closed_by"]))
+            outcome = escape(inc["outcome_note"]).replace("\n", "<br>")
+            out.append(facility_panel.heading(t("sh_outcome")) + f"<p style='margin:2px 0'>{closed}<br>{outcome}</p>")
+        return "".join(out)
 
     def _close_incident(self) -> None:
         inc = self.current()
@@ -665,7 +698,7 @@ def incident_menu(window, iid: int, global_pos) -> None:
     menu.addAction(t("b_response"), lambda: response(window, inc))
     a = menu.addAction(t("b_sheet"), lambda: print_sheet(window, window, inc))
     a.setEnabled(window.can("export"))
-    menu.addAction(t("b_register"), lambda: IncidentsDialog(window, iid).show())
+    menu.addAction(t("b_register"), lambda: window.show_incidents(iid))
     a = menu.addAction(t("b_close"), lambda: CloseIncidentDialog(window, inc).exec())
     a.setEnabled(window.can("close_incident"))
     menu.exec(global_pos)
@@ -700,7 +733,7 @@ class EmergencyBanner(QFrame):
         self.b_map.clicked.connect(lambda: show_on_map(self.win, self.only()))
         self.b_response.clicked.connect(lambda: response(self.win, self.only()))
         self.b_sheet.clicked.connect(lambda: print_sheet(self.win, self.win, self.only()))
-        self.b_register.clicked.connect(lambda: IncidentsDialog(self.win).show())
+        self.b_register.clicked.connect(lambda: self.win.show_incidents(self.open[0]["id"] if self.open else None))
         self.b_close.clicked.connect(self._close_incident)
         for b in (self.b_map, self.b_response, self.b_sheet, self.b_register, self.b_close):
             b.setCursor(Qt.PointingHandCursor)
@@ -734,10 +767,10 @@ class EmergencyBanner(QFrame):
         if len(self.open) == 1:
             inc = self.open[0]
             cat = category_now(inc)
-            self.label.setText("⚠ " + t("banner_one", kind=enum(inc["kind"]), nuc=inc["nuclide"],
+            self.label.setText("⚠ " + ltr_dates(t("banner_one", kind=enum(inc["kind"]), nuc=inc["nuclide"],
                                          sn=inc["serial"] or "—", cat=cat.category if cat else "—",
                                          when=_when(inc["discovered"]), ago=ago(inc["discovered"]),
-                                         fac=inc["facility"]))
+                                         fac=inc["facility"])))
         else:
             items = "، ".join if is_rtl() else ", ".join
             self.label.setText("⚠ " + t("banner_many", n=len(self.open), list=items(

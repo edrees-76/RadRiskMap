@@ -68,6 +68,15 @@ def set_date_format(edit: QDateTimeEdit, fmt: str = "yyyy-MM-dd") -> None:
     edit.setLayoutDirection(Qt.LeftToRight)
 
 
+def align_text(edit) -> None:
+    """Start the lines of a plain text field on the reading side: Qt puts Arabic text on the left."""
+    option = edit.document().defaultTextOption()
+    rtl = QGuiApplication.isRightToLeft()
+    option.setTextDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+    option.setAlignment((Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignAbsolute)
+    edit.document().setDefaultTextOption(option)
+
+
 def _eye_icon(crossed: bool) -> QIcon:
     """An eye drawn in code (no image files), in the text colour of the current theme."""
     size = 64

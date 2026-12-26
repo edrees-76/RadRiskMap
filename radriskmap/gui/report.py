@@ -49,13 +49,30 @@ def _render_images(items, cfg: RiskConfig, overlays=None):
     return map_img, farmer_img
 
 
+def _prepare(doc: QTextDocument, map_img: QImage, farmer_img: QImage) -> None:
+    """Style sheet and pictures of the report."""
+    doc.setDefaultStyleSheet(CSS)
+    doc.addResource(QTextDocument.ImageResource, QUrl("logo"), QImage(str(ASSETS / "icon.png")))
+    doc.addResource(QTextDocument.ImageResource, QUrl("map"), map_img)
+    doc.addResource(QTextDocument.ImageResource, QUrl("farmer"), farmer_img)
+
+
+def fill_preview(doc: QTextDocument, items, cfg: RiskConfig, db_name: str, overlays, approval, width: int) -> None:
+    """Sections 1-4 on screen, with pictures at most ``width`` wide, in the light colours of the paper."""
+    with theme.forced("light"):
+        _prepare(doc, *_render_images(items, cfg, overlays))
+        html = build_html(items, cfg, db_name, overlays, approval, details=False)
+        doc.setHtml(html.replace("width='880'", f"width='{min(880, width)}'"))
+
+
 def _cell(text, align="center", bg=None) -> str:
     style = f" style='background:{bg}'" if bg else ""
     return f"<td align='{align}'{style}>{text}</td>"
 
 
 def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_name: str,
-               overlays=None, approval: dict | None = None) -> str:
+               overlays=None, approval: dict | None = None, details: bool = True) -> str:
+    """The report; without ``details`` only its first four sections (the preview on the report page)."""
     rtl = is_rtl()
     side = "right" if rtl else "left"
     ranked_items = ranked(items)
@@ -95,6 +112,10 @@ def build_html(items: list[tuple[Facility, FacilityRisk]], cfg: RiskConfig, db_n
     # figures
     out.append(f"<h2>3. {escape(tr('tab_map'))}</h2><p align='center'><img src='map' width='880'></p>")
     out.append(f"<h2 style='page-break-before: always'>4. {escape(tr('tab_farmer'))}</h2><p align='center'><img src='farmer' width='880'></p>")
+
+    if not details:
+        out.append("</body></html>")
+        return ltr_dates(rtl_tables("".join(out))) if rtl else "".join(out)
 
     # per facility
     out.append(f"<h2>5. {escape(tr('rep_details'))}</h2>")
@@ -178,10 +199,7 @@ def save_pdf(path: Path, items, cfg: RiskConfig, db_name: str, overlays=None, ap
     writer.setTitle(tr("rep_title"))
     writer.setCreator(f"RadRiskMap {__version__}")
     doc = QTextDocument()
-    doc.setDefaultStyleSheet(CSS)
-    doc.addResource(QTextDocument.ImageResource, QUrl("logo"), QImage(str(ASSETS / "icon.png")))
-    doc.addResource(QTextDocument.ImageResource, QUrl("map"), map_img)
-    doc.addResource(QTextDocument.ImageResource, QUrl("farmer"), farmer_img)
+    _prepare(doc, map_img, farmer_img)
     doc.setHtml(build_html(items, cfg, db_name, overlays, approval))
     rect = writer.pageLayout().paintRectPixels(writer.resolution())
     doc.setPageSize(QSizeF(rect.width(), rect.height()))

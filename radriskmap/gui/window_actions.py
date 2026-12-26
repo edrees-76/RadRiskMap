@@ -73,7 +73,7 @@ class WindowActions:
         self.a_report_incident = act("act_report_incident", self.report_incident, perm="edit")
         m.addAction(self.a_report_incident)
         m.addSeparator()
-        self.a_incidents = act("act_incidents", self.show_incidents, perm="view")
+        self.a_incidents = act("act_incidents", lambda: self.show_incidents(), perm="view")
         m.addAction(self.a_incidents)
         m.addAction(act("act_incidents_map", self.show_incidents_on_map, perm="view"))
 
@@ -84,6 +84,8 @@ class WindowActions:
         m.addSeparator()
         self.a_report = act("act_report", self.make_report, "Ctrl+P", "report")
         m.addAction(self.a_report)
+        # the side bar opens the page with the preview; the menu and Ctrl+P save the PDF at once
+        self.a_report_page = act("act_report_page", self.show_report, perm="report")
         self.export_actions = [
             act("act_export_csv", lambda: self.export("csv"), perm="export"),
             act("act_export_geojson", lambda: self.export("geojson"), perm="export"),
@@ -234,17 +236,16 @@ class WindowActions:
         self.rail.add_action("plan", tr("nav_plan"), self.a_plan)
         self.rail.add_action("emergency", tr("nav_emergency"), self.a_incidents)
         self.rail.add_action("review", tr("nav_review"), self.a_review)
-        self.rail.add_action("report", tr("nav_report"), self.a_report)
+        self.rail.add_action("report", tr("nav_report"), self.a_report_page)
         self.rail.add_menu("admin", tr("nav_admin"), self.admin_menu)
         self.rail.add_menu("help", tr("nav_help"), self.help_menu)
         self._shell_layout.insertWidget(0, self.rail)
         self.rail.compactChanged = lambda c: self.settings.setValue("ui/rail_compact", c)
         if str(self.settings.value("ui/rail_compact", "false")).lower() == "true":
             self.rail.set_compact(True)
-        pages = {self.dashboard: "home", self.map: "map", self.farmer: "farmer"}
-        self.tabs.currentChanged.connect(lambda _: self.rail.check(pages.get(self.tabs.currentWidget(), "")))
+        self.tabs.currentChanged.connect(lambda _: self.rail.check(self.page_key()))
         self.tabs.tabBar().hide()
-        self.rail.check(pages.get(self.tabs.currentWidget(), ""))
+        self.rail.check(self.page_key())
 
         self.top_bar = TopBar(self, self.classic_menus,
                               [self.a_password, self.a_recovery, self.a_lock, None, self.a_logout, self.a_exit],
@@ -252,7 +253,7 @@ class WindowActions:
         self._content_layout.insertWidget(0, self.top_bar)
 
         def page_title(_=None) -> None:
-            key = pages.get(self.tabs.currentWidget())
+            key = self.page_key()
             self.top_bar.set_page(tr(f"nav_{key}") if key else "")
 
         self.tabs.currentChanged.connect(page_title)

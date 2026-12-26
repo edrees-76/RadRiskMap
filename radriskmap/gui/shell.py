@@ -84,6 +84,17 @@ class RailButton(QToolButton):
     count = 0
     urgent = False
 
+    def _height(self, spare: int) -> int:
+        with_name = self.toolButtonStyle() == Qt.ToolButtonTextUnderIcon
+        return self.iconSize().height() + (self.fontMetrics().height() if with_name else 0) + spare
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(super().sizeHint().width(), max(self._height(16), 58 if self._height(0) > 24 else 44))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        """On a low screen the buttons move closer together before the window stops shrinking."""
+        return QSize(super().minimumSizeHint().width(), self._height(6))
+
     def paintEvent(self, ev) -> None:  # noqa: N802
         super().paintEvent(ev)
         p = QPainter(self)
@@ -158,7 +169,7 @@ class NavRail(QWidget):
         self.setFixedWidth(self.COMPACT_WIDTH if compact else self.WIDTH)
         for b in self.buttons.values():
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if compact else Qt.ToolButtonTextUnderIcon)
-            b.setMinimumHeight(44 if compact else 58)
+            b.updateGeometry()
         self._show_logo(36 if compact else 56)
         self.compactChanged(compact)
 
@@ -181,8 +192,7 @@ class NavRail(QWidget):
         b.setIcon(icon(key, colours=RAIL_COLOURS))
         b.setIconSize(QSize(22, 22))
         b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        b.setMinimumHeight(58)
+        b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         b.setToolTip(tip or text)
         b.setCursor(Qt.PointingHandCursor)
         b.setAccessibleName(text)
@@ -198,8 +208,11 @@ class NavRail(QWidget):
         return b
 
     def add_action(self, key: str, text: str, action: QAction) -> QToolButton:
+        """Page button that runs the action opening the page, so it follows the action's permission."""
         b = self._button(key, text, plain(action.text()) + (f"  ({action.shortcut().toString()})"
                                                             if not action.shortcut().isEmpty() else ""))
+        b.setCheckable(True)
+        self.pages.addButton(b)
         b.clicked.connect(action.trigger)
         b.setEnabled(action.isEnabled())
         action.enabledChanged.connect(b.setEnabled)
