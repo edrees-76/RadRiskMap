@@ -18,8 +18,9 @@ from PySide6.QtWidgets import (QDialogButtonBox, QHBoxLayout, QHeaderView, QLabe
                                QWidget)
 
 from ..core.model import Facility, Source
-from ..core.risk import LEVEL_COLORS, LEVELS, RiskConfig, explain, what_if
+from ..core.risk import LEVELS, RiskConfig, explain, what_if
 from .i18n import enum, fmt_ad, language, level, rtl_html, tr
+from .risk_gauge import gauge_html
 from .widgets import ResizableDialog
 
 # ------------------------------------------------------------------ text
@@ -193,7 +194,7 @@ def breakdown_html(fac: Facility, cfg: RiskConfig, on: date | None = None, tips:
               (f"{t('m_incidents')}: {t('yes') if b.incidents else t('no')}", _signed(b.incident_points)),
               (t("w_total"), str(b.likelihood_sum))]
     i = LEVELS.index(b.level)
-    badge = f"<span style='background:{LEVEL_COLORS[b.level]};color:#111;'>&nbsp;{level(b.level)}&nbsp;</span>"
+    badge = gauge_html(b.level)
     out = (f"<h3>{t('w_title', level=level(b.level))}</h3>"
            f"<p>{t('w_ad', ad=fmt_ad(b.ad), cat=b.category)}</p>"
            f"<p><b>{t('m_s2')}</b></p>{_rows(head, c_rows)}<p>{t('w_kept', v=b.consequence)}</p>"
@@ -240,8 +241,8 @@ def methodology_html(cfg: RiskConfig, approval: dict | None = None, on: date | N
     l_rows += [(t("m_threat", v=enum(k)), _signed(v)) for k, v in cfg.threat_modifier.items()]
     l_rows += [(t("m_mobile"), _signed(cfg.mobile_modifier)), (t("m_incidents"), _signed(cfg.incident_modifier))]
     th = (cfg.thresholds[0], cfg.thresholds[1], cfg.thresholds[2])
-    lv = "".join(f"<tr><td>{_level_range(i, th)}</td><td style='background:{LEVEL_COLORS[name]};color:#111;'>"
-                 f"&nbsp;<b>{level(name)}</b>&nbsp;</td></tr>" for i, name in enumerate(LEVELS))
+    lv = "".join(f"<tr><td>{_level_range(i, th)}</td><td>{gauge_html(name)}</td></tr>"
+                 for i, name in enumerate(LEVELS))
     lv_table = f"{TABLE}<tr><th>{t('m_score')}</th><th>{t('m_level')}</th></tr>{lv}</table>"
     if approval and approval.get("ref"):
         status = t("m_approved", by=escape(approval.get("by", "")), ref=escape(approval["ref"]),

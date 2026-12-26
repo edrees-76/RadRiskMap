@@ -33,25 +33,20 @@ class _ClickCard(QFrame):
         super().mouseReleaseEvent(ev)
 
 
-def _card(title: str, value: str, color: str | None = None, on_click=None) -> QFrame:
-    """Rounded figure card; ``color`` (a risk level) marks the top edge and the figure."""
+def _card(title: str, value: str, lv: str | None = None, on_click=None) -> QFrame:
+    """Rounded figure card; ``lv`` (a risk level) colours the top edge and the figure."""
     f = _ClickCard(on_click)
     f.setObjectName("Card")
     f.setAttribute(Qt.WA_StyledBackground, True)
-    if color:
-        figure = QColor(color).lighter(115) if theme.is_dark() else QColor(color).darker(135)
-        f.setStyleSheet(f"#Card{{border-top:4px solid {color};}}")
+    if lv:
+        f.setStyleSheet(f"#Card{{border-top:4px solid {LEVEL_COLORS[lv]};}}")
     lay = QVBoxLayout(f)
     lay.setContentsMargins(12, 10, 12, 10)
     v = QLabel(value)
     v.setObjectName("CardValue")
-    font = v.font()
-    font.setPointSize(font.pointSize() + 9)
-    font.setBold(True)
-    v.setFont(font)
     v.setAlignment(Qt.AlignCenter)
-    if color:
-        v.setStyleSheet(f"color:{figure.name()};")
+    if lv:
+        v.setStyleSheet(f"color:{theme.css('lv_' + lv)};")
     t = QLabel(title)
     t.setObjectName("CardTitle")
     t.setAlignment(Qt.AlignCenter)
@@ -177,7 +172,7 @@ class Dashboard(QWidget):
             self.quality_values[key].setText(str(value))
         for col, lv in enumerate(reversed(LEVELS)):
             n = sum(1 for f, r in items if is_ranked(f) and r.level == lv)
-            self.cards.addWidget(_card(level(lv), str(n), LEVEL_COLORS[lv],
+            self.cards.addWidget(_card(level(lv), str(n), lv,
                                        lambda k=lv: self.filterRequested.emit(k)), 0, col)
         srcs = [s for f, _ in items for s in f.sources]
         from ..core.risk import category_for, source_ad

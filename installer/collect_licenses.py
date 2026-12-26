@@ -32,6 +32,7 @@ COMPONENTS = [
     ("openpyxl", "openpyxl", "MIT", ["openpyxl_MIT.txt"]),
     ("et_xmlfile", "et_xmlfile", "MIT", ["et_xmlfile_MIT.txt"]),
     ("pywin32", "pywin32", "PSF License", ["pywin32_PSF.txt"]),
+    (None, "Cairo font (headings)", "SIL Open Font License 1.1", ["Cairo_OFL-1.1.txt"]),
     (None, "SandiaDecay nuclear data (half-lives, extract)", "GNU LGPL 2.1", ["SandiaDecay_data_LGPL-2.1.txt"]),
     ("pyinstaller", "PyInstaller bootloader", "GPL 2.0 with bootloader exception",
      ["PyInstaller_bootloader_GPL-2.0-with-exception.txt"]),

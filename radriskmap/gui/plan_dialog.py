@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor, QTextDocument
+from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
@@ -15,15 +15,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 
 from .. import __version__
 from ..core.plan import PlanConfig, PlanItem, plan
-from ..core.risk import LEVEL_COLORS
-from . import theme
+from . import risk_gauge, theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import is_rtl, language, level, rtl_html, tr
 from .widgets import ResizableDialog, bulk_fill
 
 PLAN_KEY = "inspection_plan"
-LATE_COLOR = "#e03131"
-SOON_COLOR = "#f59f00"
 
 _T = {
     "en": {
@@ -133,6 +130,7 @@ class PlanDialog(ResizableDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.doubleClicked.connect(lambda _: self.open_inspections())
+        risk_gauge.install(self.table)
         lay.addWidget(self.table, 1)
         self.count = QLabel()
         lay.addWidget(self.count)
@@ -190,11 +188,10 @@ class PlanDialog(ResizableDialog):
                     it = QTableWidgetItem(v)
                     it.setData(Qt.UserRole, p.facility_id)
                     if c == 3 and p.level:
-                        it.setBackground(QBrush(QColor(LEVEL_COLORS[p.level])))
-                        it.setForeground(QBrush(QColor("#111111")))
+                        risk_gauge.set_level(it, p.level)
                     if c == 7 and late >= -30:
-                        it.setBackground(QBrush(QColor(LATE_COLOR if late >= 0 else SOON_COLOR)))
-                        it.setForeground(QBrush(QColor("#ffffff" if late >= 0 else "#111111")))
+                        # red only for what is really late, so it stands out from what is due today
+                        risk_gauge.set_tone(it, "danger" if late > 0 else "warn" if late == 0 else "neutral")
                     self.table.setItem(r, c, it)
         self.count.setText(t("count", n=len(rows), late=sum(p.days_late(self.today) >= 0 for p in rows),
                              soon=sum(-30 <= p.days_late(self.today) < 0 for p in rows)))

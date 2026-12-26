@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QPushButton, QToolBar
 from . import theme
 from .i18n import LANGUAGES, language, tr
 from .manual import open_manual
+from .shell import icon
 
 
 class WindowActions:
@@ -168,7 +169,8 @@ class WindowActions:
 
         tb = QToolBar()
         tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        tb.setIconSize(QSize(16, 16))
         self.command_bar = tb  # placed under the top bar by _build_shell()
         for key, a in (
             ("tb_add", self.a_add),
@@ -176,20 +178,23 @@ class WindowActions:
             ("tb_edit", self.a_edit),
             ("tb_delete", self.a_delete),
         ):
-            b = QAction(tr(key), self)
+            glyph = {"tb_add": "add", "tb_pick": "pin", "tb_edit": "edit", "tb_delete": "delete"}[key]
+            b = QAction(icon(glyph, "on_primary" if key == "tb_add" else "text", 16), tr(key), self)
             b.triggered.connect(a.trigger)
             a.enabledChanged.connect(b.setEnabled)
             tb.addAction(b)
+            if key == "tb_add":
+                tb.widgetForAction(b).setObjectName("PrimaryCommand")
         tb.addSeparator()
-        zoom = QAction(tr("tb_zoom"), self)
+        zoom = QAction(icon("zoom", "text", 16), tr("tb_zoom"), self)
         zoom.triggered.connect(self.a_zoom.trigger)
         zoom.setToolTip(tr("act_zoom_fac").replace("&", "") + " (Ctrl+Shift+F)")
         tb.addAction(zoom)
-        fit = QAction(tr("tb_fit"), self)
+        fit = QAction(icon("fit", "text", 16), tr("tb_fit"), self)
         fit.triggered.connect(self.map.fit_country)
         tb.addAction(fit)
         tb.addSeparator()
-        exp = QAction(tr("tb_export"), self)
+        exp = QAction(icon("export", "text", 16), tr("tb_export"), self)
         exp.triggered.connect(lambda: self.export("geojson"))
         exp.setProperty("perm", "export")
         self._guarded.append(exp)
@@ -240,6 +245,13 @@ class WindowActions:
                               [self.a_password, self.a_recovery, self.a_lock, None, self.a_logout, self.a_exit],
                               self.a_report_incident)
         self._content_layout.insertWidget(0, self.top_bar)
+
+        def page_title(_=None) -> None:
+            key = pages.get(self.tabs.currentWidget())
+            self.top_bar.set_page(tr(f"nav_{key}") if key else "")
+
+        self.tabs.currentChanged.connect(page_title)
+        page_title()
         self._content_layout.insertWidget(1, self.command_bar)
         # buttons for the selected facility, next to "Facility Details"
         for key, a in (("fb_why", self.a_why), ("fb_insp", self.a_inspections), ("fb_response", self.a_response),

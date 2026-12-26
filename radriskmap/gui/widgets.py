@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QDateTimeEdit, QDialog, QHeaderView, QLineEdit, QTableWidget
+from PySide6.QtWidgets import QDateTimeEdit, QDialog, QDoubleSpinBox, QHeaderView, QLineEdit, QSpinBox, QTableWidget
 
 from . import theme
 from .i18n import tr
@@ -37,6 +37,23 @@ def bulk_fill(table: QTableWidget) -> Iterator[None]:
 
 
 _DATE_SECTION = re.compile(r"(yyyy|MM|dd|HH|mm|ss)")
+
+
+class SpinBox(QSpinBox):
+    """Number field whose text keeps clear of the frame: Qt ignores the style sheet's padding
+    in a left-to-right spin box."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.lineEdit().setTextMargins(6, 0, 6, 0)
+
+
+class DoubleSpinBox(QDoubleSpinBox):
+    """Decimal :class:`SpinBox`."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.lineEdit().setTextMargins(6, 0, 6, 0)
 
 
 def set_date_format(edit: QDateTimeEdit, fmt: str = "yyyy-MM-dd") -> None:

@@ -10,7 +10,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor, QTextDocument
+from PySide6.QtGui import QBrush, QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
@@ -19,14 +19,14 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 
 from .. import __version__
 from ..db import FEEDBACK_KIND, FEEDBACK_STATUS
-from . import theme
+from . import risk_gauge, theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, rtl_html, tr
 from .widgets import ResizableDialog
 
 AREAS = ("map", "list", "entry", "import", "inspections", "actions", "plan", "emergency", "reports",
          "users", "help", "other")
-STATUS_COLORS = {"new": "#1c7ed6", "review": "#f59f00", "done": "#2f9e44", "declined": "#868e96"}
+STATUS_TONES = {"new": "info", "review": "warn", "done": "ok", "declined": "neutral"}
 
 _T = {
     "en": {
@@ -201,6 +201,7 @@ class FeedbackRegister(ResizableDialog):
         lay.addLayout(top)
         split = QSplitter(Qt.Vertical)
         self.table = QTableWidget(0, len(self.COLS))
+        risk_gauge.install(self.table)
         self.table.setHorizontalHeaderLabels([t(c) for c in self.COLS])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -272,10 +273,9 @@ class FeedbackRegister(ResizableDialog):
                 it = QTableWidgetItem(v)
                 it.setData(Qt.UserRole, f["id"])
                 if c == 6:
-                    it.setBackground(QBrush(QColor(STATUS_COLORS[f["status"]])))
-                    it.setForeground(QBrush(QColor("#ffffff")))
+                    risk_gauge.set_tone(it, STATUS_TONES[f["status"]])
                 if c == 3 and f["priority"] == "high":
-                    it.setForeground(QBrush(QColor("#e03131")))
+                    it.setForeground(QBrush(theme.color("error")))
                 self.table.setItem(r, c, it)
         self.count.setText(t("count", n=len(everything), new=sum(f["status"] == "new" for f in everything),
                              review=sum(f["status"] == "review" for f in everything)))

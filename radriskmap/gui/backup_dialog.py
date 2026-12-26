@@ -7,14 +7,14 @@ from PySide6.QtCore import QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout)
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from .. import backup
 from ..backup import FREQUENCIES, BackupPolicy
 from ..secure import FileFormatError
 from . import theme
 from .i18n import tr
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, SpinBox
 
 SETTING_KEY = "backup_policy"
 
@@ -56,7 +56,7 @@ class BackupDialog(ResizableDialog):
         browse.clicked.connect(self._browse)
         row.addWidget(self.folder, 1)
         row.addWidget(browse)
-        self.keep = QSpinBox()
+        self.keep = SpinBox()
         self.keep.setRange(1, 365)
         self.keep.setValue(self.policy.keep)
         form.addRow(tr("f_backup_freq"), self.freq)

@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QBrush, QColor, QTextDocument
+from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
@@ -19,13 +19,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog,
 
 from .. import __version__
 from ..core.model import ACTION_STATUS, PENDING_ACTION
-from . import theme
+from . import risk_gauge, theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, rtl_html, tr
 from .widgets import ResizableDialog, bulk_fill, set_date_format
 
-OVERDUE_COLOR = "#e03131"
-STATUS_COLORS = {"open": "#f59f00", "in_progress": "#1c7ed6", "done": "#7048e8", "verified": "#2f9e44"}
+STATUS_TONES = {"open": "warn", "in_progress": "info", "done": "neutral", "verified": "ok"}
 
 _T = {
     "en": {
@@ -201,6 +200,7 @@ class ActionsTracker(ResizableDialog):
         top.addWidget(self.filter, 1)
         lay.addLayout(top)
         self.table = QTableWidget(0, len(self.COLS))
+        risk_gauge.install(self.table)
         self.table.setHorizontalHeaderLabels([t(c) for c in self.COLS])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -278,8 +278,7 @@ class ActionsTracker(ResizableDialog):
                     it = QTableWidgetItem(v)
                     it.setData(Qt.UserRole, a["id"])
                     if c == 6:
-                        it.setForeground(QBrush(QColor("#ffffff")))
-                        it.setBackground(QBrush(QColor(OVERDUE_COLOR if late else STATUS_COLORS[a["status"]])))
+                        risk_gauge.set_tone(it, "danger" if late else STATUS_TONES[a["status"]])
                     self.table.setItem(r, c, it)
         self.count.setText(t("t_count", n=len(rows), late=sum(is_overdue(a, today) for a in everything),
                              waiting=sum(a["status"] == "done" for a in everything)))
