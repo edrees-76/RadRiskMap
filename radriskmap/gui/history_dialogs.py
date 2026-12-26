@@ -4,28 +4,16 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialogButtonBox,
-                               QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout)
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QFileDialog, QHBoxLayout,
+                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from ..core.model import SECURITY_STATUS
-from . import theme
-from .i18n import enum, tr
-from .widgets import DoubleSpinBox, ResizableDialog, bulk_fill, set_date_format
-
-
-def _table(cols) -> QTableWidget:
-    t = QTableWidget(0, len(cols))
-    t.setHorizontalHeaderLabels([tr(c).rstrip(":") for c in cols])
-    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-    t.horizontalHeader().setStretchLastSection(True)
-    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
-    t.setSelectionBehavior(QAbstractItemView.SelectRows)
-    t.setSelectionMode(QAbstractItemView.SingleSelection)
-    t.verticalHeader().hide()
-    return t
+from .forms import Field, FormScroll, close_button, field_grid, form_card, form_layout, plain_number
+from .i18n import enum, ltr_dates, tr
+from .pages import heading_label, muted_label, plain_table, scaled
+from .widgets import DoubleSpinBox, ResizableDialog, align_text, bulk_fill, set_date_format
 
 
 def _qdate(text: str) -> QDate:
@@ -40,7 +28,8 @@ class LocationDialog(ResizableDialog):
     def __init__(self, fac, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("btn_add_location"))
-        form = QFormLayout(self)
+        self.setMinimumWidth(scaled(480))
+        lay = form_layout(self, self.windowTitle().rstrip("."))
         self.source = QComboBox()
         for i, s in enumerate(fac.sources):
             self.source.addItem(f"{s.nuclide} — {s.serial or '—'}" + (f" ({tr('s_mobile')})" if s.mobile else ""), i)
@@ -52,16 +41,16 @@ class LocationDialog(ResizableDialog):
             sb.setDecimals(5)
             sb.setRange(0, 90 if sb is self.lat else 180)
             sb.setValue(v)
-            sb.setLayoutDirection(Qt.LeftToRight)
+            plain_number(sb)
         self.note = QLineEdit()
-        form.addRow(tr("s_nuclide"), self.source)
-        form.addRow(tr("f_lat"), self.lat)
-        form.addRow(tr("f_lon"), self.lon)
-        form.addRow(tr("f_notes"), self.note)
+        lay.addLayout(field_grid([[(Field(tr("s_nuclide"), self.source), 2)],
+                                  [(Field(tr("f_lat"), self.lat), 1), (Field(tr("f_lon"), self.lon), 1)],
+                                  [(Field(tr("f_notes"), self.note), 2)]], 2))
+        lay.addStretch()
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._ok)
         bb.rejected.connect(self.reject)
-        form.addRow(bb)
+        lay.addWidget(bb)
 
     def _ok(self) -> None:
         if not (19 <= self.lat.value() <= 34 and 9 <= self.lon.value() <= 26):
@@ -79,23 +68,22 @@ class HistoryDialog(ResizableDialog):
         self.window = window
         self.facility_id = facility_id
         self.setWindowTitle(tr("act_history").replace("&", "").rstrip("."))
-        self.resize(1100, 560)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(1100), scaled(560))
+        lay = form_layout(self, self.windowTitle())
+        card, box = form_card()
         top = QHBoxLayout()
         fac = self._facility()
-        self.title = QLabel(f"<b>{fac.name}</b>" if fac else "")
+        self.title = heading_label(fac.name if fac else "")
         top.addWidget(self.title, 1)
         self.all = QCheckBox(tr("hist_all"))
         self.all.setChecked(fac is None)
         self.all.toggled.connect(self._fill)
         top.addWidget(self.all)
-        lay.addLayout(top)
-        self.table = _table(self.COLS)
-        lay.addWidget(self.table, 1)
-        note = QLabel(tr("hist_note"))
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(note)
+        box.addLayout(top)
+        self.table = plain_table([tr(c).rstrip(":") for c in self.COLS], stretch=8)
+        box.addWidget(self.table, 1)
+        lay.addWidget(card, 1)
+        lay.addWidget(muted_label(tr("hist_note")))
         row = QHBoxLayout()
         self.b_loc = QPushButton(tr("btn_add_location"))
         self.b_loc.clicked.connect(self._add_location)
@@ -106,9 +94,9 @@ class HistoryDialog(ResizableDialog):
         row.addWidget(self.b_loc)
         row.addWidget(b_csv)
         row.addStretch()
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.accept)
-        row.addWidget(bb)
+        row.addWidget(close_button(self))
+        for b in (self.b_loc, b_csv):
+            b.setAutoDefault(False)
         lay.addLayout(row)
         self._fill()
 
@@ -127,7 +115,7 @@ class HistoryDialog(ResizableDialog):
                 vals = (e["ts"].replace("T", " "), e["user"], tr("ev_" + e["event"]), e["nuclide"], e["serial"] or "—",
                         e["facility"], old, new, e["note"])
                 for c, v in enumerate(vals):
-                    self.table.setItem(r, c, QTableWidgetItem(str(v)))
+                    self.table.setItem(r, c, QTableWidgetItem(ltr_dates(str(v))))
 
     def _add_location(self) -> None:
         fac = self._facility()
@@ -166,13 +154,34 @@ class InspectionDialog(ResizableDialog):
         self.editing: int | None = None
         self.changed_facility = False
         self.setWindowTitle(tr("act_inspections").replace("&", "").rstrip(".") + " — " + self.fac.name)
-        self.resize(1100, 760)
-        lay = QVBoxLayout(self)
-        self.table = _table(self.COLS)
-        self.table.itemSelectionChanged.connect(self._load_selected)
-        lay.addWidget(self.table, 1)
+        self.resize(scaled(1100), scaled(700))
+        lay = form_layout(self, self.windowTitle())
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(12)
+        lay.addWidget(FormScroll(body), 1)
 
-        form = QFormLayout()
+        card, box = form_card()
+        row = QHBoxLayout()
+        self.list_title = heading_label("")
+        self.b_new = QPushButton(tr("insp_new"))
+        self.b_new.setAutoDefault(False)
+        self.b_new.clicked.connect(self._clear)
+        row.addWidget(self.list_title)
+        row.addStretch()
+        row.addWidget(self.b_new)
+        box.addLayout(row)
+        self.table = plain_table([tr(c) for c in self.COLS], stretch=3)
+        self.table.setMinimumHeight(scaled(116))
+        self.table.itemSelectionChanged.connect(self._load_selected)
+        box.addWidget(self.table)
+        column.addWidget(card, 2)
+
+        card, box = form_card()
+        box.setSpacing(9)
+        self.form_title = heading_label(tr("insp_new"))
+        box.addWidget(self.form_title)
         self.date = QDateEdit(QDate.currentDate())
         self.date.setCalendarPopup(True)
         set_date_format(self.date)
@@ -183,34 +192,33 @@ class InspectionDialog(ResizableDialog):
             self.security.addItem(enum(v), v)
         self.security.setCurrentIndex(max(0, self.security.findData(self.fac.security)))
         self.findings = QPlainTextEdit()
-        self.findings.setMaximumHeight(70)
+        align_text(self.findings)
+        self.findings.setTabChangesFocus(True)
+        self.findings.setFixedHeight(scaled(52))
         self.apply_security = QCheckBox(tr("insp_apply_security"))
         self.apply_security.setChecked(True)
-        form.addRow(tr("insp_date"), self.date)
-        form.addRow(tr("insp_inspector"), self.inspector)
-        form.addRow(tr("insp_security"), self.security)
-        form.addRow(tr("insp_findings"), self.findings)
-        form.addRow(self.apply_security)
-        lay.addLayout(form)
-        lay.addWidget(QLabel(f"<b>{tr('insp_actions')}</b>"))
+        box.addLayout(field_grid([[(Field(tr("insp_date"), self.date), 3),
+                                   (Field(tr("insp_inspector"), self.inspector), 4),
+                                   (Field(tr("insp_security"), self.security), 5)],
+                                  [(Field(tr("insp_findings"), self.findings), 7),
+                                   (Field("", self.apply_security), 5)]], 12))
         self.editor = ActionsEditor(window.can("edit"))
-        lay.addWidget(self.editor, 1)
+        box.addWidget(self.editor, 1)
+        column.addWidget(card, 3)
 
         row = QHBoxLayout()
-        self.b_new = QPushButton(tr("insp_new"))
-        self.b_new.clicked.connect(self._clear)
         self.b_save = QPushButton(tr("insp_save"))
+        self.b_save.setObjectName("PrimaryCommand")
         self.b_save.clicked.connect(self._save)
         self.b_del = QPushButton(tr("insp_delete"))
         self.b_del.clicked.connect(self._delete)
-        for b in (self.b_new, self.b_save, self.b_del):
-            b.setEnabled(window.can("edit"))
+        for b in (self.b_save, self.b_del):
+            b.setAutoDefault(False)
             row.addWidget(b)
         row.addStretch()
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.accept)
-        row.addWidget(bb)
+        row.addWidget(close_button(self))
         lay.addLayout(row)
+        self._show_mode()
         self._fill()
         target = next((r for r, i in enumerate(self.rows) if i["id"] == select), None)
         if target is not None:
@@ -230,6 +238,16 @@ class InspectionDialog(ResizableDialog):
             for c, v in enumerate(vals):
                 self.table.setItem(r, c, QTableWidgetItem(str(v)))
         self.table.blockSignals(False)
+        self.list_title.setText(tr("insp_past") + (f" ({len(self.rows)})" if self.rows else ""))
+
+    def _show_mode(self) -> None:
+        """Say which inspection the form holds: a new one, or the one selected above."""
+        can = self.window.can("edit")
+        for b in (self.b_new, self.b_save):
+            b.setEnabled(can)
+        self.b_del.setEnabled(can and self.editing is not None)
+        self.form_title.setText(tr("insp_new") if self.editing is None else
+                                ltr_dates(tr("insp_edit", d=self.date.date().toString("yyyy-MM-dd"))))
 
     def _clear(self) -> None:
         self.editing = None
@@ -237,6 +255,7 @@ class InspectionDialog(ResizableDialog):
         self.date.setDate(QDate.currentDate())
         self.findings.clear()
         self.editor.set_actions([])
+        self._show_mode()
 
     def _load_selected(self) -> None:
         rows = self.table.selectionModel().selectedRows()
@@ -249,6 +268,7 @@ class InspectionDialog(ResizableDialog):
         self.security.setCurrentIndex(max(0, self.security.findData(i["security_found"])))
         self.findings.setPlainText(i["findings"])
         self.editor.set_actions(self.window.db.actions(inspection_id=i["id"]))
+        self._show_mode()
 
     def _save(self) -> None:
         rec = {"id": self.editing, "facility_id": self.fac.id, "facility": self.fac.name,

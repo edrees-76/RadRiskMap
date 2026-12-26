@@ -182,8 +182,8 @@ def style_sheet() -> str:
     assets folder."""
     v = {k: css(k) for k in ("sea", "bg", "surface", "surface2", "line", "text", "text2", "primary", "primary_hover",
                              "on_primary", "sel", "danger", "danger_hover", "on_danger", "rail", "rail_sel",
-                             "rail_text", "rail_on", "rail_off")}
-    v.update(pt9=pt(9), pt11=pt(11), pt12=pt(12), pt15=pt(15), pt20=pt(20), heading=heading_font(),
+                             "rail_text", "rail_on", "rail_off", "tone_danger", "tone_danger_bg")}
+    v.update(group_top=round(38 * _scale / 100), pt9=pt(9), pt11=pt(11), pt12=pt(12), pt15=pt(15), pt20=pt(20), heading=heading_font(),
              assets=ASSETS.as_posix(), mode="dark" if is_dark() else "light")
     return """
 QMainWindow, QDialog {{ background: {bg}; }}
@@ -192,8 +192,11 @@ QPushButton {{ background: {surface}; color: {text}; border: 1px solid {line}; b
               padding: 5px 14px; min-height: 18px; }}
 QPushButton:hover {{ border-color: {text2}; background: {surface2}; }}
 QPushButton:pressed {{ background: {sel}; }}
-QPushButton:default {{ background: {primary}; color: {on_primary}; border-color: {primary}; }}
-QPushButton:default:hover {{ background: {primary_hover}; }}
+QPushButton:focus {{ border-color: {primary}; }}
+/* only a button box has a main button: elsewhere "default" just means "has the focus" */
+QDialogButtonBox QPushButton:default {{ background: {primary}; color: {on_primary}; border-color: {primary}; font-weight: 600; }}
+QDialogButtonBox QPushButton:default:hover {{ background: {primary_hover}; }}
+QDialogButtonBox QPushButton:default:focus {{ border-color: {text}; }}
 QPushButton:disabled {{ color: {text2}; background: {surface2}; border-color: {line}; }}
 QPushButton:flat {{ border: none; background: transparent; }}
 QPushButton:flat:hover {{ background: {sel}; }}
@@ -212,9 +215,13 @@ QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow {{
     image: url("{assets}/chevron_down.png"); width: 12px; height: 12px; }}
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ border: none; background: transparent; width: 20px; }}
 QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {sel}; border-radius: 4px; }}
+/* no arrows: Qt loses the text of a styled box whose buttons are turned off */
+QAbstractSpinBox[plain="true"]::up-button, QAbstractSpinBox[plain="true"]::down-button {{ width: 0; }}
+QAbstractSpinBox[plain="true"]::up-arrow, QAbstractSpinBox[plain="true"]::down-arrow {{ image: none; }}
 QAbstractSpinBox::up-arrow {{ image: url("{assets}/chevron_up.png"); width: 10px; height: 10px; }}
 QAbstractSpinBox::down-arrow {{ image: url("{assets}/chevron_down.png"); width: 10px; height: 10px; }}
 QTableView QComboBox, QTableView QAbstractSpinBox, QTableView QLineEdit {{ border-radius: 3px; padding: 1px 6px; }}
+QCheckBox, QRadioButton {{ padding: 2px 0; }}  /* room for the tails of Arabic letters */
 QCheckBox::indicator, QGroupBox::indicator, QAbstractItemView::indicator {{ width: 14px; height: 14px;
     border: 1px solid {text2}; border-radius: 4px; background: {surface}; }}
 QCheckBox::indicator:hover, QCheckBox::indicator:focus {{ border-color: {primary}; }}
@@ -232,6 +239,8 @@ QComboBox QAbstractItemView {{ background: {surface}; border: 1px solid {line}; 
 QTableView, QTreeView, QListView {{ background: {surface}; alternate-background-color: {surface2}; color: {text};
     border: 1px solid {line}; border-radius: 8px; gridline-color: {line};
     selection-background-color: {sel}; selection-color: {text}; }}
+/* the row that has the focus is tinted: no box around one of its cells */
+QTableView {{ outline: 0; }}
 QHeaderView::section {{ background: {surface2}; color: {text2}; border: none; border-bottom: 1px solid {line};
                         padding: 6px 8px; font-weight: 600; }}
 QTabWidget::pane {{ border: 1px solid {line}; border-radius: 8px; background: {surface}; top: -1px; }}
@@ -239,10 +248,9 @@ QTabBar::tab {{ background: transparent; color: {text2}; padding: 7px 16px; bord
                border-bottom: 2px solid transparent; }}
 QTabBar::tab:selected {{ color: {primary}; border-bottom: 2px solid {primary}; font-weight: 600; }}
 QTabBar::tab:hover {{ color: {text}; }}
-QGroupBox {{ background: {surface}; border: 1px solid {line}; border-radius: 8px; margin-top: 16px;
-            padding: 10px 8px 8px 8px; }}
-QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left; padding: 0 6px; color: {text};
-                   font-weight: 600; }}
+QGroupBox {{ background: {surface}; border: 1px solid {line}; border-radius: 10px; margin: 0;
+            padding: {group_top}px 6px 6px 6px; font-weight: 600; }}
+QGroupBox::title {{ subcontrol-origin: border; subcontrol-position: top left; padding: 10px 15px 0 15px; color: {text}; }}
 QMenuBar {{ background: {surface}; color: {text}; border-bottom: 1px solid {line}; }}
 QMenuBar::item:selected {{ background: {sel}; border-radius: 4px; }}
 QMenu {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 8px; padding: 4px; }}
@@ -271,9 +279,21 @@ QStatusBar QLabel {{ color: {text2}; }}
 #SidePanel {{ background: {surface}; }}
 #PanelScroll, #PanelScroll > QWidget > QWidget {{ background: {surface}; }}
 #FacilityList {{ border: none; border-top: 1px solid {line}; border-radius: 0; }}
-#Plain {{ border: none; border-radius: 0; }}
+#Plain, #EntryTable {{ border: none; border-radius: 0; }}
+#EntryTable::item {{ border-bottom: 1px solid {line}; padding: 0 2px; }}
+#EntryTable QComboBox, #EntryTable QAbstractSpinBox, #EntryTable QLineEdit {{ background: transparent;
+    border: 1px solid transparent; border-radius: 6px; padding: 1px 4px; margin: 4px 1px; }}
+#EntryTable QComboBox QLineEdit, #EntryTable QAbstractSpinBox QLineEdit {{ border: none; margin: 0; padding: 0; }}
+#EntryTable QComboBox:hover, #EntryTable QAbstractSpinBox:hover, #EntryTable QLineEdit:hover {{ border-color: {line};
+    background: {surface}; }}
+#EntryTable QComboBox:focus, #EntryTable QAbstractSpinBox:focus, #EntryTable QLineEdit:focus {{
+    border-color: {primary}; background: {surface}; }}
+#EntryTable QComboBox QLineEdit:focus, #EntryTable QAbstractSpinBox QLineEdit:focus {{ border: none; }}
+#FormTabs::pane {{ border: none; border-top: 1px solid {line}; border-radius: 0; background: transparent; top: -1px; }}
+#FormScroll, #FormScroll > QWidget > QWidget {{ background: transparent; }}
+#Plain QHeaderView, #EntryTable QHeaderView {{ background: {surface}; border: none; }}
 #Plain::item {{ border-bottom: 1px solid {line}; padding: 0 8px; }}
-#Plain QHeaderView::section {{ background: {surface}; font-weight: 400; }}
+#Plain QHeaderView::section, #EntryTable QHeaderView::section {{ background: {surface}; font-weight: 400; }}
 #StatRow {{ border: 1px solid transparent; border-radius: 6px; }}
 #StatRow:hover {{ background: {surface2}; }}
 #StatRow:focus {{ border-color: {primary}; }}
@@ -327,7 +347,21 @@ QScrollArea {{ border: none; }}
 #Chip:hover {{ border-color: {text2}; color: {text}; }}
 #Chip:checked {{ background: {sel}; color: {primary}; border-color: {primary}; font-weight: 600; }}
 #CardValue {{ font-family: "{heading}"; font-weight: 800; font-size: {pt20}; }}
-#CardTitle {{ color: {text2}; }}
+#CardTitle, #FieldLabel {{ color: {text2}; }}
+#FormCard {{ background: {surface}; border: 1px solid {line}; border-radius: 10px; }}
+#FormTitle {{ font-family: "{heading}"; font-weight: 800; font-size: {pt15}; color: {text}; }}
+#FormError {{ background: {tone_danger_bg}; color: {tone_danger}; border-radius: 6px; padding: 7px 10px; }}
+#DangerCommand {{ background: {danger}; color: {on_danger}; border-color: {danger}; font-weight: 600; }}
+#DangerCommand:hover {{ background: {danger_hover}; }}
+#DangerCommand:focus {{ border-color: {text}; }}
+#DangerCommand:disabled {{ background: {surface2}; color: {text2}; border-color: {line}; }}
+#LinkButton {{ background: transparent; color: {primary}; border: 1px solid transparent; padding: 2px 4px; }}
+#LinkButton:hover {{ text-decoration: underline; }}
+#LinkButton:focus {{ border-color: {primary}; }}
+#BrandHead {{ background: {rail}; }}
+#BrandName {{ font-family: "{heading}"; font-weight: 800; font-size: {pt20}; color: {rail_on}; }}
+#BrandText {{ color: {rail_text}; }}
+#LoginPage {{ background: {surface}; }}
 #Palette {{ background: {surface}; border: 1px solid {line}; border-radius: 12px; }}
 #Palette QLineEdit {{ border: none; border-bottom: 1px solid {line}; border-radius: 0; padding: 10px 12px;
                       font-size: {pt12}; }}

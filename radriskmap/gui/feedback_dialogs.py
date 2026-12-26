@@ -12,16 +12,18 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
-                               QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+                               QHBoxLayout, QLabel, QMessageBox,
+                               QPlainTextEdit, QPushButton, QSplitter, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..db import FEEDBACK_KIND, FEEDBACK_STATUS
 from . import risk_gauge, theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
+from .forms import Field, close_button, field_grid, form_card, form_layout
 from .i18n import language, rtl_html, tr
+from .pages import heading_label, muted_label, plain_table, scaled, strong
 from .widgets import ResizableDialog
 
 AREAS = ("map", "list", "entry", "import", "inspections", "actions", "plan", "emergency", "reports",
@@ -113,35 +115,29 @@ class FeedbackDialog(QDialog):
         super().__init__(window)
         self.win = window
         self.setWindowTitle(t("send_title"))
-        self.resize(560, 460)
-        lay = QVBoxLayout(self)
-        intro = QLabel(t("intro"))
-        intro.setWordWrap(True)
-        intro.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(intro)
-        form = QFormLayout()
+        self.resize(scaled(600), scaled(520))
+        lay = form_layout(self, self.windowTitle(), t("intro"))
+        card, box = form_card()
+        lay.addWidget(card, 1)
         self.kind = QComboBox()
         for k in FEEDBACK_KIND:
             self.kind.addItem(t(f"k_{k}"), k)
         self.kind.setCurrentIndex(1)  # suggestion
-        form.addRow(t("kind"), self.kind)
         self.area = QComboBox()
         for a in AREAS:
             self.area.addItem(t(f"a_{a}"), a)
         self.area.setCurrentIndex(max(0, AREAS.index(area) if area in AREAS else len(AREAS) - 1))
-        form.addRow(t("area"), self.area)
-        lay.addLayout(form)
-        lay.addWidget(QLabel(t("text")))
+        box.addLayout(field_grid([[(Field(t("kind"), self.kind), 1), (Field(t("area"), self.area), 1)]], 2))
         self.text = QPlainTextEdit()
         self.text.setPlaceholderText(t("placeholder"))
-        lay.addWidget(self.text, 1)
+        box.addWidget(Field(t("text"), self.text), 1)
         self.high = QCheckBox(t("high"))
-        lay.addWidget(self.high)
+        box.addWidget(self.high)
         found = window._find(window.selected_id())
         self.facility = found[0].name if found else ""
         self.attach = QCheckBox(t("attach", name=self.facility))
         self.attach.setVisible(bool(self.facility))
-        lay.addWidget(self.attach)
+        box.addWidget(self.attach)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText(t("send"))
         bb.button(QDialogButtonBox.Cancel).setText(tr("btn_cancel"))
@@ -185,8 +181,9 @@ class FeedbackRegister(ResizableDialog):
         self.admin = window.can("users") and not mine
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(t("reg_title") if self.admin else t("my_title"))
-        self.resize(1200, 640)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(1200), scaled(680))
+        lay = form_layout(self, self.windowTitle())
+        list_card, box = form_card()
         top = QHBoxLayout()
         top.addWidget(QLabel(t("show")))
         self.view = QComboBox()
@@ -198,49 +195,56 @@ class FeedbackRegister(ResizableDialog):
             self.view.setCurrentIndex(1)
         top.addWidget(self.view)
         top.addStretch()
-        lay.addLayout(top)
+        self.count = muted_label()
+        self.count.setWordWrap(False)
+        top.addWidget(self.count)
+        box.addLayout(top)
         split = QSplitter(Qt.Vertical)
-        self.table = QTableWidget(0, len(self.COLS))
-        risk_gauge.install(self.table)
-        self.table.setHorizontalHeaderLabels([t(c) for c in self.COLS])
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.verticalHeader().hide()
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(5, QHeaderView.Stretch)
+        split.setChildrenCollapsible(False)
+        split.setHandleWidth(12)
+        self.table = plain_table([t(c) for c in self.COLS], stretch=5)
+        self.table.setMinimumHeight(scaled(116))
         if not self.admin:
             self.table.setColumnHidden(2, True)
-        split.addWidget(self.table)
-        detail = QWidget()
-        dl = QVBoxLayout(detail)
-        dl.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self.table, 1)
+        split.addWidget(list_card)
+        detail, dl = form_card()
         self.full = QLabel()
         self.full.setWordWrap(True)
         self.full.setTextInteractionFlags(Qt.TextSelectableByMouse)
         dl.addWidget(self.full)
-        self.box = QGroupBox(t("answer"))
-        bl = QFormLayout(self.box)
+        self.box = QWidget()
+        bl = QVBoxLayout(self.box)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.setSpacing(12)
+        bl.addWidget(heading_label(t("answer")))
         self.status = QComboBox()
         for s in FEEDBACK_STATUS:
             self.status.addItem(t(f"st_{s}"), s)
-        bl.addRow(t("status"), self.status)
         self.response = QPlainTextEdit()
-        self.response.setMaximumHeight(90)
-        bl.addRow(t("response"), self.response)
+        self.response.setFixedHeight(scaled(72))
+        status = QVBoxLayout()
+        status.addWidget(Field(t("status"), self.status))
+        status.addStretch()
+        fields = QHBoxLayout()
+        fields.setSpacing(12)
+        fields.addLayout(status, 1)
+        fields.addWidget(Field(t("response"), self.response), 3)
+        bl.addLayout(fields)
         self.b_save = QPushButton(t("b_save"))
         self.b_save.clicked.connect(self.save_answer)
-        bl.addRow("", self.b_save)
+        self.b_save.setObjectName("PrimaryCommand")
+        self.b_save.setAutoDefault(False)
+        save = QHBoxLayout()
+        save.addWidget(self.b_save)
+        save.addStretch()
+        bl.addLayout(save)
         self.box.setVisible(self.admin)
         dl.addWidget(self.box)
         split.addWidget(detail)
         split.setStretchFactor(0, 3)
         lay.addWidget(split, 1)
         row = QHBoxLayout()
-        self.count = QLabel()
-        row.addWidget(self.count)
-        row.addStretch()
         self.b_print = QPushButton(t("b_print"))
         self.b_pdf = QPushButton(t("b_pdf"))
         self.b_print.clicked.connect(self.print_notes)
@@ -249,11 +253,10 @@ class FeedbackRegister(ResizableDialog):
             b.setEnabled(window.can("export"))
             b.setToolTip("" if window.can("export") else t("denied"))
             b.setVisible(self.admin)
+            b.setAutoDefault(False)
             row.addWidget(b)
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.button(QDialogButtonBox.Close).setText(tr("btn_close"))
-        bb.rejected.connect(self.close)
-        row.addWidget(bb)
+        row.addStretch()
+        row.addWidget(close_button(self))
         lay.addLayout(row)
         self.view.currentIndexChanged.connect(lambda _: self.fill())
         self.table.itemSelectionChanged.connect(self._show_current)
@@ -272,6 +275,8 @@ class FeedbackRegister(ResizableDialog):
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 it.setData(Qt.UserRole, f["id"])
+                if c == 0:
+                    strong(it, self.table)
                 if c == 6:
                     risk_gauge.set_tone(it, STATUS_TONES[f["status"]])
                 if c == 3 and f["priority"] == "high":

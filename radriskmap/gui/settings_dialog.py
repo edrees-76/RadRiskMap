@@ -5,14 +5,14 @@ import json
 from dataclasses import asdict
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QDateEdit, QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox,
-                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox,
-                               QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QDateEdit, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core.model import is_ranked
 from ..core.risk import LEVELS, RiskConfig, assess
-from . import theme
+from .forms import Field, FormScroll, field_grid, form_card, form_layout
 from .i18n import enum, level, tr
+from .pages import heading_label, muted_label, scaled
 from .widgets import ResizableDialog, SpinBox, set_date_format
 from .idle_lock import DEFAULT_MINUTES, SETTING_KEY, lock_minutes
 
@@ -45,88 +45,95 @@ def _spin(value: int, lo: int = -3, hi: int = 5) -> QSpinBox:
     return sb
 
 
+def _spin_row(group: str, items) -> QVBoxLayout:
+    """Numbers side by side, each under its name, with the name of the group above them."""
+    lay = QVBoxLayout()
+    lay.setSpacing(4)
+    if group:
+        lay.addWidget(QLabel(group.rstrip(":")))
+    for name, sb in items:
+        sb.setAccessibleName(f"{group} {name}".strip())
+    lay.addLayout(field_grid([[(Field(name, sb), 1) for name, sb in items]], len(items)))
+    return lay
+
+
+def _line(name: str, sb: QSpinBox) -> QHBoxLayout:
+    """One number after its description."""
+    lay = QHBoxLayout()
+    label = QLabel(name.rstrip(": +"))
+    label.setBuddy(sb)
+    label.setWordWrap(True)
+    sb.setAccessibleName(label.text())
+    sb.setFixedWidth(scaled(110))
+    lay.addWidget(label, 1)
+    lay.addWidget(sb)
+    return lay
+
+
 class SettingsDialog(ResizableDialog):
     def __init__(self, window):
         super().__init__(window)
         self.window = window
         self.saved_config: RiskConfig | None = None
         self.setWindowTitle(tr("act_settings").replace("&", "").rstrip("."))
-        self.resize(760, 680)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(860), scaled(690))
+        lay = form_layout(self, self.windowTitle())
         tabs = QTabWidget()
+        tabs.setObjectName("FormTabs")
         lay.addWidget(tabs, 1)
 
         # ------------------------------------------------------------ security
         sec = QWidget()
-        f = QFormLayout(sec)
+        sl = QVBoxLayout(sec)
+        sl.setContentsMargins(0, 12, 0, 0)
+        card, box = form_card()
         self.lock = _spin(lock_minutes(window.db), 0, 240)
         self.lock.setSuffix(" " + tr("unit_minutes"))
-        f.addRow(tr("f_auto_lock"), self.lock)
-        hint = QLabel(tr("auto_lock_hint", n=DEFAULT_MINUTES))
-        hint.setWordWrap(True)
-        hint.setStyleSheet(f"color:{theme.css('muted')};")
-        f.addRow(hint)
+        box.addLayout(_line(tr("f_auto_lock"), self.lock))
+        box.addWidget(muted_label(tr("auto_lock_hint", n=DEFAULT_MINUTES)))
+        sl.addWidget(card)
+        sl.addStretch()
         tabs.addTab(sec, tr("tab_security"))
 
         # ------------------------------------------------------------ weights
         cfg = window.cfg
         body = QWidget()
         wl = QVBoxLayout(body)
-        intro = QLabel(tr("weights_intro"))
-        intro.setWordWrap(True)
-        wl.addWidget(intro)
+        wl.setContentsMargins(0, 12, 6, 0)
+        wl.setSpacing(12)
+        wl.addWidget(muted_label(tr("weights_intro")))
 
-        g = QGroupBox(tr("w_consequence"))
-        gl = QGridLayout(g)
-        self.cat = {}
-        for i, k in enumerate(("1", "2", "3", "4", "5")):
-            self.cat[k] = _spin(cfg.category_consequence[k], 1, 5)
-            gl.addWidget(QLabel(tr("w_cat", n=k)), 0, i)
-            gl.addWidget(self.cat[k], 1, i)
-        self.setting = {}
-        for i, k in enumerate(("urban", "suburban", "rural", "remote")):
-            self.setting[k] = _spin(cfg.setting_modifier.get(k, 0))
-            gl.addWidget(QLabel(f"{tr('f_setting').rstrip(':')}: {enum(k)}"), 2, i)
-            gl.addWidget(self.setting[k], 3, i)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("w_consequence")))
+        self.cat = {k: _spin(cfg.category_consequence[k], 1, 5) for k in ("1", "2", "3", "4", "5")}
+        self.setting = {k: _spin(cfg.setting_modifier.get(k, 0)) for k in ("urban", "suburban", "rural", "remote")}
         self.dispersible = _spin(cfg.dispersible_modifier)
-        gl.addWidget(QLabel(tr("w_dispersible")), 4, 0, 1, 2)
-        gl.addWidget(self.dispersible, 4, 2)
-        wl.addWidget(g)
+        box.addLayout(_spin_row("", [(tr("w_cat", n=k), sb) for k, sb in self.cat.items()]))
+        box.addLayout(_spin_row(tr("f_setting"), [(enum(k), sb) for k, sb in self.setting.items()]))
+        box.addLayout(_line(tr("w_dispersible"), self.dispersible))
+        wl.addWidget(card)
 
-        g = QGroupBox(tr("w_likelihood"))
-        gl = QGridLayout(g)
-        self.security = {}
-        for i, k in enumerate(("adequate", "partial", "inadequate")):
-            self.security[k] = _spin(cfg.security_base.get(k, 3), 1, 5)
-            gl.addWidget(QLabel(f"{tr('f_security').rstrip(':')}: {enum(k)}"), 0, i)
-            gl.addWidget(self.security[k], 1, i)
-        self.threat = {}
-        for i, k in enumerate(("low", "medium", "high")):
-            self.threat[k] = _spin(cfg.threat_modifier.get(k, 0))
-            gl.addWidget(QLabel(f"{tr('f_threat').rstrip(':')}: {enum(k)}"), 2, i)
-            gl.addWidget(self.threat[k], 3, i)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("w_likelihood")))
+        self.security = {k: _spin(cfg.security_base.get(k, 3), 1, 5) for k in ("adequate", "partial", "inadequate")}
+        self.threat = {k: _spin(cfg.threat_modifier.get(k, 0)) for k in ("low", "medium", "high")}
         self.mobile = _spin(cfg.mobile_modifier)
         self.incident = _spin(cfg.incident_modifier)
-        gl.addWidget(QLabel(tr("w_mobile")), 4, 0)
-        gl.addWidget(self.mobile, 4, 1)
-        gl.addWidget(QLabel(tr("w_incident")), 5, 0)
-        gl.addWidget(self.incident, 5, 1)
-        wl.addWidget(g)
+        box.addLayout(_spin_row(tr("f_security"), [(enum(k), sb) for k, sb in self.security.items()]))
+        box.addLayout(_spin_row(tr("f_threat"), [(enum(k), sb) for k, sb in self.threat.items()]))
+        box.addLayout(_line(tr("w_mobile"), self.mobile))
+        box.addLayout(_line(tr("w_incident"), self.incident))
+        wl.addWidget(card)
 
-        g = QGroupBox(tr("w_thresholds"))
-        gl = QHBoxLayout(g)
-        self.thr = []
-        for name, v in zip(LEVELS[1:], cfg.thresholds):
-            sb = _spin(v, 2, 10)
-            self.thr.append(sb)
-            gl.addWidget(QLabel(f"{level(name)} ≥"))
-            gl.addWidget(sb)
-        gl.addStretch()
-        wl.addWidget(g)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("w_thresholds")))
+        self.thr = [_spin(v, 2, 10) for v in cfg.thresholds]
+        box.addLayout(_spin_row("", [(f"{level(name)} ≥", sb) for name, sb in zip(LEVELS[1:], self.thr)]))
+        wl.addWidget(card)
 
         appr = load_approval(window.db)
-        g = QGroupBox(tr("w_approval"))
-        fl = QFormLayout(g)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("w_approval")))
         self.appr_ref = QLineEdit(appr.get("ref", ""))
         self.appr_by = QLineEdit(appr.get("by", ""))
         self.appr_date = QDateEdit()
@@ -134,26 +141,23 @@ class SettingsDialog(ResizableDialog):
         set_date_format(self.appr_date)
         d = QDate.fromString(appr.get("date", ""), "yyyy-MM-dd")
         self.appr_date.setDate(d if d.isValid() else QDate.currentDate())
-        fl.addRow(tr("f_appr_ref"), self.appr_ref)
-        fl.addRow(tr("f_appr_by"), self.appr_by)
-        fl.addRow(tr("f_appr_date"), self.appr_date)
-        wl.addWidget(g)
+        box.addLayout(field_grid([[(Field(tr("f_appr_ref"), self.appr_ref), 1), (Field(tr("f_appr_by"), self.appr_by), 1),
+                                   (Field(tr("f_appr_date"), self.appr_date), 1)]], 3))
+        wl.addWidget(card)
 
         self.preview = QLabel()
         self.preview.setWordWrap(True)
-        self.preview.setStyleSheet(f"background:{theme.css('note_bg')};border:1px solid {theme.css('note_border')};"
-                                   "padding:6px;")
-        wl.addWidget(self.preview)
+        card, box = form_card()
+        box.addWidget(self.preview)
         row = QHBoxLayout()
         reset = QPushButton(tr("btn_defaults"))
+        reset.setAutoDefault(False)
         reset.clicked.connect(self._defaults)
         row.addWidget(reset)
         row.addStretch()
-        wl.addLayout(row)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
-        tabs.addTab(scroll, tr("tab_weights"))
+        box.addLayout(row)
+        wl.addWidget(card)
+        tabs.addTab(FormScroll(body), tr("tab_weights"))
 
         # ------------------------------------------------------------ inspection plan
         from .plan_dialog import load_plan_config
@@ -161,29 +165,22 @@ class SettingsDialog(ResizableDialog):
         self.plan_start = pc
         page = QWidget()
         pl = QVBoxLayout(page)
-        g = QGroupBox(tr("plan_months_title"))
-        gl = QGridLayout(g)
-        self.plan_months = {}
-        for i, lv in enumerate(reversed(LEVELS)):
-            self.plan_months[lv] = _spin(pc.months[lv], 1, 60)
-            gl.addWidget(QLabel(level(lv)), i, 0)
-            gl.addWidget(self.plan_months[lv], i, 1)
+        pl.setContentsMargins(0, 12, 0, 0)
+        pl.setSpacing(12)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("plan_months_title")))
+        self.plan_months = {lv: _spin(pc.months[lv], 1, 60) for lv in reversed(LEVELS)}
         self.plan_unranked = _spin(pc.unranked_months, 1, 60)
-        gl.addWidget(QLabel(tr("plan_unranked")), len(LEVELS), 0)
-        gl.addWidget(self.plan_unranked, len(LEVELS), 1)
-        pl.addWidget(g)
-        g = QGroupBox(tr("plan_caps_title"))
-        gl = QGridLayout(g)
-        self.plan_caps = {}
-        for i, k in enumerate(pc.max_months):
-            self.plan_caps[k] = _spin(pc.max_months[k], 1, 60)
-            gl.addWidget(QLabel(tr(f"plan_cap_{k}")), i, 0)
-            gl.addWidget(self.plan_caps[k], i, 1)
-        pl.addWidget(g)
-        hint = QLabel(tr("plan_hint"))
-        hint.setWordWrap(True)
-        hint.setStyleSheet(f"color:{theme.css('muted')};")
-        pl.addWidget(hint)
+        box.addLayout(_spin_row("", [(level(lv), sb) for lv, sb in self.plan_months.items()]))
+        box.addLayout(_line(tr("plan_unranked"), self.plan_unranked))
+        pl.addWidget(card)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("plan_caps_title")))
+        self.plan_caps = {k: _spin(v, 1, 60) for k, v in pc.max_months.items()}
+        for k, sb in self.plan_caps.items():
+            box.addLayout(_line(tr(f"plan_cap_{k}"), sb))
+        pl.addWidget(card)
+        pl.addWidget(muted_label(tr("plan_hint")))
         pl.addStretch()
         tabs.addTab(page, tr("tab_plan"))
 

@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, QFormLayout, QGroupBox,
-                               QHeaderView, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QPushButton, QTableWidget, QTableWidgetItem)
 
 from ..core.risk import CORDONS
+from .forms import Field, close_button, field_grid, form_card, form_layout
 from .i18n import fmt_km, language, tr
+from .pages import heading_label, muted_label, plain_table, scaled, strong
 from .widgets import ResizableDialog
 from .map_view import site_color
 
@@ -22,22 +23,14 @@ def direction(deg: float) -> str:
     return tr("dir_" + DIRS[int((deg % 360 + 22.5) // 45) % 8])
 
 
-def _table(headers) -> QTableWidget:
-    t = QTableWidget(0, len(headers))
-    t.setHorizontalHeaderLabels(headers)
-    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
-    t.setSelectionBehavior(QAbstractItemView.SelectRows)
-    t.verticalHeader().setVisible(False)
-    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-    t.horizontalHeader().setStretchLastSection(True)
-    return t
-
-
 def _fill(t: QTableWidget, rows) -> None:
     t.setRowCount(len(rows))
     for r, row in enumerate(rows):
         for c, v in enumerate(row):
-            t.setItem(r, c, QTableWidgetItem(v))
+            it = QTableWidgetItem(v)
+            if c == 0:
+                strong(it, t)
+            t.setItem(r, c, it)
     t.setMinimumHeight(min(60 + 30 * len(rows), 220))
 
 
@@ -48,47 +41,51 @@ class ResponseDialog(ResizableDialog):
         self.fac = facility
         self.setWindowTitle(tr("resp_title", name=facility.name))
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.resize(760, 640)
-        lay = QVBoxLayout(self)
-        form = QFormLayout()
+        self.resize(scaled(980), scaled(700))
+        lay = form_layout(self, self.windowTitle())
+        card, box = form_card()
         self.cordon = QComboBox()
         for k, m in CORDONS.items():
             self.cordon.addItem(tr(f"cordon_{k}"), m)
         current = window.cordon.currentData()
         self.cordon.setCurrentIndex(max(0, self.cordon.findData(current)) if current else 2)
-        form.addRow(tr("cordon_label"), self.cordon)
         self.wind = QComboBox()
         self.wind.addItem(tr("resp_wind_unknown"), None)
         for i, d in enumerate(DIRS):
             self.wind.addItem(tr("dir_" + d), i * 45.0)
-        form.addRow(tr("resp_wind"), self.wind)
-        lay.addLayout(form)
+        box.addLayout(field_grid([[(Field(tr("cordon_label"), self.cordon), 1),
+                                   (Field(tr("resp_wind"), self.wind), 1)]], 2))
+        lay.addWidget(card)
 
-        g = QGroupBox(tr("resp_responders"))
-        gl = QVBoxLayout(g)
-        self.resp = _table([tr("resp_col_type"), tr("resp_col_name"), tr("resp_col_road"), tr("resp_col_line")])
-        gl.addWidget(self.resp)
-        lay.addWidget(g)
-        g = QGroupBox(tr("resp_staging"))
-        gl = QVBoxLayout(g)
-        self.stage = _table([tr("resp_col_point"), tr("resp_col_dir"), tr("resp_col_line"), tr("resp_col_road"),
-                             tr("resp_col_wind"), tr("resp_col_coord")])
-        gl.addWidget(self.stage)
-        lay.addWidget(g)
-        note = QLabel(tr("resp_note"))
-        note.setWordWrap(True)
-        note.setStyleSheet("color: gray;")
-        lay.addWidget(note)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("resp_responders")))
+        self.resp = plain_table([tr("resp_col_type"), tr("resp_col_name"), tr("resp_col_road"),
+                                 tr("resp_col_line")], stretch=1)
+        self.resp.setFixedHeight(scaled(3 * 40 + 52))
+        self.resp.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # never more than its three rows
+        box.addWidget(self.resp)
+        lay.addWidget(card)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("resp_staging")))
+        self.stage = plain_table([tr("resp_col_point"), tr("resp_col_dir"), tr("resp_col_line"), tr("resp_col_road"),
+                                  tr("resp_col_wind"), tr("resp_col_coord")], stretch=5)
+        self.stage.setMinimumHeight(scaled(2 * 40 + 38))
+        box.addWidget(self.stage)
+        lay.addWidget(card, 1)
+        lay.addWidget(muted_label(tr("resp_note")))
 
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        row = QHBoxLayout()
         show = QPushButton(tr("resp_show"))
+        show.setObjectName("PrimaryCommand")
         show.clicked.connect(self.show_on_map)
         copy = QPushButton(tr("resp_copy"))
         copy.clicked.connect(self.copy_text)
-        bb.addButton(show, QDialogButtonBox.ActionRole)
-        bb.addButton(copy, QDialogButtonBox.ActionRole)
-        bb.rejected.connect(self.close)
-        lay.addWidget(bb)
+        for b in (show, copy):
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        row.addStretch()
+        row.addWidget(close_button(self))
+        lay.addLayout(row)
 
         self.cordon.currentIndexChanged.connect(lambda _: self.compute(draw=True))
         self.wind.currentIndexChanged.connect(lambda _: self.compute(draw=True))
@@ -115,7 +112,7 @@ class ResponseDialog(ResizableDialog):
         for i, p in enumerate(self.points, 1):
             wind = "—" if p.upwind is None else tr("resp_upwind" if p.upwind else "resp_crosswind")
             rows.append([f"S{i}", direction(p.bearing), fmt_km(p.distance_m),
-                         fmt_km(p.route.metres) if p.route else "—", wind, f"{p.lat:.5f}, {p.lon:.5f}"])
+                         fmt_km(p.route.metres) if p.route else "—", wind, f"\u2066{p.lat:.5f}, {p.lon:.5f}\u2069"])
         if not rows:
             rows = [["—", tr("resp_no_staging"), "", "", "", ""]]
         _fill(self.stage, rows)
@@ -138,7 +135,7 @@ class ResponseDialog(ResizableDialog):
             if t is self.stage:
                 lines += ["", tr("resp_staging")]
             for r in range(t.rowCount()):
-                lines.append(" | ".join(t.item(r, c).text() for c in range(t.columnCount()) if t.item(r, c)))
+                lines.append(" | ".join(t.item(r, c).text().strip("\u2066\u2069") for c in range(t.columnCount()) if t.item(r, c)))
         lines += ["", tr("resp_note")]
         QGuiApplication.clipboard().setText("\n".join(lines))
         self.window.flash(tr("resp_copied"))

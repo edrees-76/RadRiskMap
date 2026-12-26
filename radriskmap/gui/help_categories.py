@@ -11,12 +11,15 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QHBoxLayout,
                                QLabel, QVBoxLayout, QWidget)
 
 from ..core.nuclides import NUCLIDES, UNITS, decay_corrected, get_nuclide, to_tbq
 from ..core.risk import category_for
+from . import theme
+from .forms import Field, field_grid, form_card
 from .i18n import is_rtl, language, rtl_html
+from .pages import muted_label
 from .widgets import DoubleSpinBox, set_date_format
 
 CI_TBQ = UNITS["Ci"]
@@ -253,11 +256,11 @@ def categories_html(extra_nuclides: list[str] | tuple[str, ...] = ()) -> str:
 class CategoryCalculator(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        lay = QVBoxLayout(self)
-        intro = QLabel(c("k_intro"))
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
-        form = QFormLayout()
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 12, 0, 0)
+        card, lay = form_card()
+        page.addWidget(card)
+        lay.addWidget(muted_label(c("k_intro")))
         self.nuclide = QComboBox()
         self.nuclide.setEditable(True)
         self.nuclide.addItems(list(COMMON) + sorted(set(NUCLIDES) - set(COMMON)))
@@ -280,11 +283,10 @@ class CategoryCalculator(QWidget):
         for d in (self.ref, self.on):
             d.setCalendarPopup(True)
             set_date_format(d)
-        form.addRow(c("k_nuclide"), self.nuclide)
-        form.addRow(c("k_activity"), row)
-        form.addRow(c("k_ref"), self.ref)
-        form.addRow(c("k_on"), self.on)
-        lay.addLayout(form)
+        activity = Field(c("k_activity"), row)
+        activity.label.setBuddy(self.activity)
+        lay.addLayout(field_grid([[(Field(c("k_nuclide"), self.nuclide), 1), (activity, 1)],
+                                  [(Field(c("k_ref"), self.ref), 1), (Field(c("k_on"), self.on), 1)]], 2))
         self.result = QLabel()
         self.result.setTextFormat(Qt.RichText)
         self.result.setWordWrap(True)
@@ -319,5 +321,5 @@ class CategoryCalculator(QWidget):
             text += "<br><br>" + c("k_never")
         else:
             text += "<br><br>" + c("k_drop", next=r.category + 1, when=r.drop_date.isoformat())
-        text += f"<br><br><i>{c('k_note')}</i>"
+        text += f"<br><br><span style='color:{theme.css('muted')}'>{c('k_note')}</span>"
         self.result.setText(rtl_html(text))

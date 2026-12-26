@@ -9,9 +9,9 @@ import hashlib
 
 from PySide6.QtCore import QEvent, QRectF, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
-                               QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
+                               QHBoxLayout, QInputDialog, QLineEdit,
+                               QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout)
 
 from .. import secure
 from ..db import Database
@@ -20,7 +20,10 @@ from ..secure import ROLES, AuthError, FileFormatError, SecureStore
 from ..login_state import flush_login_failures
 from ..migrations import SchemaVersionError
 from . import login_background, theme
-from .i18n import tr
+from .forms import (ErrorLabel, Field, WideButtonBox, brand_head, close_button, field_grid, form_card,
+                    form_layout)
+from .i18n import ltr_dates, tr
+from .pages import muted_label, plain_table, scaled, strong
 from .widgets import PasswordEdit, ResizableDialog, cover_rect
 
 MAX_ATTEMPTS = 5
@@ -31,16 +34,9 @@ def ask_password(parent, title: str, label: str, hint: str = "") -> tuple[str, b
     dlg = QDialog(parent)
     dlg.setWindowTitle(title)
     dlg.setMinimumWidth(420)
-    lay = QVBoxLayout(dlg)
-    form = QFormLayout()
+    lay = form_layout(dlg)
     field = PasswordEdit()
-    form.addRow(label, field)
-    lay.addLayout(form)
-    if hint:
-        note = QLabel(hint)
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(note)
+    lay.addWidget(Field(label, field, hint))
     bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
     bb.button(QDialogButtonBox.Cancel).setText(tr("btn_cancel"))
     bb.accepted.connect(dlg.accept)
@@ -131,19 +127,13 @@ class NewAccountDialog(QDialog):
     def __init__(self, title: str, intro: str, parent=None, with_role: bool = False):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setMinimumWidth(460)
-        lay = QVBoxLayout(self)
-        if intro:
-            lbl = QLabel(intro)
-            lbl.setWordWrap(True)
-            lay.addWidget(lbl)
-        form = QFormLayout()
+        self.setMinimumWidth(scaled(520))
+        lay = form_layout(self, title, intro)
         self.username = QLineEdit()
         self.display = QLineEdit()
         self.pw1 = PasswordEdit()
         self.pw2 = PasswordEdit()
-        form.addRow(tr("f_username"), self.username)
-        form.addRow(tr("f_display"), self.display)
+        rows = [[(Field(tr("f_username"), self.username), 1), (Field(tr("f_display"), self.display), 1)]]
         if not with_role:
             # first administrator: suggest the conventional name, never a default password
             self.username.setText("admin")
@@ -154,16 +144,11 @@ class NewAccountDialog(QDialog):
             for r in ROLES:
                 self.role.addItem(role_name(r), r)
             self.role.setCurrentIndex(ROLES.index("analyst"))
-            form.addRow(tr("f_role"), self.role)
-        form.addRow(tr("f_password"), self.pw1)
-        form.addRow(tr("f_password2"), self.pw2)
-        lay.addLayout(form)
-        hint = QLabel(tr("password_policy", n=secure.MIN_PASSWORD))
-        hint.setWordWrap(True)
-        hint.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(hint)
-        self.error = QLabel()
-        self.error.setStyleSheet(f"color:{theme.css('error')};")
+            rows.append([(Field(tr("f_role"), self.role), 2)])
+        rows.append([(Field(tr("f_password"), self.pw1), 1), (Field(tr("f_password2"), self.pw2), 1)])
+        lay.addLayout(field_grid(rows, 2))
+        lay.addWidget(muted_label(tr("password_policy", n=secure.MIN_PASSWORD)))
+        self.error = ErrorLabel()
         lay.addWidget(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._ok)
@@ -196,7 +181,7 @@ class LoginDialog(QDialog):
         self.new_password = ""   # chosen after answering the recovery question
         self.attempts = 0
         self.setWindowTitle(tr("login_title"))
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(scaled(420))
         # minimize / maximize like the main window; maximized, the form sits on a card
         # over a blurred map of Libya (public geography only: nobody has signed in yet)
         self.setWindowFlag(Qt.WindowMinMaxButtonsHint, True)
@@ -206,11 +191,17 @@ class LoginDialog(QDialog):
         self.card = QFrame()
         self.card.setObjectName("login_card")
         self._outer.addWidget(self.card)
-        lay = QVBoxLayout(self.card)
-        head = QLabel(f"<b>{tr('app_name')}</b><br>{tr('app_subtitle')}<br>"
-                      f"<span style='color:{theme.css("muted")}'>{store.path.name}</span>")
-        lay.addWidget(head)
-        form = QFormLayout()
+        self.card.setAttribute(Qt.WA_StyledBackground, True)
+        page = QVBoxLayout(self.card)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.setSpacing(0)
+        self.head = brand_head()
+        page.addWidget(self.head)
+        lay = QVBoxLayout()
+        lay.setContentsMargins(24, 20, 24, 22)
+        lay.setSpacing(14)
+        page.addLayout(lay)
+        page.addStretch()
         # active accounts of this database (the header is readable before decryption)
         self.username = QComboBox()
         for u in store.users:
@@ -218,18 +209,15 @@ class LoginDialog(QDialog):
                 label = u.username if u.display == u.username else f"{u.display} ({u.username})"
                 self.username.addItem(label, u.username)
         self.password = PasswordEdit()
-        form.addRow(tr("f_username"), self.username)
-        form.addRow(tr("f_password"), self.password)
-        lay.addLayout(form)
+        lay.addWidget(Field(tr("f_username"), self.username))
+        lay.addWidget(Field(tr("f_password"), self.password))
         # "remember me" keeps only the user name, never the password (it is the decryption key)
         self.remember = QCheckBox(tr("remember_me"))
         self.remember.setToolTip(tr("remember_me_tip"))
         self.forgot = QPushButton(tr("btn_forgot"))
-        self.forgot.setFlat(True)
+        self.forgot.setObjectName("LinkButton")
         self.forgot.setAutoDefault(False)
         self.forgot.setCursor(Qt.PointingHandCursor)
-        self.forgot.setStyleSheet(f"QPushButton {{ color:{theme.css('primary')}; border:none;"
-                                  f" background:transparent; text-decoration:underline; padding:2px; }}")
         self.forgot.clicked.connect(self._forgot)
         row = QHBoxLayout()
         row.addWidget(self.remember)
@@ -244,34 +232,35 @@ class LoginDialog(QDialog):
             if i >= 0:
                 self.username.setCurrentIndex(i)
                 self.remember.setChecked(True)
-        self.error = QLabel()
-        self.error.setStyleSheet(f"color:{theme.css('error')};")
+        self.error = ErrorLabel()
         lay.addWidget(self.error)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Ok).setText(tr("btn_login"))
+        bb = WideButtonBox()
+        bb.setStandardButtons(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.set_main(bb.button(QDialogButtonBox.Ok), tr("btn_login"))
         bb.accepted.connect(self._login)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
-        self._card_margins = lay.contentsMargins()
+        # which database this is: the same person may have several files
+        file_name = muted_label(tr("login_file", name=store.path.name))
+        file_name.setTextFormat(Qt.PlainText)
+        file_name.setAlignment(Qt.AlignCenter)
+        file_name.setToolTip(str(store.path))
+        lay.addWidget(file_name)
         self._apply_window_state()
         (self.password if self.remember.isChecked() else self.username).setFocus()
 
     # ---------------------------------------------------------------- maximized look
     def _apply_window_state(self) -> None:
-        lay = self.card.layout()
         if self.isMaximized():
-            border = "#3a4250" if theme.is_dark() else "#c3ccd8"
             self.card.setStyleSheet(
-                f"QFrame#login_card {{ background: palette(window); border: 1px solid {border};"
-                f" border-radius: 12px; }}")
-            self.card.setFixedWidth(480)
-            lay.setContentsMargins(28, 24, 28, 20)
+                f"QFrame#login_card {{ background: {theme.css('surface')}; border-radius: 12px; }}"
+                f"QFrame#BrandHead {{ border-top-left-radius: 12px; border-top-right-radius: 12px; }}")
+            self.card.setFixedWidth(scaled(480))
             self._outer.setAlignment(self.card, Qt.AlignCenter)
         else:
-            self.card.setStyleSheet("")
+            self.card.setStyleSheet(f"QFrame#login_card {{ background: {theme.css('surface')}; }}")
             self.card.setMinimumWidth(0)
             self.card.setMaximumWidth(16777215)
-            lay.setContentsMargins(self._card_margins)
             self._outer.setAlignment(self.card, Qt.Alignment())
         self.update()
 
@@ -422,18 +411,14 @@ class ChangePasswordDialog(QDialog):
         super().__init__(parent)
         self.session = session
         self.setWindowTitle(tr("act_password").replace("&", "").rstrip("."))
-        lay = QVBoxLayout(self)
-        form = QFormLayout()
+        self.setMinimumWidth(scaled(520))
+        lay = form_layout(self, self.windowTitle())
         self.old, self.pw1, self.pw2 = PasswordEdit(), PasswordEdit(), PasswordEdit()
-        form.addRow(tr("f_password_old"), self.old)
-        form.addRow(tr("f_password"), self.pw1)
-        form.addRow(tr("f_password2"), self.pw2)
-        lay.addLayout(form)
-        hint = QLabel(tr("password_policy", n=secure.MIN_PASSWORD))
-        hint.setWordWrap(True)
-        lay.addWidget(hint)
-        self.error = QLabel()
-        self.error.setStyleSheet(f"color:{theme.css('error')};")
+        lay.addLayout(field_grid([[(Field(tr("f_password_old"), self.old), 2)],
+                                  [(Field(tr("f_new_password"), self.pw1), 1),
+                                   (Field(tr("f_password2"), self.pw2), 1)]], 2))
+        lay.addWidget(muted_label(tr("password_policy", n=secure.MIN_PASSWORD)))
+        self.error = ErrorLabel()
         lay.addWidget(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._ok)
@@ -475,28 +460,25 @@ class UsersDialog(ResizableDialog):
         super().__init__(parent)
         self.session = session
         self.setWindowTitle(tr("act_users").replace("&", "").rstrip("."))
-        self.resize(720, 420)
-        lay = QVBoxLayout(self)
-        self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels([tr(c).rstrip(":") for c in self.COLS])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
-        lay.addWidget(self.table)
+        self.resize(scaled(860), scaled(480))
+        lay = form_layout(self, self.windowTitle())
+        card, box = form_card()
+        self.table = plain_table([tr(c).rstrip(":") for c in self.COLS], stretch=1)
+        box.addWidget(self.table)
+        lay.addWidget(card, 1)
         row = QHBoxLayout()
         for key, slot in (("btn_user_add", self._add), ("btn_user_role", self._role),
                           ("btn_user_password", self._password), ("btn_user_toggle", self._toggle),
                           ("btn_user_remove", self._remove)):
             b = QPushButton(tr(key))
+            b.setAutoDefault(False)
             b.clicked.connect(slot)
+            if key == "btn_user_add":
+                b.setObjectName("PrimaryCommand")
             row.addWidget(b)
         row.addStretch()
+        row.addWidget(close_button(self))
         lay.addLayout(row)
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.accept)
-        lay.addWidget(bb)
         self._fill()
 
     def _fill(self) -> None:
@@ -508,6 +490,8 @@ class UsersDialog(ResizableDialog):
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 it.setData(Qt.UserRole, u.username)
+                if c == 0:
+                    strong(it, self.table)
                 self.table.setItem(r, c, it)
 
     def _selected(self) -> secure.User | None:
@@ -594,33 +578,31 @@ class AuditDialog(ResizableDialog):
         super().__init__(parent)
         self.session = session
         self.setWindowTitle(tr("act_audit").replace("&", "").rstrip("."))
-        self.resize(980, 560)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(1060), scaled(600))
+        lay = form_layout(self, self.windowTitle())
+        card, box = form_card()
         self.filter = QLineEdit()
         self.filter.setPlaceholderText(tr("filter_placeholder_audit"))
+        self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self._apply)
-        lay.addWidget(self.filter)
+        box.addWidget(self.filter)
         self.rows = session.db.audit()
-        self.table = QTableWidget(len(self.rows), len(self.COLS))
-        self.table.setHorizontalHeaderLabels([tr(c).rstrip(":") for c in self.COLS])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
+        self.table = plain_table([tr(c).rstrip(":") for c in self.COLS], stretch=4)
+        self.table.setRowCount(len(self.rows))
         for r, row in enumerate(self.rows):
             vals = (row["ts"].replace("T", " "), row["user"], action_name(row["action"]), row["target"],
                     row["details"])
             for c, v in enumerate(vals):
-                self.table.setItem(r, c, QTableWidgetItem(v))
-        lay.addWidget(self.table)
+                self.table.setItem(r, c, QTableWidgetItem(ltr_dates(v)))
+        box.addWidget(self.table, 1)
+        lay.addWidget(card, 1)
         row = QHBoxLayout()
         exp = QPushButton(tr("btn_audit_export"))
+        exp.setAutoDefault(False)
         exp.clicked.connect(self._export)
         row.addWidget(exp)
         row.addStretch()
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.accept)
-        row.addWidget(bb)
+        row.addWidget(close_button(self))
         lay.addLayout(row)
 
     def _apply(self, text: str) -> None:

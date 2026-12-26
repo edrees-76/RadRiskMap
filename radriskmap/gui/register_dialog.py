@@ -3,15 +3,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
+                               QTableWidgetItem)
 
 from .. import register_import as ri
 from ..core.nuclides import UNITS
 from ..excel_io import COLUMNS
 from . import theme
+from .forms import FormScroll, entry_table, form_card, form_layout
 from .i18n import language, tr
+from .pages import muted_label, scaled
 from .widgets import ResizableDialog
 
 _LABELS = {k: (en, ar) for k, en, ar, _ in COLUMNS}
@@ -21,28 +22,27 @@ class RegisterImportDialog(ResizableDialog):
     def __init__(self, parent=None, start_dir: str = ""):
         super().__init__(parent)
         self.setWindowTitle(tr("act_import_register").replace("&", "").rstrip("."))
-        self.resize(860, 640)
+        self.resize(scaled(900), scaled(690))
         self.table_data: ri.Table | None = None
         self.result = None
         self.path: Path | None = None
-        lay = QVBoxLayout(self)
-        intro = QLabel(tr("reg_intro"))
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
+        lay = form_layout(self, self.windowTitle(), tr("reg_intro"))
+        card, box = form_card()
         row = QHBoxLayout()
         self.file_label = QLabel(tr("reg_no_file"))
-        self.file_label.setStyleSheet(f"color:{theme.css('muted')};")
+        self.file_label.setObjectName("CardTitle")
         pick = QPushButton(tr("btn_reg_pick"))
         pick.clicked.connect(lambda: self._pick(start_dir))
         row.addWidget(self.file_label, 1)
         row.addWidget(pick)
-        lay.addLayout(row)
+        box.addLayout(row)
 
-        self.map_table = QTableWidget(len(ri.FIELDS), 3)
-        self.map_table.setHorizontalHeaderLabels([tr("reg_col_field"), tr("reg_col_column"), tr("reg_col_sample")])
-        self.map_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.map_table.horizontalHeader().setStretchLastSection(True)
-        self.map_table.verticalHeader().hide()
+        self.map_table = entry_table([tr("reg_col_field"), tr("reg_col_column"), tr("reg_col_sample")], stretch=2)
+        self.map_table.setRowCount(len(ri.FIELDS))
+        self.map_table.setSelectionMode(QTableWidget.NoSelection)
+        header = self.map_table.horizontalHeader()
+        header.setSectionResizeMode(1, QHeaderView.Fixed)
+        self.map_table.setColumnWidth(1, scaled(240))
         self.combos: dict[str, QComboBox] = {}
         for r, f in enumerate(ri.FIELDS):
             en, ar = _LABELS[f]
@@ -55,27 +55,30 @@ class RegisterImportDialog(ResizableDialog):
             self.combos[f] = cb
             self.map_table.setCellWidget(r, 1, cb)
             self.map_table.setItem(r, 2, QTableWidgetItem(""))
-        lay.addWidget(self.map_table, 1)
-
-        form = QFormLayout()
+        box.addWidget(self.map_table, 1)
         self.unit = QComboBox()
         self.unit.addItems(list(UNITS))
         self.unit.currentIndexChanged.connect(self._refresh)
-        self.unit_note = QLabel()
-        self.unit_note.setStyleSheet(f"color:{theme.css('muted')};")
+        self.unit_note = muted_label()
         urow = QHBoxLayout()
+        name = QLabel(tr("reg_default_unit"))
+        name.setBuddy(self.unit)
+        urow.addWidget(name)
         urow.addWidget(self.unit)
         urow.addWidget(self.unit_note, 1)
-        form.addRow(tr("reg_default_unit"), urow)
+        box.addLayout(urow)
         self.use_city = QCheckBox(tr("reg_use_city"))
         self.use_city.setChecked(True)
         self.use_city.toggled.connect(self._refresh)
-        form.addRow(self.use_city)
-        lay.addLayout(form)
+        box.addWidget(self.use_city)
+        lay.addWidget(card, 1)
         self.preview = QLabel(tr("reg_no_file"))
         self.preview.setWordWrap(True)
-        self.preview.setStyleSheet(f"background:{theme.css('note_bg')};border:1px solid {theme.css('note_border')};padding:6px;")
-        lay.addWidget(self.preview)
+        self.preview.setStyleSheet(f"background:{theme.css('note_bg')};border:1px solid {theme.css('note_border')};"
+                                   "border-radius:6px;padding:8px;")
+        notes = FormScroll(self.preview)  # many remarks scroll here instead of squeezing the matching
+        notes.setMaximumHeight(scaled(118))
+        lay.addWidget(notes)
 
         self.bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.bb.button(QDialogButtonBox.Ok).setText(tr("btn_reg_import"))

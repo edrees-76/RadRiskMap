@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QMessageBox,
-                               QVBoxLayout)
+from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLabel, QMessageBox
 
 from .. import secure
 from ..secure import AuthError, FileFormatError, SecureStore
 from . import theme
 from .auth_dialogs import MAX_ATTEMPTS, Session, password_error, reauthenticate
+from .forms import ErrorLabel, Field, field_grid, form_layout
 from .i18n import tr
+from .pages import scaled
 from .widgets import PasswordEdit
 
 SUGGESTIONS = ("rq_school", "rq_teacher", "rq_book", "rq_trip")
@@ -31,13 +32,11 @@ class RecoveryQuestionDialog(QDialog):
         self.session = session
         self.message = ""   # what was done, for the caller to show
         self.setWindowTitle(tr("act_recovery").replace("&", "").rstrip("."))
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(scaled(560))
         current = session.store.user(session.user.username).recovery
-        lay = QVBoxLayout(self)
-        lay.addWidget(_note(tr("recovery_intro")))
+        lay = form_layout(self, self.windowTitle(), tr("recovery_intro"))
         lay.addWidget(_note(tr("recovery_current", question=current.question) if current
                             else tr("recovery_none_set"), "text"))
-        form = QFormLayout()
         self.old = PasswordEdit()
         self.question = QComboBox()
         self.question.setEditable(True)
@@ -45,13 +44,12 @@ class RecoveryQuestionDialog(QDialog):
         self.question.setCurrentIndex(-1)
         self.question.lineEdit().setPlaceholderText(tr("recovery_question_hint"))
         self.answer1, self.answer2 = PasswordEdit(answer=True), PasswordEdit(answer=True)
-        form.addRow(tr("f_password_old"), self.old)
-        form.addRow(tr("f_question"), self.question)
-        form.addRow(tr("f_answer"), self.answer1)
-        form.addRow(tr("f_answer2"), self.answer2)
-        lay.addLayout(form)
+        lay.addLayout(field_grid([[(Field(tr("f_password_old"), self.old), 2)],
+                                  [(Field(tr("f_question"), self.question), 2)],
+                                  [(Field(tr("f_answer"), self.answer1), 1),
+                                   (Field(tr("f_answer2"), self.answer2), 1)]], 2))
         lay.addWidget(_note(tr("answer_policy", n=secure.MIN_ANSWER)))
-        self.error = _note("", "error")
+        self.error = ErrorLabel()
         lay.addWidget(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText(tr("btn_recovery_save"))
@@ -118,24 +116,21 @@ class RecoverDialog(QDialog):
         self.result_session: tuple | None = None
         self.attempts = 0
         self.setWindowTitle(tr("recover_title"))
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(scaled(520))
         user = store.user(username)
-        lay = QVBoxLayout(self)
-        lay.addWidget(_note(tr("recover_intro", name=user.display)))
+        lay = form_layout(self, self.windowTitle(), tr("recover_intro", name=user.display))
         question = _note(user.recovery.question, "text")
         font = question.font()
         font.setBold(True)
         question.setFont(font)
         lay.addWidget(question)
-        form = QFormLayout()
         self.answer = PasswordEdit(answer=True)
         self.pw1, self.pw2 = PasswordEdit(), PasswordEdit()
-        form.addRow(tr("f_answer"), self.answer)
-        form.addRow(tr("f_new_password") + ":", self.pw1)
-        form.addRow(tr("f_password2"), self.pw2)
-        lay.addLayout(form)
+        lay.addLayout(field_grid([[(Field(tr("f_answer"), self.answer), 2)],
+                                  [(Field(tr("f_new_password"), self.pw1), 1),
+                                   (Field(tr("f_password2"), self.pw2), 1)]], 2))
         lay.addWidget(_note(tr("password_policy", n=secure.MIN_PASSWORD)))
-        self.error = _note("", "error")
+        self.error = ErrorLabel()
         lay.addWidget(self.error)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText(tr("btn_recover"))

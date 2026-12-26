@@ -7,13 +7,15 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QFileDialog, QHBoxLayout,
-                               QHeaderView, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-                               QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QHBoxLayout,
+                               QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+                               QSplitter, QTableWidgetItem)
 
 from ..geo.overlay import area_stats
 from . import theme
+from .forms import close_button, form_card, form_layout
 from .i18n import fmt_pop, is_rtl, tr
+from .pages import muted_label, plain_table, scaled
 from .widgets import ResizableDialog
 
 COLS = ("ov_col_area", "ov_col_kind", "ov_col_pop", "ov_col_sites", "ov_col_facilities")
@@ -45,40 +47,32 @@ class OverlayDialog(ResizableDialog):
         super().__init__(parent or window)
         self.window = window
         self.setWindowTitle(tr("act_overlays").replace("&", "").rstrip("."))
-        self.resize(1050, 560)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(1120), scaled(600))
+        lay = form_layout(self, self.windowTitle())
         split = QSplitter(Qt.Horizontal)
         lay.addWidget(split, 1)
 
-        left = QWidget()
-        lv = QVBoxLayout(left)
-        lv.setContentsMargins(0, 0, 0, 0)
-        lv.addWidget(QLabel(tr("ov_layers")))
+        split.setChildrenCollapsible(False)
+        split.setHandleWidth(12)
+        left, lv = form_card()
+        lv.addWidget(muted_label(tr("ov_layers")))
         self.list = QListWidget()
+        self.list.setTextElideMode(Qt.ElideRight)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.itemChanged.connect(self._toggled)
         self.list.currentRowChanged.connect(self._show)
         lv.addWidget(self.list, 1)
         split.addWidget(left)
 
-        right = QWidget()
-        rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 0)
+        right, rv = form_card()
         self.info = QLabel()
         self.info.setWordWrap(True)
         rv.addWidget(self.info)
-        self.table = QTableWidget(0, len(COLS))
-        self.table.setHorizontalHeaderLabels([tr(c) for c in COLS])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
+        self.table = plain_table([tr(c) for c in COLS], stretch=3)
         rv.addWidget(self.table, 1)
-        note = QLabel(tr("ov_note"))
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{theme.css('muted')};")
-        rv.addWidget(note)
+        rv.addWidget(muted_label(tr("ov_note")))
         split.addWidget(right)
-        split.setSizes([260, 790])
+        split.setSizes([scaled(300), scaled(790)])
 
         btns = QHBoxLayout()
         self.b_import = QPushButton(tr("btn_ov_import"))
@@ -90,15 +84,14 @@ class OverlayDialog(ResizableDialog):
         self.b_delete = QPushButton(tr("btn_ov_delete"))
         self.b_delete.clicked.connect(self._delete)
         for b in (self.b_import, self.b_zoom, self.b_csv, self.b_delete):
+            b.setAutoDefault(False)
             btns.addWidget(b)
         btns.addStretch()
+        btns.addWidget(close_button(self))
         lay.addLayout(btns)
         self.b_import.setEnabled(window.can("import"))
         self.b_delete.setEnabled(window.can("edit"))
         self.b_csv.setEnabled(window.can("export"))
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.accept)
-        lay.addWidget(bb)
         self._rows: list[tuple] = []
         self._fill()
 
@@ -115,6 +108,7 @@ class OverlayDialog(ResizableDialog):
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked if ov.visible else Qt.Unchecked)
             it.setData(Qt.UserRole, ov.id)
+            it.setToolTip(label)
             self.list.addItem(it)
         self.list.blockSignals(False)
         if self.overlays:
@@ -143,6 +137,7 @@ class OverlayDialog(ResizableDialog):
         for r, row in enumerate(self._rows):
             for c, v in enumerate(row[:5]):
                 it = QTableWidgetItem(str(v))
+                it.setToolTip(str(v))
                 if c == 0:
                     it.setForeground(QBrush((QColor(row[5]).lighter(140) if theme.is_dark() else QColor(row[5]).darker(150))))
                 self.table.setItem(r, c, it)

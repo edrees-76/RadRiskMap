@@ -59,9 +59,10 @@ table.glossary td:first-child, table.glossary td:nth-child(2) { width: 28%; }
                       font-size: .85em; text-align: center; line-height: 1.6em; }
 
 /* figures */
+p:has(+ table), p:has(+ ul), p:has(+ ol) { break-after: avoid; page-break-after: avoid; }
 body { counter-reset: fig; }
 figure { margin: 1em 0 1.3em; text-align: center; break-inside: avoid; page-break-inside: avoid; }
-figure img { max-width: 100%; height: auto; border: 1px solid #c9d3dd; border-radius: 4px;
+figure img { max-width: 100%; max-height: 112mm; width: auto; height: auto; border: 1px solid #c9d3dd; border-radius: 4px;
              box-shadow: 0 1px 4px rgba(31, 41, 51, .12); }
 figure.small img { max-width: 62%; }
 figure.medium img { max-width: 80%; }

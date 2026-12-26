@@ -13,16 +13,16 @@ from pathlib import Path
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QFileDialog,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QFileDialog,
+                               QHBoxLayout, QHeaderView, QLineEdit, QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..core.model import ACTION_STATUS, PENDING_ACTION
 from . import facility_panel, risk_gauge, theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, rtl_html, tr
-from .pages import Page, Segments, SidePanel, muted_label, plain_table, strong
+from .forms import entry_table, fit_columns
+from .pages import Page, Segments, SidePanel, heading_label, muted_label, plain_table, scaled, strong
 from .widgets import bulk_fill, set_date_format
 
 STATUS_TONES = {"open": "warn", "in_progress": "info", "done": "neutral", "verified": "ok"}
@@ -115,30 +115,28 @@ class ActionsEditor(QWidget):
         self.default_due = QDate.currentDate().addMonths(3)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels([t(c) for c in self.COLS])
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setColumnWidth(0, 300)
-        self.table.setColumnWidth(1, 150)
-        self.table.setColumnWidth(2, 110)
-        self.table.setColumnWidth(3, 190)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setMinimumHeight(130)
-        lay.addWidget(self.table)
+        lay.setSpacing(8)
         row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addWidget(heading_label(t("a_title")))
+        row.addWidget(muted_label(t("a_hint")), 1)
         self.add = QPushButton(t("a_add"))
         self.remove = QPushButton(t("a_remove"))
         self.add.clicked.connect(lambda: self.add_row())
         self.remove.clicked.connect(self.remove_row)
         for b in (self.add, self.remove):
+            b.setAutoDefault(False)
             b.setEnabled(editable)
             row.addWidget(b)
-        hint = QLabel(t("a_hint"))
-        hint.setStyleSheet(f"color:{theme.css('muted')};")
-        row.addWidget(hint, 1)
         lay.addLayout(row)
+        self.table = entry_table([t(c) for c in self.COLS], stretch=0)
+        fit_columns(self.table, {2: ["2026-12-30"], 3: [status_text(s) for s in ACTION_STATUS]}, (2, 3))
+        header = self.table.horizontalHeader()
+        for c, width in ((1, 190), (4, 170)):
+            header.setSectionResizeMode(c, QHeaderView.Interactive)
+            self.table.setColumnWidth(c, scaled(width))
+        self.table.setMinimumHeight(scaled(116))
+        lay.addWidget(self.table, 1)
 
     def add_row(self, a: dict | None = None) -> None:
         a = a or {}
@@ -155,6 +153,8 @@ class ActionsEditor(QWidget):
             status.addItem(status_text(s), s)
         status.setCurrentIndex(max(0, status.findData(a.get("status", "open"))))
         note = QLineEdit(a.get("note", ""))
+        for edit in (desc, resp, note):
+            edit.setCursorPosition(0)  # a long text shows its beginning
         for c, w in enumerate((desc, resp, due, status, note)):
             w.setEnabled(self.editable)
             self.table.setCellWidget(r, c, w)

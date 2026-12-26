@@ -7,15 +7,17 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialogButtonBox, QFileDialog,
-                               QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QListWidget,
-                               QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog,
+                               QHBoxLayout, QHeaderView, QLabel, QListWidget,
+                               QListWidgetItem, QPushButton, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
 
 from ..core.model import SECURITY_STATUS, is_ranked, SETTINGS, THREAT_LEVELS
 from ..core.risk import improvements, source_ad, what_if
 from . import risk_gauge, theme
+from .forms import Field, close_button, field_grid, form_card, form_layout
 from .i18n import enum, fmt_ad, level, tr
+from .pages import heading_label, muted_label, plain_table, scaled, strong
 from .widgets import ResizableDialog
 
 
@@ -39,63 +41,63 @@ class WhatIfDialog(ResizableDialog):
         self.window = window
         self.cfg = window.cfg
         self.setWindowTitle(tr("act_whatif").replace("&", "").rstrip("."))
-        self.resize(1000, 640)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(1060), scaled(680))
+        lay = form_layout(self, self.windowTitle())
         tabs = QTabWidget()
+        tabs.setObjectName("FormTabs")
         lay.addWidget(tabs, 1)
         tabs.addTab(self._scenario_tab(facility_id), tr("wi_tab_scenario"))
         tabs.addTab(self._ranking_tab(), tr("wi_tab_ranking"))
-        note = QLabel(tr("wi_note"))
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(note)
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.rejected.connect(self.accept)
-        lay.addWidget(bb)
+        row = QHBoxLayout()
+        row.addWidget(muted_label(tr("wi_note")), 1)
+        row.addWidget(close_button(self))
+        lay.addLayout(row)
 
     # ------------------------------------------------------------------ one facility
     def _scenario_tab(self, facility_id) -> QWidget:
         w = QWidget()
         lay = QHBoxLayout(w)
-        left = QVBoxLayout()
+        lay.setContentsMargins(0, 12, 0, 0)
+        lay.setSpacing(12)
+        card, left = form_card()
         self.fac_combo = QComboBox()
         for f, _ in self.window.items:
             if is_ranked(f):
                 self.fac_combo.addItem(f.name, f.id)
         if facility_id is not None:
             self.fac_combo.setCurrentIndex(max(0, self.fac_combo.findData(facility_id)))
-        left.addWidget(self.fac_combo)
-        g = QGroupBox(tr("wi_changes"))
-        form = QFormLayout(g)
+        left.addWidget(Field(tr("col_name"), self.fac_combo))
+        left.addWidget(heading_label(tr("wi_changes")))
         self.security = _combo(SECURITY_STATUS, "partial")
         self.threat = _combo(THREAT_LEVELS, "low")
         self.setting = _combo(SETTINGS, "urban")
         self.incidents = QCheckBox(tr("f_incidents"))
-        form.addRow(tr("f_security"), self.security)
-        form.addRow(tr("f_threat"), self.threat)
-        form.addRow(tr("f_setting"), self.setting)
-        form.addRow(self.incidents)
-        left.addWidget(g)
-        g2 = QGroupBox(tr("wi_remove_sources"))
-        v2 = QVBoxLayout(g2)
+        left.addLayout(field_grid([[(Field(tr("f_security"), self.security), 1), (Field(tr("f_threat"), self.threat), 1),
+                                    (Field(tr("f_setting"), self.setting), 1)]], 3))
+        left.addWidget(self.incidents)
+        left.addWidget(heading_label(tr("wi_remove_sources")))
         self.sources = QListWidget()
-        v2.addWidget(self.sources)
-        left.addWidget(g2, 1)
+        left.addWidget(self.sources, 1)
         reset = QPushButton(tr("wi_reset"))
+        reset.setAutoDefault(False)
         reset.clicked.connect(self._load_facility)
-        left.addWidget(reset)
-        lay.addLayout(left, 1)
+        row = QHBoxLayout()
+        row.addWidget(reset)
+        row.addStretch()
+        left.addLayout(row)
+        lay.addWidget(card, 1)
 
-        self.result = QTableWidget(6, 3)
-        risk_gauge.install(self.result)
-        self.result.setHorizontalHeaderLabels(["", tr("wi_now"), tr("wi_after")])
-        self.result.setVerticalHeaderLabels([])
-        self.result.verticalHeader().hide()
-        self.result.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.result.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.result = plain_table(["", tr("wi_now"), tr("wi_after")], stretch=0)
+        self.result.setRowCount(6)
+        self.result.setSelectionMode(QAbstractItemView.NoSelection)
+        self.result.setFocusPolicy(Qt.NoFocus)
+        header = self.result.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Stretch)
+        header.setDefaultAlignment(Qt.AlignCenter)
+        self.result.setMinimumHeight(scaled(6 * 40 + 38))
         for r, key in enumerate(("col_ad", "col_cat", "col_c", "col_l", "wi_score", "col_level")):
             self.result.setItem(r, 0, QTableWidgetItem(tr(key)))
-        right = QVBoxLayout()
+        card, right = form_card()
         right.addWidget(self.result)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
@@ -104,7 +106,7 @@ class WhatIfDialog(ResizableDialog):
         self.summary.setFont(f)
         right.addWidget(self.summary)
         right.addStretch()
-        lay.addLayout(right, 1)
+        lay.addWidget(card, 1)
 
         self.fac_combo.currentIndexChanged.connect(self._load_facility)
         for cb in (self.security, self.threat, self.setting):
@@ -160,19 +162,18 @@ class WhatIfDialog(ResizableDialog):
     # ------------------------------------------------------------------ ranking
     def _ranking_tab(self) -> QWidget:
         w = QWidget()
-        lay = QVBoxLayout(w)
-        intro = QLabel(tr("wi_rank_intro"))
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
+        page = QVBoxLayout(w)
+        page.setContentsMargins(0, 12, 0, 0)
+        card, lay = form_card()
+        page.addWidget(card)
+        lay.addWidget(muted_label(tr("wi_rank_intro")))
         self.ranked = improvements([item for item in self.window.items if is_ranked(item[0])], self.cfg)
         cols = ("col_rank", "col_name", "col_level", "wi_score", "wi_secured", "wi_disused", "wi_both", "wi_gain")
-        t = QTableWidget(len(self.ranked), len(cols))
-        risk_gauge.install(t)
-        t.setHorizontalHeaderLabels([tr(c) for c in cols])
-        t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        t.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        t.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        t.verticalHeader().hide()
+        t = plain_table([tr(c) for c in cols], stretch=1)
+        t.setRowCount(len(self.ranked))
+        for c in range(len(cols)):
+            if c != 1:
+                t.horizontalHeaderItem(c).setTextAlignment(Qt.AlignCenter)
         for r, m in enumerate(self.ranked):
             cells = [QTableWidgetItem(str(r + 1)), QTableWidgetItem(m.facility.name), _level_item(m.now.level),
                      QTableWidgetItem(str(m.now.score))]
@@ -185,9 +186,11 @@ class WhatIfDialog(ResizableDialog):
                 if c != 1:
                     it.setTextAlignment(Qt.AlignCenter)
                 t.setItem(r, c, it)
+            strong(cells[1], t)
         lay.addWidget(t, 1)
         exp = QPushButton(tr("btn_ov_csv"))
         exp.setEnabled(self.window.can("export"))
+        exp.setAutoDefault(False)
         exp.clicked.connect(self._export)
         row = QHBoxLayout()
         row.addWidget(exp)
