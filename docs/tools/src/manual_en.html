@@ -78,8 +78,8 @@ must approve the assessment weights and inspection intervals before official use
   <li>Type the same password again to confirm it.</li>
   <li>Press <b>OK</b>.</li>
 </ol>
-<div class="warn"><b>Very important:</b> a password cannot be recovered, because it is the key that decrypts the data.
-If every administrator forgets their password, the data can never be opened. Create <b>at least two administrators</b>
+<div class="warn"><b>Very important:</b> your password is the key that decrypts the data, and nobody can read it back for you.
+If every administrator forgets their password and none of them set a <a href="#recovery">recovery question</a>, the data can never be opened. Create <b>at least two administrators</b>
 and turn on backups.</div>
 
 <h3>I have an old unencrypted database</h3>
@@ -121,6 +121,30 @@ and turn on backups.</div>
 <p>Password rules: <b>at least 8 characters</b>, <b>different from the user name</b>, and <b>not a common password</b>
 such as <code>12345678</code> or <code>password</code>.</p>
 
+<h3 id="recovery">How do I set a recovery question?</h3>
+<p>If you forget your password later, the answer to this question lets you in to choose a new one. Setting it is optional.</p>
+<ol class="steps">
+  <li>Click your name at the top of the window and choose <b>Recovery Question</b> (or <span class="menu">File › Recovery Question</span>).</li>
+  <li>Type your current password.</li>
+  <li>Choose a question from the list, or write your own.</li>
+  <li>Type the answer twice (at least 8 characters; two or three words are best).</li>
+  <li>Press <b>Save Question</b>.</li>
+</ol>
+<div class="warn"><b>Choose the answer as carefully as a password:</b> anyone who has the database file can read the question, and
+whoever knows or guesses the answer can open the data. Avoid anything a colleague or relative knows, and do not hint at the answer in the question.</div>
+<p>To remove the question, open the same window, type your current password and press <b>Remove Question</b>.</p>
+
+<h3>I forgot my password. How do I get in?</h3>
+<ol class="steps">
+  <li>On the log-in screen choose your name, then press <b>Forgot password?</b></li>
+  <li>Type the answer to your question. Hamza, vowel marks, extra spaces and letter case do not matter.</li>
+  <li>Type a new password twice.</li>
+  <li>Press <b>Open and Change Password</b>.</li>
+</ol>
+<p>Wrong answers count like wrong passwords: after five the program makes you wait, and each one is in the audit log.
+If someone else has the database open for editing, you get in for viewing only and your password does not change; try again when they close it.
+If you never set a question, ask an administrator to reset your password.</p>
+
 <h3>How do I leave, or lock the program for a moment?</h3>
 <p>These commands are in the menu that opens when you click your name at the top of the window, and in the <span class="menu">File</span> menu:</p>
 <ul>
@@ -136,7 +160,7 @@ such as <code>12345678</code> or <code>password</code>.</p>
   <tr><td>Side bar</td><td>Buttons to move around quickly: <b>Home</b> (the dashboard), <b>Map</b>, <b>Farmer</b> (the Farmer curve),
       <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Report</b>, <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
   <tr><td>Top bar</td><td>The <b>quick search</b> box, the red <b>Report a lost source</b> button, the appearance button (☾ / ☀),
-      the <b>⋯</b> button for all the menus, and your name and role (click it for: change password, lock, log out, exit).</td></tr>
+      the <b>⋯</b> button for all the menus, and your name and role (click it for: change password, recovery question, lock, log out, exit).</td></tr>
   <tr><td>Command bar</td><td>Add, Add on Map, Edit, Delete, <b>Zoom to Facility</b>, <b>Whole Country</b> and Export.</td></tr>
   <tr><td>Filter buttons</td><td>Above the table, each with its number of facilities (see <a href="#chips">Quick filters</a>). The filter box above them searches by name or city.</td></tr>
   <tr><td>Table</td><td>Facilities by priority: aggregate A/D, category, likelihood and consequence scores, and the colour-coded risk level.</td></tr>
@@ -206,7 +230,7 @@ The program remembers your choice.</p>
 
 <h3>Where are the commands? (the menus)</h3>
 <table class="kv">
-  <tr><td>File</td><td>New database, open database, change password, lock, log out, exit.</td></tr>
+  <tr><td>File</td><td>New database, open database, change password, recovery question, lock, log out, exit.</td></tr>
   <tr><td>Facilities</td><td>Add, pick location on map, edit, delete, details, why this level, zoom, source history.</td></tr>
   <tr><td>Follow-up</td><td>Inspections, actions tracker, suggested inspection plan, quarterly review (OODA).</td></tr>
   <tr><td>Analysis</td><td>What-if analysis, response plan.</td></tr>
@@ -758,6 +782,7 @@ You cannot remove your own account or disable the last active administrator ("At
 <div class="note"><b>Disabling or removing a user changes the encryption key</b>, so that person cannot open the database
 afterwards, even with a copy. A re-enabled user receives the current key automatically. If the program lists users who need a new
 password (old accounts not logged in since the upgrade), set one with <b>Reset Password</b>.</div>
+<p>The <b>Recovery question</b> column shows who has set one. <b>Reset Password</b> also removes that user's question; they can set it again after logging in.</p>
 
 <h3>How do I review the audit log and check it is intact?</h3>
 <ol class="steps">
@@ -794,12 +819,12 @@ backups, incidents, notes and reviews.</p>
   <li>Confirm. The program first keeps a copy of the current state (its name ends with <code>_prerestore</code>).</li>
   <li>Log in again.</li>
 </ol>
-<div class="note"><b>Note:</b> each backup opens with the passwords that were valid when it was made.</div>
+<div class="note"><b>Note:</b> each backup opens with the passwords and recovery answers that were valid when it was made.</div>
 
 <h2 id="security">20. Security and shared use</h2>
 <ul>
   <li>The database is fully encrypted (AES-256-GCM); data is only ever written to disk encrypted.</li>
-  <li>No password is stored; the data key is locked with each user's password.</li>
+  <li>No password is stored; the data key is locked with each user's password, and with the answer to their recovery question if they set one. The answer is not stored either.</li>
   <li>Any manual change to the file makes it impossible to open.</li>
   <li>The program never connects to the internet.</li>
   <li>Exported Excel and CSV files contain no executable formulas.</li>
@@ -867,14 +892,14 @@ and press <b>Unlock</b>.</p>
 <h4>"Wrong user name or password (… attempts left)."</h4>
 <p>Check the keyboard language and Caps Lock, and use the eye button to see what you typed.</p>
 <h4>"Too many failed attempts. Try again in … seconds."</h4>
-<p>Wait for the time shown, then try once, calmly. If you forgot your password, ask an administrator to reset it.</p>
+<p>Wait for the time shown, then try once, calmly. If you forgot your password, see <a href="#recovery">the recovery question</a>.</p>
 <h4>"Demo data can only be loaded into an empty database…"</h4>
 <p>This is on purpose, so that fictional facilities never mix with the real register. For training, create a new database with <span class="menu">File › New Database</span>, then <span class="menu">Administration › Load Demo Data</span>.</p>
 <h4>I can't find a command that used to be in the Data menu.</h4>
 <p>The Data menu was split into menus by task (see <a href="#main">Where are the commands?</a>). The quickest way: press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type part of the command's name. The shortcuts have not changed.</p>
 <h4>I forgot my password.</h4>
-<p>Any other administrator can reset it in <span class="menu">Administration › Users</span>. If every administrator forgets their
-password the data cannot be opened; restore a backup whose then-valid password you remember.</p>
+<p>Press <b>Forgot password?</b> on the log-in screen if you set a <a href="#recovery">recovery question</a>. Otherwise any other administrator can reset it in <span class="menu">Administration › Users</span>. If every administrator forgets their
+password and none set a question, the data cannot be opened; restore a backup whose then-valid password you remember.</p>
 <h4>"Choose a password that is not common or easily guessed." or "The password must differ from the username."</h4>
 <p>Choose a password of 8 or more characters, with words and numbers that are hard to guess, and not your name.</p>
 <h4>"The database file was altered or is damaged and cannot be opened."</h4>

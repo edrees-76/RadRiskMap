@@ -144,6 +144,11 @@ authentication; a successful login prepares an upgrade saved at the next authori
 New or changed passwords need at least eight characters, must differ from the username,
 and must not match the built-in common-password list. Existing passwords remain usable.
 
+A user may set an optional recovery question. Its answer opens the database exactly as the
+password does, so it is as sensitive as one: it needs at least eight characters, is never
+stored, and shares the failed-attempt limit. The question itself is readable by anyone who
+has the file, and offline guessing of a weak answer is possible as for a weak password.
+
 Failed password attempts are recorded locally before the encrypted database can be opened.
 The fifth consecutive failure imposes a two-second delay; further failures double it up to
 five minutes. Successful authentication resets that account's delay. The local SQLite ledger

@@ -890,3 +890,16 @@ def test_password_change_refused_when_read_only(window, qtbot, monkeypatch):
         window.session.read_only = False
         window._apply_permissions()
     assert window.a_password.isEnabled()
+
+
+def test_settings_window_opens_when_the_register_has_facilities(window, qtbot):
+    """Found while preparing the manual: a missing import made it fail as soon as one existed."""
+    from radriskmap.core.model import Facility
+    from radriskmap.gui.settings_dialog import SettingsDialog
+
+    window.db.save_many([Facility("Fictional settings facility", 32.0, 13.0, sources=[Source("Co-60", 1)])],
+                        "demo_load")
+    window.refresh()
+    dlg = SettingsDialog(window)
+    qtbot.addWidget(dlg)
+    dlg._update_preview()

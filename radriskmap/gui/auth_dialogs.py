@@ -118,9 +118,10 @@ def role_name(role: str) -> str:
     return tr(f"role_{role}")
 
 
-def _password_error(e: ValueError) -> str:
-    return tr(f"err_{e}") if str(e) in ("short_password", "exists", "last_admin", "username",
-                                       "password_username", "common_password") else str(e)
+def password_error(e: ValueError) -> str:
+    return tr(f"err_{e}", n=secure.MIN_ANSWER) if str(e) in ("short_password", "exists", "last_admin", "username",
+                                       "password_username", "common_password", "question",
+                                       "short_answer", "weak_answer") else str(e)
 
 
 # ---------------------------------------------------------------------- dialogs
@@ -178,7 +179,7 @@ class NewAccountDialog(QDialog):
             try:
                 secure.check_password(self.pw1.text(), self.username.text())
             except ValueError as e:
-                self.error.setText(_password_error(e))
+                self.error.setText(password_error(e))
                 return
             self.accept()
 
@@ -192,6 +193,7 @@ class LoginDialog(QDialog):
         super().__init__(parent)
         self.store = store
         self.result_session: tuple | None = None
+        self.new_password = ""   # chosen after answering the recovery question
         self.attempts = 0
         self.setWindowTitle(tr("login_title"))
         self.setMinimumWidth(420)
@@ -222,7 +224,18 @@ class LoginDialog(QDialog):
         # "remember me" keeps only the user name, never the password (it is the decryption key)
         self.remember = QCheckBox(tr("remember_me"))
         self.remember.setToolTip(tr("remember_me_tip"))
-        lay.addWidget(self.remember)
+        self.forgot = QPushButton(tr("btn_forgot"))
+        self.forgot.setFlat(True)
+        self.forgot.setAutoDefault(False)
+        self.forgot.setCursor(Qt.PointingHandCursor)
+        self.forgot.setStyleSheet(f"QPushButton {{ color:{theme.css('primary')}; border:none;"
+                                  f" background:transparent; text-decoration:underline; padding:2px; }}")
+        self.forgot.clicked.connect(self._forgot)
+        row = QHBoxLayout()
+        row.addWidget(self.remember)
+        row.addStretch()
+        row.addWidget(self.forgot)
+        lay.addLayout(row)
         self._settings = QSettings("RadRiskMap", "RadRiskMap")
         self._key = f"login/last_user/{_path_key(store.path)}"
         last = self._settings.value(self._key, "")
@@ -307,11 +320,29 @@ class LoginDialog(QDialog):
             QMessageBox.critical(self, self.windowTitle(), tr("err_damaged"))
             self.reject()
             return
+        self._finish(username)
+
+    def _finish(self, username: str) -> None:
         if self.remember.isChecked():
             self._settings.setValue(self._key, username)
         else:
             self._settings.remove(self._key)
         self.accept()
+
+    def _forgot(self) -> None:
+        from .recovery_dialogs import RecoverDialog
+
+        username = self.username.currentData() or ""
+        user = self.store.user(username)
+        if user is None:
+            return
+        if user.recovery is None:
+            QMessageBox.information(self, tr("recover_title"), tr("recover_none", name=user.display))
+            return
+        dlg = RecoverDialog(self.store, username, self)
+        if dlg.exec() and dlg.result_session:
+            self.result_session, self.new_password = dlg.result_session, dlg.pw1.text()
+            self._finish(username)
 
 
 def _create(path: Path, parent, intro_key: str, con=None) -> Session | None:
@@ -368,6 +399,10 @@ def open_session(path: Path, parent=None) -> Session | None:
         db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path)
         if not read_only:
             flush_login_failures(store, db)
+            if dlg.new_password:
+                store.set_password(user.username, dlg.new_password, keep_recovery=True)
+                user = store.user(user.username)
+                db.log("password_recovered", user.username)
             db.log("login")
     except (OSError, secure.ConcurrentModificationError, SchemaVersionError) as e:
         if lk:
@@ -376,6 +411,9 @@ def open_session(path: Path, parent=None) -> Session | None:
         QMessageBox.warning(parent, tr("login_title"),
                             tr("err_schema_version") if isinstance(e, SchemaVersionError) else tr("err_login_state", err=e))
         return None
+    if dlg.new_password:
+        QMessageBox.information(parent, tr("recover_title"),
+                                tr("recover_read_only" if read_only else "password_changed"))
     return Session(store, db, user, lk, read_only)
 
 
@@ -422,16 +460,16 @@ class ChangePasswordDialog(QDialog):
             self.error.setText(tr("err_mismatch"))
             return
         try:
-            s.store.set_password(s.user.username, self.pw1.text())
+            s.store.set_password(s.user.username, self.pw1.text(), keep_recovery=True)
         except ValueError as e:
-            self.error.setText(_password_error(e))
+            self.error.setText(password_error(e))
             return
         s.db.log("password_change", s.user.username)
         self.accept()
 
 
 class UsersDialog(ResizableDialog):
-    COLS = ("f_username", "f_display", "f_role", "col_status")
+    COLS = ("f_username", "f_display", "f_role", "col_status", "col_recovery")
 
     def __init__(self, session: Session, parent=None):
         super().__init__(parent)
@@ -465,7 +503,8 @@ class UsersDialog(ResizableDialog):
         users = self.session.store.users
         self.table.setRowCount(len(users))
         for r, u in enumerate(users):
-            vals = (u.username, u.display, role_name(u.role), tr("user_active") if u.active else tr("user_disabled"))
+            vals = (u.username, u.display, role_name(u.role), tr("user_active") if u.active else tr("user_disabled"),
+                    tr("yes") if u.recovery else tr("no"))
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
                 it.setData(Qt.UserRole, u.username)
@@ -487,7 +526,7 @@ class UsersDialog(ResizableDialog):
             self._lost = fn() or []
             return True
         except ValueError as e:
-            QMessageBox.warning(self, self.windowTitle(), _password_error(e))
+            QMessageBox.warning(self, self.windowTitle(), password_error(e))
             return False
 
     def _rotated(self, target: str) -> None:
