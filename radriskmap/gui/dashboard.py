@@ -6,8 +6,8 @@ from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QSizePolicy,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QSizePolicy,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import geo
 from ..core.model import is_ranked
@@ -15,6 +15,7 @@ from ..core.risk import LEVEL_COLORS, LEVELS
 from ..data_quality import summarize
 from . import risk_gauge, theme
 from .i18n import enum, is_rtl, language, level, ltr_dates, tr
+from .pages import heading_label, plain_table, section, strong
 from .widgets import bulk_fill
 
 APPROX_MARK = "Approximate location"
@@ -162,7 +163,7 @@ class MiniMap(_ClickFrame):
         super().__init__(on_click, "MiniMap")
         self.setToolTip(tr("home_map_tip"))
         self.setAccessibleName(tr("nav_map"))
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(110)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.items: list = []
 
@@ -217,12 +218,6 @@ class MiniMap(_ClickFrame):
             p.drawEllipse(q, 5.5, 5.5)
 
 
-def _heading(text: str) -> QLabel:
-    h = QLabel(text)
-    h.setObjectName("Heading")
-    return h
-
-
 class Dashboard(QWidget):
     facilityClicked = Signal(int)
     filterRequested = Signal(str)  # a figure was clicked: show those facilities in the list
@@ -246,9 +241,9 @@ class Dashboard(QWidget):
         page.addLayout(main, 2)
         page.addLayout(side, 1)
 
-        card, lay = self._section()
+        card, lay = section()
         top = QHBoxLayout()
-        top.addWidget(_heading(tr("home_levels")))
+        top.addWidget(heading_label(tr("home_levels")))
         top.addStretch(1)
         self.total = QLabel()
         self.total.setObjectName("CardTitle")
@@ -275,9 +270,9 @@ class Dashboard(QWidget):
         lay.addLayout(cells)
         main.addWidget(card)
 
-        card, lay = self._section()
+        card, lay = section()
         top = QHBoxLayout()
-        top.addWidget(_heading(tr("dash_alerts")))
+        top.addWidget(heading_label(tr("dash_alerts")))
         top.addStretch(1)
         self.reason = QComboBox()
         self.reason.setAccessibleName(tr("home_reason_name"))
@@ -285,23 +280,7 @@ class Dashboard(QWidget):
         self.reason.currentIndexChanged.connect(lambda _: self._fill())
         top.addWidget(self.reason)
         lay.addLayout(top)
-        self.table = QTableWidget(0, len(self.COLS))
-        self.table.setObjectName("Plain")
-        self.table.setHorizontalHeaderLabels([tr(c) for c in self.COLS])
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.setShowGrid(False)
-        self.table.setWordWrap(False)
-        self.table.verticalHeader().hide()
-        header = self.table.horizontalHeader()
-        header.setDefaultAlignment(Qt.AlignLeading | Qt.AlignVCenter)
-        header.setHighlightSections(False)
-        header.setSectionResizeMode(QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.Stretch)
-        self.table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
-        self.table.verticalHeader().setDefaultSectionSize(round(40 * theme.scale() / 100))
-        risk_gauge.install(self.table)
+        self.table = plain_table([tr(c) for c in self.COLS], stretch=1)
         self.table.itemClicked.connect(self._activated)
         self.table.itemActivated.connect(self._activated)
         lay.addWidget(self.table, 1)
@@ -313,8 +292,8 @@ class Dashboard(QWidget):
 
         self.mini_map = MiniMap(self.mapRequested.emit)
         side.addWidget(self.mini_map, 1)
-        self.quality_card, lay = self._section()
-        self.quality_heading = _heading(tr("home_register"))
+        self.quality_card, lay = section()
+        self.quality_heading = heading_label(tr("home_register"))
         lay.addWidget(self.quality_heading)
         lay.setSpacing(0)
         self.values: dict[str, QLabel] = {}
@@ -330,16 +309,6 @@ class Dashboard(QWidget):
         self.values["weights"] = self._row(lay, tr("home_weights"))
         side.addWidget(self.quality_card)
         self._rows: list[tuple[int | None, str, list[FollowUp]]] = []
-
-    @staticmethod
-    def _section() -> tuple[QFrame, QVBoxLayout]:
-        card = QFrame()
-        card.setObjectName("Card")
-        card.setAttribute(Qt.WA_StyledBackground, True)
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(16, 12, 16, 12)
-        lay.setSpacing(10)
-        return card, lay
 
     def _row(self, lay: QVBoxLayout, text: str, filt: str = "", tip: str = "") -> QLabel:
         row = _ClickFrame((lambda: self.filterRequested.emit(filt)) if filt else None)
@@ -451,9 +420,7 @@ class Dashboard(QWidget):
                     it.setData(Qt.UserRole, fid)
                     it.setToolTip(tip)
                     if c == 0:
-                        bold = QFont(self.table.font())
-                        bold.setWeight(QFont.DemiBold)
-                        it.setFont(bold)
+                        strong(it, self.table)
                     elif c == 2 and tone:
                         risk_gauge.set_tone(it, tone)
                     elif c == 3 and ranked:

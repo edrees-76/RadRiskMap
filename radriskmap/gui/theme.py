@@ -258,6 +258,15 @@ QStatusBar QLabel {{ color: {text2}; }}
 #MiniMap:hover, #MiniMap:focus {{ border-color: {primary}; }}
 #qt_toolbar_ext_button {{ image: url("{assets}/chevron_down.png"); background: {surface2}; border: 1px solid {line};
                           border-radius: 6px; padding: 2px; }}
+#Segments {{ background: {surface}; border: 1px solid {line}; border-radius: 8px; }}
+#Segment {{ background: transparent; color: {text2}; border: 1px solid transparent; border-radius: 6px;
+            padding: 3px 10px; }}
+#Segment:hover {{ background: {surface2}; color: {text}; }}
+#Segment:checked {{ background: {sel}; color: {primary}; font-weight: 600; }}
+#Segment:focus {{ border-color: {primary}; }}
+#Notice {{ background: {sel}; border-bottom: 1px solid {line}; }}
+#Paper {{ background: #ffffff; color: #222222; border: none; border-radius: 0; }}
+#Sheet {{ border: none; border-radius: 0; padding: 0; }}
 #MapBar QToolButton::menu-indicator {{ image: none; width: 0; }}
 #SidePanel {{ background: {surface}; }}
 #PanelScroll, #PanelScroll > QWidget > QWidget {{ background: {surface}; }}
@@ -286,7 +295,7 @@ QLabel {{ color: {text}; background: transparent; }}
 /* modern shell */
 #NavRail {{ background: {rail}; }}
 #NavRail QToolButton {{ background: transparent; color: {rail_text}; border: none; border-radius: 8px;
-                        padding: 6px 2px; font-size: {pt9}; }}
+                        padding: 2px; font-size: {pt9}; }}
 #NavRail QToolButton:hover {{ background: {rail_sel}; color: {rail_on}; }}
 #NavRail QToolButton:focus {{ border: 1px solid {rail_text}; }}
 #NavRail QToolButton:checked {{ background: {rail_sel}; color: {rail_on}; font-weight: 600; }}

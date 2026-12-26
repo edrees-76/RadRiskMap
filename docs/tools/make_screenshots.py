@@ -344,16 +344,16 @@ def shoot_new(w, lang: str, first, mob) -> None:
     save(d, lang, "references")
     d.close()
     # corrective actions tracker
-    from radriskmap.gui.actions_dialogs import ActionsTracker
-    d = ActionsTracker(w)
+    from radriskmap.gui.actions_dialogs import ActionsPage
+    d = ActionsPage(w)
     d.view.setCurrentIndex(3)
     d.resize(1200, 520)
     d.show()
     save(d, lang, "actions")
     d.close()
     # inspection plan and its map rings
-    from radriskmap.gui.plan_dialog import PlanDialog
-    d = PlanDialog(w)
+    from radriskmap.gui.plan_dialog import PlanPage
+    d = PlanPage(w)
     d.period.setCurrentIndex(len(d.PERIODS) - 1)
     d.resize(1250, 560)
     d.show()
@@ -361,6 +361,7 @@ def shoot_new(w, lang: str, first, mob) -> None:
     d.show_on_map()
     w.map.fit_country()
     save(w.map, lang, "plan_map")
+    w.mark_due([])
     d.close()
     from radriskmap.gui.settings_dialog import SettingsDialog
     d = SettingsDialog(w)
@@ -386,8 +387,8 @@ def shoot_new(w, lang: str, first, mob) -> None:
     save(d, lang, "note_register")
     d.close()
     # quarterly review
-    from radriskmap.gui.review_dialog import ReviewDialog
-    d = ReviewDialog(w)
+    from radriskmap.gui.review_dialog import ReviewPage
+    d = ReviewPage(w)
     d.attendees.setText(tr("manual_attendees"))
     d.decisions.setPlainText(tr("manual_decisions"))
     d.resize(1300, 760)
@@ -397,7 +398,7 @@ def shoot_new(w, lang: str, first, mob) -> None:
     d.close()
     # emergency: a stolen source, the register and the red banner
     from datetime import datetime
-    from radriskmap.gui.incident_dialogs import IncidentsDialog, ReportIncidentDialog
+    from radriskmap.gui.incident_dialogs import IncidentsPage, ReportIncidentDialog
     d = ReportIncidentDialog(w, mob.id)
     d.resize(760, 700)
     d.show()
@@ -411,7 +412,7 @@ def shoot_new(w, lang: str, first, mob) -> None:
     w.map.fit_country()
     pump()
     save(w, lang, "emergency")
-    d = IncidentsDialog(w)
+    d = IncidentsPage(w)
     d.resize(1150, 520)
     d.show()
     save(d, lang, "incidents")

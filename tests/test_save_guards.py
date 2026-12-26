@@ -26,7 +26,7 @@ def test_guarded_save_offers_correct_recovery(error, retry, monkeypatch):
 def test_dirty_close_cannot_be_bypassed_by_exit_confirmation_environment(monkeypatch):
     monkeypatch.setenv("RADRISKMAP_NO_EXIT_CONFIRM", "1")
     seen = []
-    window = SimpleNamespace(_closing_for=None, _allow_leave=lambda discard=False: False)
+    window = SimpleNamespace(_closing_for=None, _leave_pages=lambda: True, _allow_leave=lambda discard=False: False)
     event = SimpleNamespace(ignore=lambda: seen.append("ignored"))
     MainWindow.closeEvent(window, event)
     assert seen == ["ignored"]

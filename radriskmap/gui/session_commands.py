@@ -30,6 +30,7 @@ class SessionCommands:
                 session.close()
                 return
             self.session.close()
+            self._drop_pages()
         self.session, self.db = session, session.db
         if not session.read_only:
             session.db.on_change = self._guarded_save
@@ -135,6 +136,10 @@ class SessionCommands:
         self._recover_save(not self.session.read_only, leaving=discard)
         return not self.session.store.dirty
 
+    def _leave_pages(self) -> bool:
+        """False when the user wants to keep text that is not saved yet (quarterly review)."""
+        return all(page.may_leave() for page in list(self.pages.values()))
+
     def lock_screen(self) -> None:
         """Hide the data and ask for the password again (automatic lock)."""
         self.db.log("screen_lock")
@@ -151,7 +156,7 @@ class SessionCommands:
         if dlg.logout:
             for w in hidden:
                 w.close()
-            self.logout()
+            self.logout(ask=False)  # never show the data again to answer a question
             return
         self.db.log("screen_unlock")
         self.show()
@@ -182,9 +187,10 @@ class SessionCommands:
             m.menuAction().setVisible(self.can("users"))
         if hasattr(self, "rail"):
             self.rail.buttons["admin"].setVisible(self.can("users"))
+        self._refresh_page()
 
     def _switch(self, path: Path) -> None:
-        if not self._allow_leave():
+        if not self._leave_pages() or not self._allow_leave():
             return
         session = open_session(path, self)
         if session:
@@ -229,7 +235,9 @@ class SessionCommands:
         if self._ask("act_logout", "confirm_logout", "act_logout"):
             self.logout()
 
-    def logout(self) -> None:
+    def logout(self, ask: bool = True) -> None:
+        if ask and not self._leave_pages():
+            return
         if not self._allow_leave(discard=True):
             self.show()
             return
@@ -307,7 +315,7 @@ class SessionCommands:
         ):
             ev.ignore()
             return
-        if self._closing_for is None and not self._allow_leave(discard=True):
+        if self._closing_for is None and not (self._leave_pages() and self._allow_leave(discard=True)):
             ev.ignore()
             return
         if self._closing_for != "logout":

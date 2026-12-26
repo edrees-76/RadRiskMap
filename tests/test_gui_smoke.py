@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtWidgets import QDialog, QDialogButtonBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton
 
 from radriskmap import secure
 from radriskmap.core.model import Source
@@ -410,9 +410,9 @@ def test_incident_sheet_pdf_is_guarded_rounded_and_audited(window, tmp_path):
 
 def test_register_and_closing_end_emergency_mode(window, qtbot, monkeypatch):
     from radriskmap.gui import incident_dialogs
-    from radriskmap.gui.incident_dialogs import CloseIncidentDialog, IncidentsDialog
+    from radriskmap.gui.incident_dialogs import CloseIncidentDialog, IncidentsPage
     fac, iid = _report_fictional_theft(window)
-    reg = IncidentsDialog(window, iid)
+    reg = IncidentsPage(window, iid)
     qtbot.addWidget(reg)
     assert reg.table.rowCount() == 1 and reg.b_close.isEnabled()
     dialog = CloseIncidentDialog(window, window.db.incident(iid))
@@ -450,7 +450,7 @@ def test_inspection_window_edits_actions_and_tracker_follows_them(window, qtbot,
     from PySide6.QtCore import QDate
 
     from radriskmap.core.model import Facility
-    from radriskmap.gui.actions_dialogs import ActionsTracker
+    from radriskmap.gui.actions_dialogs import ActionsPage
     from radriskmap.gui.dashboard import alerts
     from radriskmap.gui.history_dialogs import InspectionDialog
     fac = window.db.save(Facility("Fictional workshop", 32.4, 15.1, city="Fictional city",
@@ -471,7 +471,7 @@ def test_inspection_window_edits_actions_and_tracker_follows_them(window, qtbot,
     window.refresh(select_id=fac.id)
     assert any(k == "al_overdue" and fid == fac.id for k, fid, _ in alerts(window))
 
-    tracker = ActionsTracker(window)
+    tracker = ActionsPage(window)
     qtbot.addWidget(tracker)
     assert tracker.table.rowCount() == 2 and tracker.current()["description"] == "Replace lock"  # most late first
     assert tracker.table.item(0, 7).text() == "5"
@@ -498,7 +498,7 @@ def test_inspection_plan_window_rings_due_facilities_and_prints(window, qtbot, t
 
     from radriskmap.core.model import Facility
     from radriskmap.gui.dashboard import alerts
-    from radriskmap.gui.plan_dialog import PlanDialog, current_plan
+    from radriskmap.gui.plan_dialog import PlanPage, current_plan
     old = window.db.save(Facility("Fictional old", 32.4, 15.1, city="Fictional A",
                                   sources=[Source("Co-60", 100, ref_date=date(2025, 1, 1))]))
     fresh = window.db.save(Facility("Fictional fresh", 32.5, 15.2, city="Fictional B",
@@ -509,7 +509,7 @@ def test_inspection_plan_window_rings_due_facilities_and_prints(window, qtbot, t
     p = {x.facility_id: x for x in current_plan(window)}
     assert p[old.id].due < date.today() < p[fresh.id].due
     assert any(k == "al_old_inspection" and fid == old.id for k, fid, _ in alerts(window))
-    dlg = PlanDialog(window)
+    dlg = PlanPage(window)
     qtbot.addWidget(dlg)
     assert [r.facility_id for r in dlg.rows] == [old.id]  # within 90 days: only the overdue one
     dlg.period.setCurrentIndex(len(dlg.PERIODS) - 1)
@@ -520,8 +520,9 @@ def test_inspection_plan_window_rings_due_facilities_and_prints(window, qtbot, t
     dlg.save_pdf(out)
     assert out.read_bytes().startswith(b"%PDF")
     assert json.loads(window.db.audit(1)[0]["details"])["rows"] == 2
-    dlg.close()
-    assert window.map.due_ids() == []
+    assert window.due_strip.isVisible()
+    window.due_strip.findChild(QPushButton).click()
+    assert window.map.due_ids() == [] and window.due_strip.isHidden()
 
 
 def test_settings_save_inspection_intervals_and_clear_approval(window, qtbot, monkeypatch):
@@ -589,13 +590,13 @@ def test_quarterly_review_figures_saved_reloaded_and_printed(window, qtbot, tmp_
 
     from radriskmap.core.model import Facility
     from radriskmap.gui import review_dialog
-    from radriskmap.gui.review_dialog import ReviewDialog, proposals
+    from radriskmap.gui.review_dialog import ReviewPage, proposals
     fac = window.db.save(Facility("Fictional review", 32.4, 15.1, security="inadequate",
                                   sources=[Source("Co-60", 100, ref_date=date(2025, 1, 1))]))
     window.db.save_inspection({"facility_id": fac.id, "facility": fac.name, "date": "2026-08-01"},
                               [{"description": "Fictional fix", "due": "2026-08-15"}])
     window.refresh()
-    dlg = ReviewDialog(window, today=date(2026, 11, 11))
+    dlg = ReviewPage(window, today=date(2026, 11, 11))
     qtbot.addWidget(dlg)
     assert dlg._period == (2026, 3) and dlg.saved is None
     s = dlg.snapshot
@@ -617,8 +618,7 @@ def test_quarterly_review_figures_saved_reloaded_and_printed(window, qtbot, tmp_
     monkeypatch.setattr(review_dialog.QMessageBox, "question", lambda *a, **k: review_dialog.QMessageBox.No)
     dlg.quarter.setCurrentIndex(0)
     assert dlg._period == (2026, 3) and dlg.quarter.currentData() == 3  # kept: changes not discarded
-    dlg.dirty = False
-    dlg.close()
+    assert not dlg.may_leave()  # the text stays, the session too
 
 
 def test_date_edits_read_in_order_in_the_arabic_interface(qapp):
@@ -979,3 +979,120 @@ def test_settings_window_opens_when_the_register_has_facilities(window, qtbot):
     dlg = SettingsDialog(window)
     qtbot.addWidget(dlg)
     dlg._update_preview()
+
+
+def test_side_bar_opens_pages_inside_the_main_window(window):
+    _three_facilities(window)
+    tops = len([w for w in app.QApplication.topLevelWidgets() if w.isVisible()])
+    for key in ("actions", "plan", "emergency", "review", "report"):
+        window.rail.buttons[key].click()
+        app.QApplication.processEvents()
+        assert window.page_key() == key and window.rail.buttons[key].isChecked()
+        assert window.pages[key].isVisible() and not window.list_panel.isVisible()
+        assert not window.command_bar.isVisible() and window.tabs.currentWidget() is window.pages[key]
+    assert len([w for w in app.QApplication.topLevelWidgets() if w.isVisible()]) == tops  # no new window
+    first = window.pages["plan"]
+    window.rail.buttons["map"].click()
+    window.rail.buttons["plan"].click()
+    assert window.pages["plan"] is first and len(window.pages) == 5  # kept, not made again
+
+
+def test_main_window_fits_a_low_screen(window):
+    for key in ("home", "map", "actions", "plan", "emergency", "review", "report"):
+        window.rail.buttons[key].click()
+        app.QApplication.processEvents()
+        # no page makes the window taller than its side bar needs (627 px with the program's own font,
+        # so it fits 1366 x 768; the exact figure depends on the fonts of the test machine)
+        side_bar = window.rail.minimumSizeHint().height() + window.statusBar().minimumSizeHint().height()
+        assert window.minimumSizeHint().height() <= side_bar, key
+        page = window.pages.get(key)
+        if page is not None:
+            assert page.width() >= page.minimumSizeHint().width()
+            assert window.minimumSizeHint().width() > page.minimumSizeHint().width()
+
+
+def test_open_page_follows_the_register_and_permissions(window):
+    big, _, _ = _three_facilities(window)
+    window.show_actions()
+    page = window.pages["actions"]
+    assert page.table.rowCount() == 0 and page.empty.isVisible() and not page.b_open.isEnabled()
+    window.db.save_inspection({"facility_id": big.id, "facility": big.name, "date": "2025-01-01"},
+                              [{"description": "Fictional long text", "due": "2025-02-01", "status": "open"}])
+    window.refresh()
+    assert page.table.rowCount() == 1 and page.empty.isHidden()
+    assert "Fictional long text" in page.side.text.text() and page.b_status["done"].isEnabled()
+    page.set_status("done")
+    assert page.table.rowCount() == 0  # no longer in the list of open actions
+    page.view.setCurrentIndex(page.VIEWS.index("t_waiting"))
+    assert page.table.rowCount() == 1 and page.current()["status"] == "done"
+    assert window.rail.buttons["actions"].property("badge") == 0
+    window.session.read_only = True
+    window._apply_permissions()
+    assert not page.b_status["verified"].isEnabled()
+    window.session.read_only = False
+    window._apply_permissions()
+    assert page.b_status["verified"].isEnabled()
+
+
+def test_unsaved_review_moves_to_the_rebuilt_window(window, qtbot):
+    window.show_review()
+    page = window.pages["review"]
+    page.decisions.setPlainText("Fictional decision")
+    page.attendees.setText("Fictional member")
+    window.refresh()
+    assert page.decisions.toPlainText() == "Fictional decision"  # new data does not clear the text
+    window.show_plan()
+    new = app.MainWindow(window.session, window.settings)
+    new._closing_for = "rebuild"
+    qtbot.addWidget(new)
+    new.restore_pages(window)
+    try:
+        moved = new.pages["review"]
+        assert moved.dirty and moved.decisions.toPlainText() == "Fictional decision"
+        assert moved.attendees.text() == "Fictional member" and moved._period == page._period
+        assert moved.snapshot == page.snapshot and new.page_key() == "plan"
+    finally:
+        new.idle.stop()
+        new.pages["review"].dirty = page.dirty = False
+
+
+def test_leaving_the_session_asks_about_an_unsaved_review(window, monkeypatch):
+    from radriskmap.gui import review_dialog
+    left = []
+    window.logoutRequested.connect(lambda: left.append(1))
+    window.show_review()
+    window.pages["review"].decisions.setPlainText("Fictional decision")
+    window.show_plan()
+    monkeypatch.setattr(review_dialog.QMessageBox, "question", lambda *a, **k: review_dialog.QMessageBox.No)
+    window.logout()
+    assert not left and window.page_key() == "review"  # shows what the question is about
+    window._drop_pages()
+    assert window.pages == {} and window.page_key() == "map" and window.tabs.count() == 3
+
+
+def test_report_page_previews_and_follows_permissions(window, qtbot):
+    _three_facilities(window)
+    window.show_report()
+    page = window.pages["report"]
+    qtbot.waitUntil(lambda: page._shown is not None, timeout=10000)
+    name = window.items[0][0].name
+    assert name in page.view.toPlainText()
+    first = page._shown
+    window.show_plan()
+    window.show_report()
+    app.QApplication.processEvents()
+    assert page._shown is first  # nothing changed: not drawn again
+    assert page.b_save.isEnabled() == window.can("report")
+    window.session.read_only = True
+    window._apply_permissions()
+    assert [b.isEnabled() for b in page.exports] == [window.can("export")] * 4
+    window.session.read_only = False
+    window._apply_permissions()
+
+
+def test_arabic_counts_use_the_right_word_form(monkeypatch):
+    from radriskmap.gui import plan_dialog
+    monkeypatch.setattr(plan_dialog, "is_rtl", lambda: True)
+    assert [plan_dialog.months_text(n) for n in (1, 2, 6, 12, 100)] == [
+        "شهر", "شهرين", "6 أشهر", "12 شهراً", "100 شهر"]
+    assert [plan_dialog.days_text(n) for n in (1, 2, 10, 17, 103)] == ["يوم", "يومين", "10 أيام", "17 يوماً", "103 أيام"]

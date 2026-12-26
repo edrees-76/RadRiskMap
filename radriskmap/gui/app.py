@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QStyleOptionViewItem, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
@@ -29,6 +29,7 @@ from . import facility_panel, risk_gauge, theme
 from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, rtl_html, level, pop_label,
                    responders, sensitive_sites, set_language, tr)
 from .map_view import RiskMapView
+from .pages import Page
 from .widgets import bulk_fill
 
 from .window_actions import WindowActions
@@ -127,6 +128,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.tabs.setObjectName("Pages")
         # the home page needs more, but it never shares the window with the side panels
         self.tabs.setMinimumWidth(420)
+        # Qt adds up the tallest page, the map commands and the hidden tab bar: more than any page needs
+        self.tabs.setMinimumHeight(round(360 * theme.scale() / 100))
         self.map = RiskMapView()
         self.map.facilityClicked.connect(self.select_facility)
         self.map.facilityDoubleClicked.connect(self._zoom_facility)
@@ -146,11 +149,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.dashboard.filterRequested.connect(self._dashboard_filter)
         self.dashboard.mapRequested.connect(lambda: self.tabs.setCurrentWidget(self.map))
         self.tabs.addTab(self.dashboard, tr("tab_dashboard"))
+        self.pages: dict[str, Page] = {}
+        self.due_strip = self._build_due_strip()
+        self._centre_layout.addWidget(self.due_strip)
         self._centre_layout.addWidget(self.tabs, 1)
         # with large text the panels start at their smallest width and leave the rest to the map
         extra = 45 if theme.scale() == 100 else 0
         split.setSizes([self.list_panel.minimumWidth() + extra, 760, self.details_panel.minimumWidth() + extra])
-        self.tabs.currentChanged.connect(self._sync_panels)
+        self.tabs.currentChanged.connect(self._page_changed)
 
         self.count_label = QLabel()
         # transient messages in their own label: QStatusBar.showMessage draws over the
@@ -288,41 +294,88 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         lv.addLayout(self.fac_bar)
         return panel
 
+    # ---- pages opened from the side bar (actions, plan, incidents, review, report)
+    def page_key(self) -> str:
+        """Side-bar key of the page on screen."""
+        page = self.tabs.currentWidget()
+        known = {"home": self.dashboard, "map": self.map, "farmer": self.farmer, **self.pages}
+        return next((k for k, w in known.items() if w is page), "")
+
+    def open_page(self, key: str, make) -> Page:
+        """Show a page, made by ``make(window)`` the first time."""
+        page = self.pages.get(key)
+        if page is None:
+            page = self.pages[key] = make(self)
+            self.tabs.addTab(page, key)
+        self.tabs.setCurrentWidget(page)
+        return page
+
+    def restore_pages(self, old: MainWindow) -> None:
+        """After a rebuild (theme, language, text size): the same page, with its unsaved text."""
+        openers = {"actions": self.show_actions, "plan": self.show_plan, "emergency": self.show_incidents,
+                   "review": self.show_review, "report": self.show_report}
+        for key, page in old.pages.items():
+            draft = page.draft()
+            if draft:
+                openers[key]()
+                self.pages[key].set_draft(draft)
+        key = old.page_key()
+        if key in openers:
+            openers[key]()
+        else:
+            self.tabs.setCurrentWidget({"home": self.dashboard, "farmer": self.farmer}.get(key, self.map))
+
+    def _drop_pages(self) -> None:
+        """Another database or user: the pages are made again when they are opened."""
+        self.tabs.setCurrentWidget(self.map)
+        for page in self.pages.values():
+            self.tabs.removeTab(self.tabs.indexOf(page))
+            page.deleteLater()
+        self.pages.clear()
+        self.mark_due([])
+
+    def _page_changed(self, _=None) -> None:
+        self._sync_panels()
+        page = self.tabs.currentWidget()
+        if isinstance(page, Page):
+            page.opened()
+
+    def _refresh_page(self) -> None:
+        page = self.tabs.currentWidget()
+        if isinstance(page, Page):
+            page.refresh()
+
+    def mark_due(self, facility_ids) -> None:
+        """Ring the facilities of the inspection plan on the map; the strip above it removes the rings."""
+        self.map.set_due(facility_ids)
+        self.due_label.setText(tr("due_rings", n=len(self.map.due_ids())))
+        self._sync_panels()
+
+    def _build_due_strip(self) -> QFrame:
+        strip = QFrame()
+        strip.setObjectName("Notice")
+        row = QHBoxLayout(strip)
+        row.setContentsMargins(12, 4, 8, 4)
+        self.due_label = QLabel()
+        self.due_label.setWordWrap(True)
+        row.addWidget(self.due_label, 1)
+        clear = QPushButton(tr("due_clear"))
+        clear.clicked.connect(lambda: self.mark_due([]))
+        row.addWidget(clear)
+        strip.hide()
+        return strip
+
     def _sync_panels(self, _=None) -> None:
         """The list and the map commands belong to the map; the home page has the full width."""
         page = self.tabs.currentWidget()
         self.list_panel.setVisible(page is self.map)
+        self.due_strip.setVisible(page is self.map and bool(self.map.due_ids()))
+        self.tabs.setMinimumWidth(max(420, page.minimumSizeHint().width() if isinstance(page, Page) else 0))
         if hasattr(self, "command_bar"):
             self.command_bar.setVisible(page is self.map)
             self.details_panel.setVisible(page is self.farmer or (page is self.map and self.a_panel.isChecked()))
 
-
     # ================================================================ data
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     def show_inspections(self) -> None:
         from .history_dialogs import InspectionDialog
         fid = self.selected_id()
@@ -334,8 +387,12 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.refresh(select_id=fid)
 
     def show_review(self) -> None:
-        from .review_dialog import ReviewDialog
-        ReviewDialog(self).show()
+        from .review_dialog import ReviewPage
+        self.open_page("review", ReviewPage)
+
+    def show_report(self) -> None:
+        from .report_page import ReportPage
+        self.open_page("report", ReportPage)
 
     def send_feedback(self) -> None:
         from .feedback_dialogs import send_feedback
@@ -350,12 +407,12 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         FeedbackRegister(self).show()
 
     def show_plan(self) -> None:
-        from .plan_dialog import PlanDialog
-        PlanDialog(self).show()
+        from .plan_dialog import PlanPage
+        self.open_page("plan", PlanPage)
 
     def show_actions(self) -> None:
-        from .actions_dialogs import ActionsTracker
-        ActionsTracker(self).show()
+        from .actions_dialogs import ActionsPage
+        self.open_page("actions", ActionsPage)
 
     def show_history(self) -> None:
         from .history_dialogs import HistoryDialog
@@ -424,6 +481,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self._update_counts()
         self._apply_filter(self.filter.text())
         self.select_facility(keep, center=False)
+        self._refresh_page()
 
     # ================================================================ emergency
     def _refresh_incidents(self) -> None:
@@ -436,9 +494,11 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         from .incident_dialogs import ReportIncidentDialog
         ReportIncidentDialog(self, self.selected_id()).show()
 
-    def show_incidents(self) -> None:
-        from .incident_dialogs import IncidentsDialog
-        IncidentsDialog(self).show()
+    def show_incidents(self, select: int | None = None) -> None:
+        from .incident_dialogs import IncidentsPage
+        page = self.open_page("emergency", IncidentsPage)
+        if select:
+            page.fill(select)
 
     def show_incidents_on_map(self) -> None:
         from .incident_dialogs import show_on_map
@@ -889,6 +949,7 @@ def main(argv=None) -> int:
         win.logoutRequested.connect(logout)
         if rebuild_from is not None:
             win.setGeometry(rebuild_from.geometry())
+            win.restore_pages(rebuild_from)
         state["win"] = win
         win.show()
 

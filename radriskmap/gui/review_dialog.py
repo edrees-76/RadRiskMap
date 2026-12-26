@@ -12,9 +12,8 @@ from pathlib import Path
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
-                               QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QFileDialog, QLineEdit, QMessageBox, QPlainTextEdit,
+                               QPushButton, QTextBrowser)
 
 from .. import __version__
 from ..core.model import PENDING_ACTION, held
@@ -23,7 +22,8 @@ from ..core.risk import LEVEL_COLORS, LEVELS
 from . import theme
 from .facility_details import PRINT_CSS, _a4, write_pdf
 from .i18n import language, level, ltr_dates, rtl_html, tr
-from .widgets import ResizableDialog, SpinBox, set_date_format
+from .pages import Page, heading_label, muted_label, scaled, section
+from .widgets import SpinBox, align_text, set_date_format
 
 LIST_MAX = 15  # facilities / actions listed by name in each section
 
@@ -36,6 +36,7 @@ _T = {
         "decisions": "Decisions:", "followup": "Follow-up (who, by when):", "next": "Next review:",
         "b_save": "Save Review", "b_print": "Print", "b_pdf": "Save as PDF",
         "denied": "You need the export permission to print or save the review.",
+        "save_denied": "You need the edit permission to save the review.",
         "saved": "Review {y}-Q{q} saved.", "discard": "Discard the unsaved changes to this review?",
         "o_title": "1. Observe — what changed this quarter", "or_title": "2. Orient — the situation now",
         "d_title": "3. Decide — what needs a decision", "a_title": "4. Act — what was done",
@@ -79,6 +80,7 @@ _T = {
         "decisions": "القرارات:", "followup": "المتابعة (من، ومتى):", "next": "المراجعة القادمة:",
         "b_save": "حفظ المراجعة", "b_print": "طباعة", "b_pdf": "حفظ PDF",
         "denied": "تحتاج صلاحية التصدير لطباعة المراجعة أو حفظها.",
+        "save_denied": "تحتاج صلاحية التعديل لحفظ المراجعة.",
         "saved": "حُفظت مراجعة {y}-الربع {q}.", "discard": "تجاهل التعديلات غير المحفوظة على هذه المراجعة؟",
         "o_title": "1. رصد — ما الذي تغيّر خلال الربع", "or_title": "2. توجيه — الوضع الآن",
         "d_title": "3. قرار — ما يحتاج إلى قرار", "a_title": "4. تنفيذ — ما الذي نُفّذ",
@@ -241,38 +243,46 @@ def figures_html(s: dict) -> str:
     )
 
 
-class ReviewDialog(ResizableDialog):
+class ReviewPage(Page):
     def __init__(self, window, today: date | None = None):
         super().__init__(window)
-        self.win = window
+        self._today = today
         self.today = today or date.today()
-        self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setWindowTitle(t("title"))
-        self.resize(1300, 780)
-        lay = QVBoxLayout(self)
-        top = QHBoxLayout()
         y, q = default_quarter(self.today)
-        top.addWidget(QLabel(t("year")))
         self.year = SpinBox()
         self.year.setRange(2020, self.today.year + 1)
         self.year.setValue(y)
         self.year.setLayoutDirection(Qt.LeftToRight)
-        top.addWidget(self.year)
-        top.addWidget(QLabel(t("quarter")))
+        self.year.setAccessibleName(t("year").rstrip(":"))
+        self.year.setMinimumWidth(scaled(80))
+        self.head.addWidget(self.year)
         self.quarter = QComboBox()
-        top.addWidget(self.quarter)
-        self.state = QLabel()
-        self.state.setStyleSheet(f"color:{theme.css('muted')};")
-        top.addWidget(self.state, 1)
+        self.quarter.setAccessibleName(t("quarter").rstrip(":"))
+        self.head.addWidget(self.quarter)
+        self.state = muted_label()
+        self.head.addWidget(self.state, 1)
         self.b_refresh = QPushButton(t("b_refresh"))
         self.b_refresh.clicked.connect(self.recalculate)
-        top.addWidget(self.b_refresh)
-        lay.addLayout(top)
-        split = QSplitter(Qt.Horizontal)
+        self.b_print = QPushButton(t("b_print"))
+        self.b_pdf = QPushButton(t("b_pdf"))
+        self.b_print.clicked.connect(self.print_review)
+        self.b_pdf.clicked.connect(lambda: self.save_pdf())
+        self.b_save = QPushButton(t("b_save"))
+        self.b_save.setObjectName("PrimaryCommand")
+        self.b_save.clicked.connect(self.save)
+        for b in (self.b_refresh, self.b_print, self.b_pdf):
+            self.head.addWidget(b)
+
+        card, lay = section()
         self.view = QTextBrowser()
-        split.addWidget(self.view)
-        box = QGroupBox(t("committee"))
-        form = QFormLayout(box)
+        self.view.setObjectName("Sheet")
+        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.view.setAccessibleName(t("title"))
+        lay.addWidget(self.view)
+        self.body.addWidget(card, 3)
+        card, lay = section()
+        lay.setSpacing(4)
+        lay.addWidget(heading_label(t("committee")))
         self.attendees = QLineEdit()
         self.observations = QPlainTextEdit()
         self.decisions = QPlainTextEdit()
@@ -280,36 +290,20 @@ class ReviewDialog(ResizableDialog):
         self.next_date = QDateEdit()
         self.next_date.setCalendarPopup(True)
         set_date_format(self.next_date)
-        form.addRow(t("attendees"), self.attendees)
-        form.addRow(t("observations"), self.observations)
-        form.addRow(t("decisions"), self.decisions)
-        form.addRow(t("followup"), self.followup)
-        form.addRow(t("next"), self.next_date)
-        holder = QWidget()
-        QVBoxLayout(holder).addWidget(box)
-        split.addWidget(holder)
-        split.setStretchFactor(0, 3)
-        split.setStretchFactor(1, 2)
-        lay.addWidget(split, 1)
-        row = QHBoxLayout()
-        self.b_save = QPushButton(t("b_save"))
-        self.b_save.clicked.connect(self.save)
-        self.b_save.setEnabled(window.can("edit"))
-        row.addWidget(self.b_save)
-        row.addStretch()
-        self.b_print = QPushButton(t("b_print"))
-        self.b_pdf = QPushButton(t("b_pdf"))
-        self.b_print.clicked.connect(self.print_review)
-        self.b_pdf.clicked.connect(lambda: self.save_pdf())
-        for b in (self.b_print, self.b_pdf):
-            b.setEnabled(window.can("export"))
-            b.setToolTip("" if window.can("export") else t("denied"))
-            row.addWidget(b)
-        bb = QDialogButtonBox(QDialogButtonBox.Close)
-        bb.button(QDialogButtonBox.Close).setText(tr("btn_close"))
-        bb.rejected.connect(self.close)
-        row.addWidget(bb)
-        lay.addLayout(row)
+        for key, w in (("attendees", self.attendees), ("observations", self.observations),
+                       ("decisions", self.decisions), ("followup", self.followup), ("next", self.next_date)):
+            label = muted_label(t(key).rstrip(":"))
+            label.setBuddy(w)
+            lay.addWidget(label)
+            lay.addWidget(w, int(isinstance(w, QPlainTextEdit)))
+            if isinstance(w, QPlainTextEdit):
+                w.setMinimumHeight(scaled(36))
+                w.setTabChangesFocus(True)
+                align_text(w)
+        lay.addSpacing(6)
+        lay.addWidget(self.b_save)
+        card.setMinimumWidth(scaled(290))
+        self.body.addWidget(card, 2)
         self._loading, self.dirty, self.saved = False, False, None
         for w in (self.attendees, self.observations, self.decisions, self.followup):
             w.textChanged.connect(self._touch)
@@ -318,7 +312,47 @@ class ReviewDialog(ResizableDialog):
         self.year.valueChanged.connect(lambda _: self._period_changed())
         self.quarter.currentIndexChanged.connect(lambda _: self._period_changed())
         self._period = (self.year.value(), self.quarter.currentData())
+        self._update_permissions()
         self.load()
+
+    def _update_permissions(self) -> None:
+        self.b_save.setEnabled(self.win.can("edit"))
+        self.b_save.setToolTip("" if self.win.can("edit") else t("save_denied"))
+        for b in (self.b_print, self.b_pdf):
+            b.setEnabled(self.win.can("export"))
+            b.setToolTip("" if self.win.can("export") else t("denied"))
+
+    def refresh(self) -> None:
+        """New figures, unless the committee's text is being written (it keeps the ones it was based on)."""
+        self._update_permissions()
+        self.today = self._today or date.today()
+        if not self.dirty:
+            self.load()
+
+    def may_leave(self) -> bool:
+        if not self.dirty:
+            return True
+        self.win.show_review()  # the question is about what is on this page
+        return self._confirm_discard()
+
+    def draft(self) -> dict | None:
+        if not self.dirty:
+            return None
+        return {"period": self._period, "snapshot": self.snapshot, "record": self.record()}
+
+    def set_draft(self, draft: dict) -> None:
+        y, q = draft["period"]
+        self.dirty = False
+        self.year.setValue(y)
+        self.quarter.setCurrentIndex(q - 1)
+        rec = draft["record"]
+        self.snapshot = draft["snapshot"]
+        self.attendees.setText(rec["attendees"])
+        for w, key in ((self.observations, "observations"), (self.decisions, "decisions"), (self.followup, "followup")):
+            w.setPlainText(rec[key])
+        self.next_date.setDate(QDate.fromString(rec["next_date"], "yyyy-MM-dd"))
+        self.dirty = True
+        self._show()
 
     def _fill_quarters(self, select: int) -> None:
         self.quarter.blockSignals(True)
@@ -390,8 +424,15 @@ class ReviewDialog(ResizableDialog):
                                            d=s.get("computed", ""))))
         else:
             self.state.setText(ltr_dates(t("unsaved", d=s.get("computed", ""))))
-        with theme.forced("light"):
-            self.view.setHtml(rtl_html(figures_html(s)))
+        bar = self.view.verticalScrollBar()
+        at = bar.value()
+        self.view.document().setDefaultStyleSheet(
+            f"h3 {{ font-family:'{theme.heading_font()}'; font-weight:800; font-size:{theme.pt(12)}; }}"
+            f"th {{ color:{theme.css('text2')}; font-weight:400; }}"
+            f"td, th {{ border-bottom:1px solid {theme.css('line')}; }}")
+        html = figures_html(s).replace(TABLE, "<table width='100%' cellspacing='0' cellpadding='5'>")
+        self.view.setHtml(rtl_html(html))
+        bar.setValue(at)
 
     def record(self) -> dict:
         y, q = self._period
@@ -411,12 +452,6 @@ class ReviewDialog(ResizableDialog):
         self.dirty = False
         self._show()
         self.win.flash(t("saved", y=y, q=q))
-
-    def closeEvent(self, ev):  # noqa: N802
-        if not self._confirm_discard():
-            ev.ignore()
-            return
-        super().closeEvent(ev)
 
     # ---- printing (export permission and audit)
     def document(self) -> QTextDocument:
