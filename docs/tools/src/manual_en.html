@@ -41,12 +41,12 @@ must approve the assessment weights and inspection intervals before official use
 <ol class="steps">
   <li>Start the program from the <b>RadRiskMap</b> icon on the desktop.</li>
   <li>Choose your name from the list, type your password and press <b>Log In</b>.</li>
-  <li>Look at the <b>table</b>: facilities are sorted from the most to the least dangerous.</li>
-  <li>Click any facility in the table: it is shown on the map and its assessment appears under the table.</li>
+  <li>Press <b>Map</b> on the side bar and look at the <b>facility list</b>: it is sorted from the most to the least dangerous.</li>
+  <li>Click any facility in the list: it is selected on the map and its data appears in the <b>facility panel</b> on the other side.</li>
   <li>Move the mouse over a marker on the map to see the facility card.</li>
-  <li>To add a facility: press <kbd>Ctrl</kbd>+<kbd>N</kbd>, fill in the data, add its sources, then press <b>OK</b>.</li>
+  <li>To add a facility: press <kbd>Ctrl</kbd>+<kbd>N</kbd>, fill in the data, add its sources, then press <b>Save</b>.</li>
   <li>To see why a facility has its level: right-click it and choose <b>Why This Level?</b></li>
-  <li>To see what needs attention: press <b>Home</b> on the side bar (the dashboard). Red numbers on the side bar tell you what is waiting.</li>
+  <li>To see what needs attention: press <b>Home</b> on the side bar (the dashboard). Numbers on the side bar tell you what is waiting.</li>
   <li>To reach any facility or command quickly: press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type part of its name.</li>
   <li>To print a full report: press <kbd>Ctrl</kbd>+<kbd>P</kbd>.</li>
   <li>If you find a problem or have an idea: press <b>✉ Note / suggestion</b> at the bottom of the window.</li>
@@ -161,27 +161,27 @@ If you never set a question, ask an administrator to reset your password.</p>
       <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Report</b>, <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
   <tr><td>Top bar</td><td>The <b>quick search</b> box, the red <b>Report a lost source</b> button, the appearance button (☾ / ☀),
       the <b>⋯</b> button for all the menus, and your name and role (click it for: change password, recovery question, lock, log out, exit).</td></tr>
-  <tr><td>Command bar</td><td>Add, Add on Map, Edit, Delete, <b>Zoom to Facility</b>, <b>Whole Country</b> and Export.</td></tr>
-  <tr><td>Filter buttons</td><td>Above the table, each with its number of facilities (see <a href="#chips">Quick filters</a>). The filter box above them searches by name or city.</td></tr>
-  <tr><td>Table</td><td>Facilities by priority: aggregate A/D, category, likelihood and consequence scores, and the colour-coded risk level.</td></tr>
-  <tr><td>Assessment panel (under the table)</td><td>The selected facility: sources, category, scores, level, population around it, last inspection, sensitive sites and nearest responders.</td></tr>
-  <tr><td>Facility buttons</td><td>Under the assessment: <b>Facility Details</b>, <b>Why?</b>, <b>Inspections</b>, <b>Response</b> and <b>Report lost</b>. They work once a facility is selected.</td></tr>
-  <tr><td>Cordon scenario</td><td>Draws the cordon circle around the selected facility.</td></tr>
+  <tr><td>Facility list</td><td>Facilities, the most dangerous first. Each row shows the name, city, type, risk gauge and aggregate A/D.
+      Above the list: the name or city filter box, the <b>Add</b> button and two filter lists (see <a href="#chips">Quick filters</a>).</td></tr>
+  <tr><td>Map bar</td><td>Above the map: <b>Add on Map</b>, <b>Layers</b>, <b>Export</b>, the <b>cordon</b> list, and a button to show or hide the facility panel.</td></tr>
+  <tr><td>Facility panel</td><td>The selected facility: level and scores, A/D, category, sources, last inspection, nearest responders, sensitive sites and the population around it.</td></tr>
+  <tr><td>Facility buttons</td><td>At the bottom of the facility panel: <b>Facility Details</b>, <b>Edit</b>, <b>Why?</b>, <b>Inspections</b>, <b>Response</b>, <b>Zoom</b>, <b>Report lost</b> and <b>Delete</b>. They work once a facility is selected.</td></tr>
   <tr><td>Status bar (bottom)</td><td>Facilities per level, cursor coordinates, the user and role, and the <b>✉ Note / suggestion</b> button.</td></tr>
 </table>
 <ul>
-  <li>Selecting a facility in the table selects it on the map and the curve, and the other way round.</li>
+  <li>The <b>risk gauge</b> has four squares: one coloured = low, two = medium, three = high, four = very high. You read the level from the number of squares, not from the colour alone.</li>
+  <li>Selecting a facility in the list selects it on the map and the curve, and the other way round.</li>
   <li><b>Move the mouse</b> over a facility on the map to see the <b>facility card</b>: name, level, category, sources and last inspection.</li>
-  <li><b>Double-click</b> a row in the table to edit it.</li>
-  <li><b>Right-click</b> a facility (in the table or on the map) for a menu: details, why this level, zoom to it.</li>
+  <li><b>Double-click</b> a row in the list to edit it.</li>
+  <li><b>Right-click</b> a facility (in the list or on the map) for a menu: details, why this level, zoom to it.</li>
   <li>Buttons your role does not allow are shown <b>disabled</b> (greyed out).</li>
 </ul>
 
-<h3>What do the red numbers on the side bar mean?</h3>
+<h3>What do the numbers on the side bar mean?</h3>
 <table class="kv">
   <tr><td>Actions</td><td>Corrective actions past their due date.</td></tr>
   <tr><td>Plan</td><td>Facilities whose inspection is due under the suggested plan.</td></tr>
-  <tr><td>Incidents</td><td>Open incidents (lost or stolen sources).</td></tr>
+  <tr><td>Incidents</td><td>Open incidents (lost or stolen sources). This number is red.</td></tr>
 </table>
 <p>Move the mouse over the button to see what the number means. No number means nothing is waiting there.</p>
 
@@ -195,9 +195,9 @@ If you never set a question, ask an administrator to reset your password.</p>
 {{IMG:palette}}
 
 <h3 id="chips">How do I show only some of the facilities (quick filters)?</h3>
-<p>Click one of the buttons above the table: the table and the map show only the matching facilities. The number in brackets is how many:</p>
+<p>Above the facility list there are two drop-down lists: <b>All levels</b> and <b>All states</b>. Choose from them: the list and the map show only the matching facilities:</p>
 <table class="kv">
-  <tr><td>All</td><td>Every facility (clears the filter).</td></tr>
+  <tr><td>All levels, All states</td><td>Every facility (clears the filter).</td></tr>
   <tr><td>Very high, High, Medium, Low</td><td>Facilities at that level.</td></tr>
   <tr><td>No sources</td><td>Facilities recorded without sources, so they have no level.</td></tr>
   <tr><td>Inspection due</td><td>Facilities whose inspection is due under the <a href="#plan">suggested inspection plan</a>.</td></tr>
@@ -205,8 +205,8 @@ If you never set a question, ask an administrator to reset your password.</p>
   <tr><td>Disused</td><td>Facilities with disused sources.</td></tr>
   <tr><td>Mobile</td><td>Facilities with mobile sources.</td></tr>
 </table>
-<p>You can also click a <b>card</b> on the dashboard (for example "Very high" or "Category 1–2"): the program goes to the map and applies the same filter.
-The name / city filter box works together with the chosen button.</p>
+<p>The two lists and the name or city box work together: for example, show the high-risk facilities with mobile sources in Tripoli.</p>
+<p>You can also click a <b>figure</b> on the Home page (for example "Very High" or "Category 1–2 sources"): the program goes to the map and applies the same filter.</p>
 
 <h3>How do I fold the side bar?</h3>
 <p>Click the <b>☰</b> button at the top of the side bar: it narrows to icons only and leaves more room for the map. Click it again to show the names.
@@ -248,12 +248,12 @@ The program remembers your choice.</p>
   <li>Press <kbd>Ctrl</kbd>+<kbd>N</kbd>, or open <span class="menu">Facilities › Add Facility</span>.</li>
   <li>Type the <b>facility name</b>, choose the <b>type</b>, and type the <b>operator</b> and <b>city</b>.</li>
   <li>Type the <b>latitude</b> and <b>longitude</b> in decimal degrees (e.g. 32.8872 and 13.1913).</li>
-  <li>Look under the coordinates: the program suggests the <b>surroundings</b> from the population within 1 km. Press <b>Apply</b> to accept.</li>
+  <li>In <b>Security &amp; Threat</b> choose the <b>surroundings</b>. The program suggests them from the population within 1 km; press <b>Apply</b> to accept.</li>
   <li>Choose the <b>security measures</b>: adequate, partial or inadequate.</li>
   <li>Choose the <b>threat level in the area</b>: low, medium or high.</li>
   <li>Tick <b>Previous incidents / loss of control</b> if this happened at the facility.</li>
   <li>Add the sources (see the next task).</li>
-  <li>Press <b>OK</b>.</li>
+  <li>Press <b>Save</b>.</li>
 </ol>
 {{IMG:facility_dialog}}
 <div class="tip"><b>Don't know the coordinates?</b> Use <span class="menu">Facilities › Pick Location on Map</span>
@@ -271,7 +271,7 @@ The program remembers your choice.</p>
   <li>Type the <b>serial number</b>.</li>
   <li>Choose the <b>status</b>: in use, stored or disused.</li>
 </ol>
-<p>The program fills in <b>A/D now</b> at once, and the <b>assessment preview</b> at the bottom shows the result before you save.</p>
+<p>The program fills in <b>A/D now</b> at once, and the <b>Live assessment</b> card at the side shows the level and score as you type, before you save.</p>
 <div class="note"><b>Disused sources stay in the assessment</b>: disused or orphan sources are a prime nuclear-security concern.</div>
 <div class="note"><b>Lost or stolen source:</b> its status cannot be changed here. It appears locked with
 "Lost / stolen: changed only by closing the incident (Emergency &gt; Incidents Register)". See <a href="#emergency">Emergency</a>.</div>
@@ -282,7 +282,7 @@ assessment says "No sources", and it is left out of the risk ranking.</p>
 
 <h3>How do I edit or delete a facility?</h3>
 <ol class="steps">
-  <li>Select the facility in the table.</li>
+  <li>Select the facility in the list.</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>E</kbd> (or double-click the row) to edit, or press <kbd>Delete</kbd> to delete.</li>
   <li>When deleting, the program asks "Delete facility “…” and all its sources?". Press <b>Yes</b> to confirm.</li>
 </ol>
@@ -330,19 +330,19 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
 <ul>
   <li><b>Zoom</b>: mouse wheel.</li>
   <li><b>Pan</b>: drag the map with the mouse.</li>
-  <li><b>Show all of Libya</b>: <kbd>Ctrl</kbd>+<kbd>0</kbd>, the <b>Show all of Libya</b> button, or <span class="menu">View › Show all of Libya</span>.</li>
+  <li><b>Show all of Libya</b>: <kbd>Ctrl</kbd>+<kbd>0</kbd>, the <b>Show all of Libya</b> button, or <span class="menu">View › Show all of Libya</span>. The button is in the top corner of the map.</li>
   <li>When you move the cursor you see the <b>coordinates</b> and the <b>nearest city</b> with its distance.</li>
 </ul>
 {{IMG:map_cursor}}
 <h3>How do I reach a facility on the map quickly?</h3>
-<p>Select the facility in the table, then use one of these:</p>
+<p>Select the facility in the list, then use one of these:</p>
 <ul>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> or the <b>Zoom to Facility</b> button.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> or the <b>Zoom</b> button in the facility panel.</li>
   <li>Right-click the row and choose <b>Zoom to Facility</b>.</li>
   <li>Double-click the facility's marker on the map.</li>
 </ul>
 <h3>How do I show or hide layers?</h3>
-<p>In the <span class="menu">View</span> menu tick or untick the layer:</p>
+<p>Press <b>Layers</b> above the map (or open the <span class="menu">View</span> menu), then tick or untick the layer:</p>
 <table class="kv">
   <tr><td>Cities and Towns</td><td>Main cities in bold, towns smaller. More names appear as you zoom in.</td></tr>
   <tr><td>Latitude / Longitude Grid</td><td>Becomes finer as you zoom in.</td></tr>
@@ -360,8 +360,8 @@ a missing site does not mean there is none.</div>
 <h3>How do I draw the cordon around a facility?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>In the <b>Cordon scenario</b> list choose the scenario.</li>
-  <li>The circle is drawn and the map zooms to it; the assessment panel shows the population inside.</li>
+  <li>In the <b>No cordon</b> list above the map choose the scenario.</li>
+  <li>The circle is drawn and the map zooms to it; the facility panel shows the population inside.</li>
 </ol>
 <table>
   <tr><th>Scenario (IAEA EPR-First Responders)</th><th>Radius</th></tr>
@@ -375,7 +375,7 @@ a missing site does not mean there is none.</div>
 <h3 id="response">How do I prepare a response plan (roads and staging points)?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>G</kbd> or <span class="menu">Analysis › Response Plan</span>.</li>
+  <li>Press the <b>Response</b> button in the facility panel, or <kbd>Ctrl</kbd>+<kbd>G</kbd>.</li>
   <li>Choose the cordon scenario.</li>
   <li>Choose the <b>wind direction</b> if known.</li>
   <li>Read the nearest hospital, fire and police station by road, and the suggested staging points S1, S2 and S3.</li>
@@ -408,13 +408,13 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <h3>How do I see all of a facility's data in one window?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>D</kbd>, the <b>Details</b> button under the assessment, or right-click and choose <b>Facility Details</b>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>D</kbd>, the <b>Facility Details</b> button in the facility panel, or right-click and choose <b>Facility Details</b>.</li>
 </ol>
 {{IMG:details}}
 <h3>How do I find out why the facility has this level?</h3>
 <ol class="steps">
-  <li>Right-click the facility.</li>
-  <li>Choose <b>Why This Level?</b> (or open its tab in the details window).</li>
+  <li>Select the facility.</li>
+  <li>Press <b>Why?</b> in the facility panel (or open the <b>Why This Level?</b> tab in the details window).</li>
   <li>Read the calculation step by step: each source's activity today, A/D, the category, then every addition to the consequence and likelihood scores.</li>
 </ol>
 {{IMG:why}}
@@ -435,7 +435,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <h3>How do I record an inspection visit?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
-  <li>Press <kbd>Ctrl</kbd>+<kbd>J</kbd> or <span class="menu">Follow-up › Inspections of the Facility</span>.</li>
+  <li>Press the <b>Inspections</b> button in the facility panel, or <kbd>Ctrl</kbd>+<kbd>J</kbd>.</li>
   <li>Press <b>New Inspection</b>.</li>
   <li>Type the <b>date</b> and the <b>inspector</b>, choose the <b>security level found</b>, and type the <b>findings</b>.</li>
   <li>In <b>Required actions</b> press <b>Add Action</b> for each action.</li>
@@ -456,12 +456,13 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 
 <h3>How do I follow all actions in all facilities?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> or <span class="menu">Follow-up › Actions Tracker</span>.</li>
-  <li>In <b>Show:</b> choose open and in progress, overdue only, done awaiting verification, or all actions.</li>
+  <li>Press <b>Actions</b> on the side bar (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>).</li>
+  <li>At the top of the page choose <b>Open</b>, <b>Overdue</b>, <b>To verify</b> or <b>All</b>. The number in brackets is how many.</li>
   <li>Type a facility or city in the search box to filter.</li>
-  <li>Select an action and press <b>Mark In Progress</b>, <b>Mark Done</b> or <b>Mark Verified</b> to change it quickly.</li>
+  <li>Click an action in the table: its details appear in the side panel.</li>
+  <li>In the side panel press <b>Mark In Progress</b>, <b>Mark Done</b> or <b>Mark Verified</b> to change its status.</li>
   <li>Press <b>Open Inspection</b> to see the visit that required it.</li>
-  <li>Press <b>Print List</b> or <b>Save List as PDF</b> for a paper copy (landscape).</li>
+  <li>Press <b>Print</b> or <b>Save PDF</b> for a paper copy (landscape).</li>
 </ol>
 {{IMG:actions}}
 
@@ -476,13 +477,14 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <h2 id="plan">11. Suggested inspection plan</h2>
 <h3>How do I know which facilities to inspect now?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> or <span class="menu">Follow-up › Suggested Inspection Plan</span>.</li>
-  <li>In <b>Show:</b> choose the period: due now and overdue, within 30 days, 90 days, a year, or all facilities.</li>
-  <li>Choose a <b>City</b> if you want one city only.</li>
-  <li>Tick <b>Group by city</b> to plan trips.</li>
-  <li>Read for each facility: last inspection, every how many months, due date and <b>why</b>.</li>
-  <li>Press <b>Show on Map</b> to see the plan's facilities ringed.</li>
-  <li>Press <b>Print Plan</b> or <b>Save Plan as PDF</b>.</li>
+  <li>Press <b>Plan</b> on the side bar (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>).</li>
+  <li>At the top of the page choose the period: <b>Due</b> (now and overdue), <b>30 days</b>, <b>90 days</b>, <b>1 year</b> or <b>All</b>.</li>
+  <li>Choose a city in the <b>All cities</b> list if you want one city only.</li>
+  <li>Tick <b>By city</b> to plan trips.</li>
+  <li>Read for each facility: last inspection, every how many months, and due date.</li>
+  <li>Click a facility: the side panel shows <b>Why it is on the list</b> and its open actions. From there: <b>Open Inspections</b> and <b>Facility Details</b>.</li>
+  <li>Press <b>Show on Map</b> to see the plan's facilities ringed. To remove the rings press <b>Remove the Rings</b> above the map.</li>
+  <li>Press <b>Print</b> or <b>Save PDF</b>.</li>
 </ol>
 {{IMG:plan}}
 {{IMG:plan_map}}
@@ -516,7 +518,7 @@ Changing the intervals clears the previous approval until a new one is recorded.
 under your organisation's procedures, then record the incident in the program.</div>
 <h3>How do I report a lost or stolen source?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">Emergency › Report a Lost or Stolen Source</span>.</li>
+  <li>Press the red <b>Report a lost source</b> button at the top of the window (or <span class="menu">Emergency › Report a Lost or Stolen Source</span>).</li>
   <li>Choose the <b>Facility</b>, then the <b>Source</b>.</li>
   <li>Choose <b>What happened:</b> lost or stolen.</li>
   <li>Correct <b>Discovered on</b> if needed.</li>
@@ -532,22 +534,22 @@ under your organisation's procedures, then record the incident in the program.</
   <li>A <b>red banner</b> appears at the top with the source, category, discovery time and how long ago.</li>
   <li>A <b>pulsing marker</b> appears on the map at the last known location.</li>
   <li>The source leaves the facility's assessment (it is no longer there), and its status is locked.</li>
-  <li>The incident heads the <b>Dashboard</b> under "EMERGENCY — lost / stolen sources".</li>
+  <li>The facility comes first in the <b>Needs attention</b> table on the Home page.</li>
   <li>From the banner: <b>Show on Map</b>, <b>Response Plan</b>, <b>Incident Sheet</b> and <b>Incidents Register</b>.</li>
 </ul>
 {{IMG:emergency}}
 <h3>How do I print the incident sheet for the police and responders?</h3>
 <ol class="steps">
-  <li>Press <b>Incident Sheet</b> in the red banner, or open <span class="menu">Emergency › Incidents Register</span> and select the incident.</li>
-  <li>Press <b>Print Sheet</b> or <b>Save Sheet as PDF</b>.</li>
+  <li>Press <b>Incident Sheet</b> in the red banner, or press <b>Incidents</b> on the side bar and select the incident.</li>
+  <li>Press <b>Print Sheet</b> or <b>Save as PDF</b>.</li>
   <li>Choose the coordinate precision, then <b>Continue</b>.</li>
 </ol>
 <p>The sheet holds: the source, its activity today and category, the last location, safety cordons, <b>what it may look like</b>,
 and <b>advice for the police and first responders</b> (for example: do not touch any suspicious container; keep people at least 30 m away).</p>
 <h3>How is an incident closed? (administrator only)</h3>
 <ol class="steps">
-  <li>Open <span class="menu">Emergency › Incidents Register</span>.</li>
-  <li>Select the open incident.</li>
+  <li>Press <b>Incidents</b> on the side bar (the incidents register).</li>
+  <li>Select the open incident: its data appears in the side panel.</li>
   <li>Press <b>Close Incident...</b>.</li>
   <li>Choose <b>The source was found</b> (and type where, and its status after recovery) or <b>Write off: the source is considered permanently lost</b>.</li>
   <li>Type <b>What was done</b> (required).</li>
@@ -560,11 +562,14 @@ no longer counts. When no incident is open, the red banner disappears.</p>
 <h2 id="followup">13. The dashboard: what needs my attention?</h2>
 <ol class="steps">
   <li>Press <b>Home</b> on the side bar.</li>
-  <li>Read the figures at the top: facilities by level, sources, category 1–2 sources, disused and mobile sources.</li>
-  <li>Read the <b>Needs attention</b> list.</li>
+  <li>At the top read <b>Facilities by risk level</b>: a coloured bar with the number of facilities at each level below it.</li>
+  <li>Read the <b>Needs attention</b> table: one line per facility with the reason, the due date and the risk level. The most urgent comes first.</li>
+  <li>To see one reason only, choose it in the <b>All reasons</b> list.</li>
   <li>Click any line to select the facility and show it on the map.</li>
 </ol>
+<p>At the side there is a small map (click it to open the map) and, below it, the <b>Register and data quality</b> card.</p>
 {{IMG:dashboard_v3}}
+<p>The reasons and what they mean:</p>
 <table class="kv">
   <tr><td>EMERGENCY — lost / stolen sources</td><td>Open incidents. Always first.</td></tr>
   <tr><td>Very high risk</td><td>Facilities at the top level.</td></tr>
@@ -577,8 +582,8 @@ no longer counts. When no incident is open, the red banner disappears.</p>
   <tr><td>Approximate locations to check</td><td>Facilities placed at their city centre on import.</td></tr>
   <tr><td>Methodology</td><td>The weights are not yet approved.</td></tr>
 </table>
-<h3>The data-quality card</h3>
-<p>It shows facilities with approximate locations, facilities with assumed import values, facilities without a valid inspection
+<h3>The register and data quality card</h3>
+<p>It shows the number of facilities and sources, the category 1–2, disused and mobile sources, and whether the weights are approved. It also shows facilities with approximate locations, facilities with assumed import values, facilities without a valid inspection
 in 12 months, and sources whose reference date is very old (over 20 half-lives). The lower these numbers, the more accurate the results.</p>
 
 <h2 id="whatif">14. What-if analysis and the Farmer curve</h2>
@@ -601,20 +606,23 @@ areas are the risk levels. Clicking a point selects the facility.</p>
 <h2 id="reports">15. Reports and export</h2>
 <h3>How do I make a complete PDF report?</h3>
 <ol class="steps">
-  <li>Press <kbd>Ctrl</kbd>+<kbd>P</kbd> or <span class="menu">Import / Export › PDF Report</span>.</li>
-  <li>Choose the coordinate precision, then <b>Continue</b>.</li>
+  <li>Press <b>Report</b> on the side bar. The page shows a preview of the first sections and what the file holds.</li>
+  <li>Press <b>Save Report as PDF</b> (or <kbd>Ctrl</kbd>+<kbd>P</kbd> from any page).</li>
   <li>Choose where to save the file and its name, then <b>Save</b>.</li>
 </ol>
+{{IMG:report_page}}
 <p>The report holds the summary, the facility ranking, the risk map, the Farmer curve, each facility's details, the method and the
 approval status of the weights, and the "For official use only" marking. It is written in the interface language.</p>
+<div class="warn"><b>Warning:</b> the report file holds the exact locations and serial numbers, without rounding. Send it only to people entitled to see them.</div>
 <h3>How do I export data to other programs?</h3>
 <ol class="steps">
-  <li>Open the <span class="menu">Import / Export</span> menu.</li>
+  <li>Press <b>Report</b> on the side bar and look at <b>Export the data</b> (or open the <span class="menu">Import / Export</span> menu).</li>
   <li>Choose the export format (see the table).</li>
-  <li>Choose the coordinate precision: <b>Round to 0.01° (recommended)</b> or <b>Exact coordinates</b>.</li>
+  <li>Choose the coordinate precision: <b>Round to 0.01° (recommended)</b> or <b>Exact coordinates</b>. (Excel does not ask: it saves the full register with exact locations.)</li>
   <li>Choose where to save.</li>
 </ol>
 <table class="kv">
+  <tr><td>Excel</td><td>The full register: facilities and their sources. It can be imported into another database.</td></tr>
   <tr><td>CSV</td><td>The priority list (opens in Excel).</td></tr>
   <tr><td>GeoJSON</td><td>A point layer for ArcGIS Pro and QGIS, with category, scores, level and population.</td></tr>
   <tr><td>KML</td><td>For Google Earth, coloured by level.</td></tr>
@@ -627,8 +635,8 @@ share them under your organisation's information-security rules. Every export is
 steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its record.</p>
 <h3>How do I prepare the quarterly review?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">Follow-up › Quarterly Review (OODA)</span>.</li>
-  <li>Choose the <b>Year</b> and <b>Quarter</b> (the program proposes the quarter that just ended).</li>
+  <li>Press <b>Review</b> on the side bar.</li>
+  <li>Choose the year and quarter at the top of the page (the program proposes the quarter to review).</li>
   <li>Read the four parts:
     <b>1. Observe</b> what changed this quarter,
     <b>2. Orient</b> the situation now,
@@ -642,7 +650,7 @@ steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its 
 <ul>
   <li>Saving freezes the figures as they were that day. Press <b>Recalculate Figures</b> to update them before saving.</li>
   <li>One review is kept per quarter; opening it later shows it as saved, and the record can be edited.</li>
-  <li>If you close without saving it asks "Discard the unsaved changes to this review?".</li>
+  <li>If you go to another page without saving it asks "Discard the unsaved changes to this review?".</li>
 </ul>
 
 <h2 id="notes">17. Notes and suggestions</h2>

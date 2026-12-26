@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -59,9 +59,18 @@ def muted_label(text: str = "") -> QLabel:
     return label
 
 
+class PlainTable(QTableWidget):
+    """Asks for its smallest height and takes what is left; Qt asks for 192 pixels for any table,
+    which makes long forms scroll for nothing."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        size = super().sizeHint()
+        return QSize(size.width(), self.minimumHeight() or size.height())
+
+
 def plain_table(titles: Sequence[str], stretch: int) -> QTableWidget:
     """Read-only table without grid lines; column ``stretch`` takes the spare width."""
-    table = QTableWidget(0, len(titles))
+    table = PlainTable(0, len(titles))
     table.setObjectName("Plain")
     table.setHorizontalHeaderLabels(list(titles))
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

@@ -4,23 +4,25 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                               QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout,
+                               QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from ..core.model import (ALL_SOURCE_STATUS, FACILITY_TYPES, FORMS, MISSING_STATUS, SECURITY_STATUS, SETTINGS,
                           SOURCE_STATUS,
                           THREAT_LEVELS, Facility, Source)
 from ..core.nuclides import NUCLIDES, UNITS
-from ..core.risk import LEVEL_COLORS, RiskConfig, assess, source_ad
+from ..core.risk import RiskConfig, assess, source_ad
 from ..core.validate import ValidationError, validate_facility
 from .. import geo
 from ..geo.population import suggested_setting
-from . import theme
-from .i18n import enum, fmt_ad, fmt_pop, language, tr
+from . import facility_panel, theme
+from .forms import (Field, FormScroll, entry_table, field_grid, fit_columns, form_card, form_layout,
+                    plain_number)
+from .i18n import enum, fmt_ad, fmt_pop, language, rtl_html, tr
+from .pages import heading_label, muted_label, scaled
 from .risk_gauge import gauge_html
-from .widgets import DoubleSpinBox, ResizableDialog, set_date_format
+from .widgets import DoubleSpinBox, ResizableDialog, align_text, set_date_format
 
 COLS = ("s_nuclide", "s_activity", "s_unit", "s_ref_date", "s_form", "s_mobile", "s_serial",
         "s_status", "s_now")
@@ -38,17 +40,29 @@ def _enum_combo(values, current) -> QComboBox:
 class FacilityDialog(ResizableDialog):
     def __init__(self, fac: Facility | None, cfg: RiskConfig, parent=None):
         super().__init__(parent)
+        self._population: float | None = None  # within 1 km of the coordinates
+        self._suggested = ""
         self.cfg = cfg
         self.fac = fac or Facility(name="", lat=32.9, lon=13.2)
         self.setWindowTitle(tr("dlg_edit") if fac and fac.id else tr("dlg_new"))
-        self.resize(980, 720)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(1280), scaled(690))
+        self.setMinimumWidth(scaled(1040))
+        known = bool(fac and fac.id)
+        lay = form_layout(self, tr("fd_edit_title", name=self.fac.name) if known else tr("dlg_new"))
+        body = QWidget()
+        columns = QHBoxLayout(body)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(12)
+        lay.addWidget(FormScroll(body), 1)
+        main, side = QVBoxLayout(), QVBoxLayout()
+        for column in (main, side):
+            column.setSpacing(12)
+        columns.addLayout(main, 1)
+        columns.addLayout(side)
 
-        top = QHBoxLayout()
-        lay.addLayout(top)
-        # facility group
-        g1 = QGroupBox(tr("grp_facility"))
-        f1 = QFormLayout(g1)
+        # facility
+        card, box = form_card()
+        box.addWidget(heading_label(tr("grp_facility")))
         self.name = QLineEdit(self.fac.name)
         self.type = _enum_combo(FACILITY_TYPES, self.fac.type)
         self.operator = QLineEdit(self.fac.operator)
@@ -58,74 +72,86 @@ class FacilityDialog(ResizableDialog):
         self.city.setCurrentText(self.fac.city)
         self.lat = self._coord(self.fac.lat)
         self.lon = self._coord(self.fac.lon)
-        f1.addRow(tr("f_name"), self.name)
-        f1.addRow(tr("f_type"), self.type)
-        f1.addRow(tr("f_operator"), self.operator)
-        f1.addRow(tr("f_city"), self.city)
-        f1.addRow(tr("f_lat"), self.lat)
-        f1.addRow(tr("f_lon"), self.lon)
-        prow = QHBoxLayout()
-        self.pop_hint = QLabel()
-        self.pop_hint.setWordWrap(True)
-        self.pop_hint.setStyleSheet(f"color:{theme.css('muted')};")
-        self.apply_setting = QPushButton(tr("btn_apply_setting"))
-        self.apply_setting.clicked.connect(self._apply_suggestion)
-        prow.addWidget(self.pop_hint, 1)
-        prow.addWidget(self.apply_setting)
-        f1.addRow(prow)
-        top.addWidget(g1, 3)
-        # security group
-        g2 = QGroupBox(tr("grp_security"))
-        f2 = QFormLayout(g2)
+        box.addLayout(field_grid([
+            [(Field(tr("f_name"), self.name), 2), (Field(tr("f_type"), self.type), 1),
+             (Field(tr("f_city"), self.city), 1)],
+            [(Field(tr("f_operator"), self.operator), 2), (Field(tr("f_lat"), self.lat), 1),
+             (Field(tr("f_lon"), self.lon), 1)]], 4))
+        main.addWidget(card)
+
+        # security
+        card, box = form_card()
+        box.addWidget(heading_label(tr("grp_security")))
         self.setting = _enum_combo(SETTINGS, self.fac.setting)
         self.security = _enum_combo(SECURITY_STATUS, self.fac.security)
         self.threat = _enum_combo(THREAT_LEVELS, self.fac.threat)
+        box.addLayout(field_grid([[(Field(tr("f_setting"), self.setting), 1),
+                                   (Field(tr("f_security"), self.security), 1),
+                                   (Field(tr("f_threat"), self.threat), 1)]], 3))
+        row = QHBoxLayout()
         self.incidents = QCheckBox(tr("f_incidents"))
         self.incidents.setChecked(self.fac.incidents)
-        self.notes = QPlainTextEdit(self.fac.notes)
-        self.notes.setMaximumHeight(70)
-        f2.addRow(tr("f_setting"), self.setting)
-        f2.addRow(tr("f_security"), self.security)
-        f2.addRow(tr("f_threat"), self.threat)
-        f2.addRow(self.incidents)
-        f2.addRow(tr("f_notes"), self.notes)
-        top.addWidget(g2, 2)
+        self.pop_hint = muted_label()
+        self.pop_hint.setWordWrap(False)
+        self.apply_setting = QPushButton(tr("btn_apply_setting"))
+        self.apply_setting.setObjectName("LinkButton")
+        self.apply_setting.setAutoDefault(False)
+        self.apply_setting.clicked.connect(self._apply_suggestion)
+        row.addWidget(self.incidents)
+        row.addStretch()
+        row.addWidget(self.pop_hint)
+        row.addWidget(self.apply_setting)
+        box.addLayout(row)
+        main.addWidget(card)
 
         # sources
-        g3 = QGroupBox(tr("grp_sources"))
-        v3 = QVBoxLayout(g3)
-        self.table = QTableWidget(0, len(COLS))
-        self.table.setHorizontalHeaderLabels([tr(c) for c in COLS])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.verticalHeader().setDefaultSectionSize(32)
-        self.table.setMinimumHeight(118)  # the heading and at least two sources stay in view
-        v3.addWidget(self.table)
-        btns = QHBoxLayout()
+        card, box = form_card()
+        row = QHBoxLayout()
+        self.sources_title = heading_label(tr("grp_sources"))
         add = QPushButton(tr("btn_add_source"))
         rem = QPushButton(tr("btn_remove_source"))
         add.clicked.connect(lambda: self._add_row(Source("Co-60", 1.0)))
         rem.clicked.connect(self._remove_row)
-        btns.addWidget(add)
-        btns.addWidget(rem)
-        btns.addStretch()
-        v3.addLayout(btns)
-        lay.addWidget(g3, 1)
+        row.addWidget(self.sources_title)
+        row.addStretch()
+        for b in (add, rem):
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        box.addLayout(row)
+        self.table = entry_table([tr(c) for c in COLS], stretch=6)
+        names = [enum(v) for v in ALL_SOURCE_STATUS]
+        fit_columns(self.table, {0: ["Am-241m"], 1: ["1000.0000"], 2: list(UNITS), 3: ["2026-12-30"],
+                                 4: [enum(v) for v in FORMS], 5: [], 7: names, 8: ["10,000"]}, (0, 2, 3, 4, 7))
+        self.table.setMinimumHeight(scaled(118))  # the heading and at least two sources stay in view
+        box.addWidget(self.table)
+        main.addWidget(card, 1)
 
-        # preview
-        g4 = QGroupBox(tr("grp_preview"))
-        v4 = QVBoxLayout(g4)
+        # assessment, worked out again on every change
+        card, box = form_card()
+        card.setFixedWidth(scaled(270))
+        box.setSpacing(4)
+        box.addWidget(heading_label(tr("fd_live")))
+        box.addWidget(muted_label(tr("fd_live_note")))
         self.preview = QLabel()
         self.preview.setTextFormat(Qt.RichText)
+        self.preview.setWordWrap(True)
+        self.preview.setAlignment(Qt.AlignTop | Qt.AlignLeading)
+        self.preview.setMinimumHeight(scaled(230))
+        box.addSpacing(8)
         self.preview.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        f = self.preview.font()
-        f.setPointSize(f.pointSize() + 1)
-        self.preview.setFont(f)
-        v4.addWidget(self.preview)
-        lay.addWidget(g4)
+        box.addWidget(self.preview, 1)
+        side.addWidget(card, 1)
+        card, box = form_card()
+        card.setFixedWidth(scaled(270))
+        self.notes = QPlainTextEdit(self.fac.notes)
+        align_text(self.notes)
+        self.notes.setTabChangesFocus(True)
+        self.notes.setFixedHeight(scaled(96))
+        box.addWidget(Field(tr("f_notes"), self.notes))
+        side.addWidget(card)
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText(tr("btn_save"))
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -136,8 +162,8 @@ class FacilityDialog(ResizableDialog):
             w.currentIndexChanged.connect(self._update_preview)
         self.setting.currentIndexChanged.connect(self._update_pop_hint)
         self.incidents.toggled.connect(self._update_preview)
-        self.lat.valueChanged.connect(self._update_pop_hint)
-        self.lon.valueChanged.connect(self._update_pop_hint)
+        self.lat.valueChanged.connect(self._moved)
+        self.lon.valueChanged.connect(self._moved)
         self._update_pop_hint()
         self._update_preview()
 
@@ -147,6 +173,7 @@ class FacilityDialog(ResizableDialog):
         sb.setDecimals(5)
         sb.setRange(0, 180)  # Libya range is checked on OK
         sb.setSingleStep(0.001)
+        plain_number(sb)
         sb.setValue(v)
         return sb
 
@@ -162,6 +189,7 @@ class FacilityDialog(ResizableDialog):
         nuc.completer().setCaseSensitivity(Qt.CaseInsensitive)
         nuc.setCurrentText(s.nuclide)
         act = DoubleSpinBox()
+        plain_number(act)
         act.setDecimals(4)
         act.setRange(0, 1e7)
         act.setValue(s.activity)
@@ -239,31 +267,54 @@ class FacilityDialog(ResizableDialog):
             item = self.table.item(r, 8)
             if item is not None:
                 item.setText(fmt_ad(source_ad(s)))
-        risk = assess(fac, self.cfg)
+        n = self.table.rowCount()
+        self.sources_title.setText(tr("grp_sources") + (f" ({n})" if n else ""))
         if not fac.sources:
             self.preview.setText(tr("empty_unranked"))
-            self.preview.setStyleSheet(f"color:{theme.css('muted')}; padding:6px;")
+            self.preview.setStyleSheet(f"color:{theme.css('muted')};")
             return
-        self.preview.setText(tr("preview_text", ad=fmt_ad(risk.aggregate_ad),
-                                cat=risk.category or tr("category_none"), c=risk.consequence,
-                                l=risk.likelihood, s=risk.score, level=gauge_html(risk.level)))
-        side = "right" if language() == "ar" else "left"
-        self.preview.setStyleSheet(
-            f"background:{theme.css('surface2')}; border-{side}:4px solid {LEVEL_COLORS[risk.level]}; padding:8px;")
+        self.preview.setStyleSheet("")
+        self.preview.setText(self._preview_html(assess(fac, self.cfg)))
+
+    def _preview_html(self, risk) -> str:
+        """The level, the total that decides it, and what the total is made of."""
+        of5 = lambda v: f"<b>{tr('fd_of5', n=v)}</b>"  # noqa: E731
+        pop = self._population
+        pairs = [(tr("card_ad"), f"<b>{fmt_ad(risk.aggregate_ad)}</b>"),
+                 (tr("card_cat"), f"<b>{risk.category or tr('category_none')}</b>"),
+                 (tr("col_c"), of5(risk.consequence)), (tr("col_l"), of5(risk.likelihood)),
+                 (tr("fd_pop"), "—" if pop is None else f"<b>{tr('fd_about', n=fmt_pop(pop))}</b>")]
+        return rtl_html(
+            f"<p style='margin-top:0;margin-bottom:0;font-size:{theme.pt(12)}'>{gauge_html(risk.level)}</p>"
+            f"<p style='margin-top:4px;margin-bottom:0'><span style=\"font-family:'{theme.heading_font()}';"
+            f"font-weight:800;font-size:{theme.pt(30)}\">{risk.score}</span></p>"
+            f"<p style='margin-top:0;margin-bottom:0'>{facility_panel.muted(tr('fd_total'))}</p>"
+            "<p style='margin:0;font-size:6pt'>&nbsp;</p>"
+            + facility_panel.rows(pairs, 62))
+
+    def _moved(self, *_) -> None:
+        self._update_pop_hint()
+        self._update_preview()
 
     def _update_pop_hint(self, *_) -> None:
         lat, lon = self.lat.value(), self.lon.value()
+        self._population = None
         if not (19 <= lat <= 34 and 9 <= lon <= 26):
-            self.pop_hint.setText("")
-            self.apply_setting.setEnabled(False)
+            self._show_suggestion("")
             return
-        self._suggested, pop = suggested_setting(lat, lon)
-        self.pop_hint.setText(tr("pop_suggest", pop=fmt_pop(pop), setting=enum(self._suggested)))
-        self.apply_setting.setEnabled(self.setting.currentData() != self._suggested)
+        self._suggested, self._population = suggested_setting(lat, lon)
+        differs = self.setting.currentData() != self._suggested
+        self._show_suggestion(tr("fd_suggest", setting=enum(self._suggested)) if differs else "")
+
+    def _show_suggestion(self, text: str) -> None:
+        """Offered only while it differs from the surroundings chosen above."""
+        self.pop_hint.setText(text)
+        for w in (self.pop_hint, self.apply_setting):
+            w.setVisible(bool(text))
+        self.apply_setting.setEnabled(bool(text))
 
     def _apply_suggestion(self) -> None:
         self.setting.setCurrentIndex(self.setting.findData(self._suggested))
-        self.apply_setting.setEnabled(False)
 
     def _accept(self) -> None:
         for r in range(self.table.rowCount()):

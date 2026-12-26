@@ -86,13 +86,13 @@ def shoot(lang: str) -> None:
         splash_pixmap().save(str(IMG / "splash.png"))
     dlg = NewAccountDialog(tr("create_title"), tr("create_intro", path=r"C:\Users\...\RadRiskMap\radriskmap.rrm"))
     dlg.display.setText(tr("manual_admin_name"))
-    dlg.resize(520, dlg.sizeHint().height())
+    dlg.adjustSize()
     dlg.show()
     save(dlg, lang, "create_admin")
     dlg.close()
     login = LoginDialog(secure.SecureStore.read(path))
     login.remember.setChecked(True)
-    login.resize(460, login.sizeHint().height())
+    login.adjustSize()
     login.show()
     save(login, lang, "login")
     login.close()
@@ -200,12 +200,12 @@ def shoot(lang: str) -> None:
     # inspections and source history
     from radriskmap.gui.history_dialogs import HistoryDialog, InspectionDialog
     d = InspectionDialog(w, first.id)
-    d.resize(980, 600)
     d.show()
+    d.table.setCurrentCell(0, 0)
     save(d, lang, "inspections")
     d.close()
     d = HistoryDialog(w, mob.id)
-    d.resize(1000, 460)
+    d.resize(1100, 420)
     d.show()
     save(d, lang, "history")
     d.close()
@@ -214,7 +214,6 @@ def shoot(lang: str) -> None:
     from PySide6.QtWidgets import QTabWidget
     from radriskmap.gui.whatif_dialog import WhatIfDialog
     d = WhatIfDialog(w, first.id)
-    d.resize(900, 620)
     d.show()
     save(d, lang, "whatif")
     d.findChild(QTabWidget).setCurrentIndex(1)
@@ -224,7 +223,6 @@ def shoot(lang: str) -> None:
     # weights and methodology approval
     from radriskmap.gui.settings_dialog import SettingsDialog
     d = SettingsDialog(w)
-    d.resize(820, 700)
     d.show()
     d.findChild(QTabWidget).setCurrentIndex(1)
     save(d, lang, "settings_weights")
@@ -237,7 +235,6 @@ def shoot(lang: str) -> None:
     w.select_facility(first.id, center=False)
     d = ResponseDialog(w, first)
     d.wind.setCurrentIndex(7)
-    d.resize(820, 640)
     d.show()
     save(d, lang, "response_dialog")
     d.close()
@@ -258,17 +255,18 @@ def shoot(lang: str) -> None:
     save(fd, lang, "facility_dialog")
     fd.close()
 
-    for cls, name, size in ((UsersDialog, "users", (760, 380)), (AuditDialog, "audit", (980, 420)),
-                            (BackupDialog, "backup", (780, 520))):
+    for cls, name, size in ((UsersDialog, "users", (860, 380)), (AuditDialog, "audit", (1060, 480)),
+                            (BackupDialog, "backup", (860, 560))):
         d = cls(session, w)
         d.resize(*size)
+        if name == "backup":
+            d.folder.setText(r"D:\RadRiskMap Backups")  # not the folder of this computer
         d.show()
         save(d, lang, name)
         d.close()
     from radriskmap.gui.register_dialog import RegisterImportDialog
     rd = RegisterImportDialog(w)
     rd.load(ROOT / "docs" / "samples" / "RAIS_export_SAMPLE.csv")
-    rd.resize(860, 640)
     rd.show()
     save(rd, lang, "register_import")
     rd.close()
@@ -306,14 +304,14 @@ def shoot_new(w, lang: str, first, mob) -> None:
     # facility details and "Why this level?"
     from radriskmap.gui.facility_details import FacilityDetailsDialog
     d = FacilityDetailsDialog(w, first.id)
-    d.resize(1250, 720)
+    d.resize(1250, 760)
     d.show()
     save(d, lang, "details")
     d.findChild(QTabWidget).setCurrentIndex(1)
     save(d, lang, "why")
     d.close()
     from radriskmap.gui.export_dialog import ExportOptionsDialog
-    d = ExportOptionsDialog(w)
+    d = ExportOptionsDialog(w, hint=tr("details_print_hint"), ok_text=tr("details_continue"))
     d.show()
     save(d, lang, "export_options")
     d.close()
@@ -321,7 +319,6 @@ def shoot_new(w, lang: str, first, mob) -> None:
     from radriskmap.gui.help_dialogs import MethodologyDialog, ReferencesDialog
     from radriskmap.gui.settings_dialog import load_approval
     d = MethodologyDialog(w.cfg, load_approval(w.db), w, nuclides=["Co-60", "Cs-137", "Ir-192"])
-    d.resize(900, 720)
     d.show()
     save(d, lang, "help_method")
     d.tabs.setCurrentIndex(1)
@@ -338,34 +335,26 @@ def shoot_new(w, lang: str, first, mob) -> None:
     pump()
     save(d, lang, "help_calculator")
     d.close()
-    d = ReferencesDialog(w.db.path, w)
-    d.resize(860, 520)
+    d = ReferencesDialog(Path(r"D:\RadRiskMap\radriskmap.rrm"), w)
     d.show()
     save(d, lang, "references")
     d.close()
     # corrective actions tracker
     from radriskmap.gui.actions_dialogs import ActionsPage
-    d = ActionsPage(w)
+    d = w.open_page("actions", ActionsPage)
     d.view.setCurrentIndex(3)
-    d.resize(1200, 520)
-    d.show()
-    save(d, lang, "actions")
-    d.close()
+    save(w, lang, "actions")
     # inspection plan and its map rings
     from radriskmap.gui.plan_dialog import PlanPage
-    d = PlanPage(w)
+    d = w.open_page("plan", PlanPage)
     d.period.setCurrentIndex(len(d.PERIODS) - 1)
-    d.resize(1250, 560)
-    d.show()
-    save(d, lang, "plan")
+    save(w, lang, "plan")
     d.show_on_map()
     w.map.fit_country()
     save(w.map, lang, "plan_map")
     w.mark_due([])
-    d.close()
     from radriskmap.gui.settings_dialog import SettingsDialog
     d = SettingsDialog(w)
-    d.resize(820, 700)
     d.show()
     d.findChild(QTabWidget).setCurrentIndex(2)
     save(d, lang, "settings_plan")
@@ -382,25 +371,24 @@ def shoot_new(w, lang: str, first, mob) -> None:
     d.close()
     d = FeedbackRegister(w)
     d.view.setCurrentIndex(1)
-    d.resize(1150, 600)
     d.show()
     save(d, lang, "note_register")
     d.close()
+    # report page
+    w.show_report()
+    save(w, lang, "report_page")
     # quarterly review
     from radriskmap.gui.review_dialog import ReviewPage
-    d = ReviewPage(w)
+    d = w.open_page("review", ReviewPage)
     d.attendees.setText(tr("manual_attendees"))
     d.decisions.setPlainText(tr("manual_decisions"))
-    d.resize(1300, 760)
-    d.show()
-    save(d, lang, "review")
+    save(w, lang, "review")
     d.dirty = False
-    d.close()
+    w.tabs.setCurrentWidget(w.map)
     # emergency: a stolen source, the register and the red banner
     from datetime import datetime
     from radriskmap.gui.incident_dialogs import IncidentsPage, ReportIncidentDialog
     d = ReportIncidentDialog(w, mob.id)
-    d.resize(760, 700)
     d.show()
     save(d, lang, "incident_report")
     d.close()
@@ -412,11 +400,8 @@ def shoot_new(w, lang: str, first, mob) -> None:
     w.map.fit_country()
     pump()
     save(w, lang, "emergency")
-    d = IncidentsPage(w)
-    d.resize(1150, 520)
-    d.show()
-    save(d, lang, "incidents")
-    d.close()
+    w.open_page("emergency", IncidentsPage)
+    save(w, lang, "incidents")
     w.tabs.setCurrentWidget(w.dashboard)
     save(w, lang, "dashboard_v3")
     w.tabs.setCurrentWidget(w.map)

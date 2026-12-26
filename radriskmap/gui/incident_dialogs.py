@@ -14,7 +14,7 @@ from PySide6.QtCore import QDateTime, Qt, QTimer
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+                               QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
                                QRadioButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -28,8 +28,9 @@ from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
 from .i18n import enum, is_rtl, language, ltr_dates, rtl_html, tr
-from .pages import Page, SidePanel, heading_label, plain_table, strong
-from .widgets import DoubleSpinBox, ResizableDialog, bulk_fill, set_date_format
+from .forms import Field, FormScroll, field_grid, field_label, form_card, form_layout, plain_number
+from .pages import Page, SidePanel, heading_label, muted_label, plain_table, scaled, strong
+from .widgets import DoubleSpinBox, ResizableDialog, align_text, bulk_fill, set_date_format
 
 BANNER_BG = "#a92a25"
 STATE_TONES = {"open": "danger", "found": "ok", "written_off": "neutral"}
@@ -68,7 +69,7 @@ _T = {
         "close_denied": "Only an administrator can close an incident.",
         "cl_title": "Close Incident {ref}", "cl_found": "The source was found",
         "cl_written_off": "Write off: the source is considered permanently lost",
-        "cl_where": "Found at:", "cl_status": "Status after recovery:",
+        "cl_lat": "Found at, latitude", "cl_lon": "Longitude", "cl_status": "Status after recovery:",
         "cl_note": "What was done (required):", "cl_ok": "Close Incident",
         "cl_note_missing": "Describe the outcome before closing the incident.",
         "cl_written_off_hint": "The source stays in the register as lost / stolen and no longer counts in "
@@ -131,7 +132,7 @@ _T = {
         "close_denied": "إغلاق الحادثة للمدير فقط.",
         "cl_title": "إغلاق الحادثة {ref}", "cl_found": "عُثر على المصدر",
         "cl_written_off": "شطب: يُعدّ المصدر مفقوداً نهائياً",
-        "cl_where": "مكان العثور:", "cl_status": "حالة المصدر بعد استرجاعه:",
+        "cl_lat": "مكان العثور، خط العرض", "cl_lon": "خط الطول", "cl_status": "حالة المصدر بعد استرجاعه:",
         "cl_note": "ما الذي تمّ (إلزامي):", "cl_ok": "إغلاق الحادثة",
         "cl_note_missing": "اكتب ما انتهت إليه الحادثة قبل إغلاقها.",
         "cl_written_off_hint": "يبقى المصدر في السجل بحالة مفقود / مسروق ولا يُحسب في تقييم المنشأة.",
@@ -210,6 +211,7 @@ def _coord_spin(lo: float, hi: float) -> QDoubleSpinBox:
     s.setDecimals(5)
     s.setRange(lo, hi)
     s.setSingleStep(0.001)
+    plain_number(s)
     return s
 
 
@@ -222,20 +224,25 @@ class ReportIncidentDialog(ResizableDialog):
         self.win = window
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(t("rep_title"))
-        self.resize(640, 640)
+        self.resize(scaled(900), scaled(610))
         self.facs = [f for f, _ in window.items if held(f.sources)]
         self.last_loc = {(r["serial"], r["nuclide"]): r for r in window.db.last_locations()}
-        lay = QVBoxLayout(self)
-        intro = QLabel(t("rep_intro"))
-        intro.setWordWrap(True)
+        lay = form_layout(self, t("rep_title"))
+        intro = muted_label(t("rep_intro"))
         lay.addWidget(intro)
-        form = QFormLayout()
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(12)
+        lay.addWidget(FormScroll(body), 1)
         self.facility = QComboBox()
         for f in self.facs:
             self.facility.addItem(f"{f.name} — {f.city}" if f.city else f.name, f.id)
         self.source = QComboBox()
         self.kind = QButtonGroup(self)
         kinds = QHBoxLayout()
+        kinds.setSpacing(18)
+        kinds.setContentsMargins(0, 6, 0, 0)
         for i, k in enumerate(MISSING_STATUS):
             b = QRadioButton(enum(k))
             b.setChecked(k == "stolen")
@@ -249,36 +256,39 @@ class ReportIncidentDialog(ResizableDialog):
         self.where = QComboBox()
         self.lat = _coord_spin(19, 34)
         self.lon = _coord_spin(9, 26)
-        coords = QHBoxLayout()
-        coords.addWidget(QLabel(t("rep_lat")))
-        coords.addWidget(self.lat)
-        coords.addWidget(QLabel(t("rep_lon")))
-        coords.addWidget(self.lon)
         self.pick = QPushButton(t("rep_pick"))
+        self.pick.setAutoDefault(False)
         self.pick.clicked.connect(self.start_pick)
-        coords.addWidget(self.pick)
         self.where_note = QLineEdit()
         self.circumstances = QPlainTextEdit()
-        self.circumstances.setMaximumHeight(90)
+        align_text(self.circumstances)
+        self.circumstances.setTabChangesFocus(True)
+        self.circumstances.setMinimumHeight(scaled(58))
+        self.circumstances.setMaximumHeight(scaled(84))
         self.reported_to = QLineEdit()
         self.reported_to.setPlaceholderText(t("rep_to_ph"))
         self.mark = QCheckBox(t("rep_mark"))
         self.mark.setChecked(True)
-        form.addRow(t("rep_facility"), self.facility)
-        form.addRow(t("rep_source"), self.source)
-        form.addRow(t("rep_kind"), kinds)
-        form.addRow(t("rep_discovered"), self.discovered)
-        form.addRow(t("rep_where"), self.where)
-        form.addRow("", coords)
-        form.addRow(t("rep_where_note"), self.where_note)
-        form.addRow(t("rep_circ"), self.circumstances)
-        form.addRow(t("rep_to"), self.reported_to)
-        form.addRow(self.mark)
-        lay.addLayout(form)
+        card, box = form_card()
+        box.addLayout(field_grid([[(Field(t("rep_facility"), self.facility), 1),
+                                   (Field(t("rep_source"), self.source), 1)],
+                                  [(Field(t("rep_kind"), kinds), 1),
+                                   (Field(t("rep_discovered"), self.discovered), 1)]], 2))
+        column.addWidget(card)
+        card, box = form_card()
+        box.addLayout(field_grid([[(Field(t("rep_where"), self.where), 4), (Field(t("rep_lat"), self.lat), 2),
+                                   (Field(t("rep_lon"), self.lon), 2), (Field("", self.pick), 2)],
+                                  [(Field(t("rep_where_note"), self.where_note), 10)]], 10))
+        column.addWidget(card)
+        card, box = form_card()
+        box.addLayout(field_grid([[(Field(t("rep_circ"), self.circumstances), 1),
+                                   (Field(t("rep_to"), self.reported_to), 1)]], 2))
+        box.addWidget(self.mark)
+        column.addWidget(card, 1)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.ok = self.buttons.button(QDialogButtonBox.Ok)
         self.ok.setText(t("rep_ok"))
-        self.ok.setStyleSheet(f"background:{BANNER_BG};color:white;font-weight:bold;padding:4px 12px;")
+        self.ok.setObjectName("DangerCommand")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
@@ -321,7 +331,7 @@ class ReportIncidentDialog(ResizableDialog):
             self.where.addItem(t("loc_facility"), (f.lat, f.lon))
             row = self.last_loc.get((s.serial.strip(), s.nuclide)) if s and s.mobile else None
             if row is not None and row["lat"] is not None:
-                self.where.addItem(t("loc_last", d=_when(row["ts"])), (row["lat"], row["lon"]))
+                self.where.addItem(ltr_dates(t("loc_last", d=_when(row["ts"]))), (row["lat"], row["lon"]))
                 self.where.setCurrentIndex(1)  # a mobile source: where it was last used
         self.where.addItem(t("loc_other"), None)
         self.where.blockSignals(False)
@@ -381,41 +391,39 @@ class CloseIncidentDialog(ResizableDialog):
         self.win = window
         self.inc = inc
         self.setWindowTitle(t("cl_title", ref=ref(inc)))
-        self.resize(560, 420)
-        lay = QVBoxLayout(self)
-        head = QLabel(f"<b>{ref(inc)} — {enum(inc['kind'])}</b><br>{escape(inc['nuclide'])} "
+        self.resize(scaled(600), scaled(520))
+        lay = form_layout(self, self.windowTitle())
+        head = QLabel(f"<b>{enum(inc['kind'])}</b> · {escape(inc['nuclide'])} · "
                       f"{escape(inc['serial'] or '—')}<br>{escape(inc['facility'])}")
         lay.addWidget(head)
+        card, box = form_card()
         self.found = QRadioButton(t("cl_found"))
         self.found.setChecked(True)
         self.written_off = QRadioButton(t("cl_written_off"))
-        lay.addWidget(self.found)
-        form = QFormLayout()
-        coords = QHBoxLayout()
+        box.addWidget(self.found)
         self.lat = _coord_spin(19, 34)
         self.lon = _coord_spin(9, 26)
         self.lat.setValue(inc["lat"])
         self.lon.setValue(inc["lon"])
-        coords.addWidget(QLabel(t("rep_lat")))
-        coords.addWidget(self.lat)
-        coords.addWidget(QLabel(t("rep_lon")))
-        coords.addWidget(self.lon)
         self.status_after = QComboBox()
         for st in SOURCE_STATUS:
             self.status_after.addItem(enum(st), st)
         self.status_after.setCurrentIndex(SOURCE_STATUS.index("stored"))
-        form.addRow(t("cl_where"), coords)
-        form.addRow(t("cl_status"), self.status_after)
         self.found_box = QWidget()
-        self.found_box.setLayout(form)
-        lay.addWidget(self.found_box)
-        lay.addWidget(self.written_off)
-        hint = QLabel(t("cl_written_off_hint"))
-        hint.setWordWrap(True)
-        hint.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(hint)
-        lay.addWidget(QLabel(t("cl_note")))
+        grid = field_grid([[(Field(t("cl_lat"), self.lat), 1), (Field(t("cl_lon"), self.lon), 1),
+                            (Field(t("cl_status"), self.status_after), 1)]], 3)
+        grid.setContentsMargins(scaled(24), 0, scaled(24), 0)
+        self.found_box.setLayout(grid)
+        box.addWidget(self.found_box)
+        box.addWidget(self.written_off)
+        hint = muted_label(t("cl_written_off_hint"))
+        hint.setContentsMargins(scaled(24), 0, scaled(24), 0)
+        box.addWidget(hint)
+        lay.addWidget(card)
         self.note = QPlainTextEdit()
+        align_text(self.note)
+        self.note.setTabChangesFocus(True)
+        lay.addWidget(field_label(t("cl_note"), self.note))
         lay.addWidget(self.note, 1)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText(t("cl_ok"))

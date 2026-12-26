@@ -13,13 +13,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QLabel, QPushButton,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QWidget)
 
 from ..core.model import Facility, Source
 from ..core.risk import LEVELS, RiskConfig, explain, what_if
-from .i18n import enum, fmt_ad, language, level, rtl_html, tr
+from .forms import close_button, form_card, form_layout
+from .i18n import enum, fmt_ad, language, level, rtl_html
+from .pages import plain_table, scaled
 from .risk_gauge import gauge_html
 from .widgets import ResizableDialog
 
@@ -275,14 +276,15 @@ class MethodologyDialog(ResizableDialog):
         from .help_categories import CategoryCalculator, c, categories_html
         super().__init__(parent)
         self.setWindowTitle(t("m_title"))
-        self.resize(900, 760)
-        lay = QVBoxLayout(self)
+        self.resize(scaled(920), scaled(700))
+        lay = form_layout(self)
         self.view = QTextBrowser()
         self.view.setHtml(methodology_html(cfg, approval))
         self.categories = QTextBrowser()
         self.categories.setHtml(categories_html(nuclides))
         self.calculator = CategoryCalculator()
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("FormTabs")
         self.tabs.addTab(self.view, t("m_title"))
         self.tabs.addTab(self.categories, c("c_tab"))
         self.tabs.addTab(self.calculator, c("k_tab"))
@@ -290,10 +292,7 @@ class MethodologyDialog(ResizableDialog):
         self.tabs.setCurrentIndex(tab)
         self.setWindowTitle(self.tabs.tabText(tab))
         lay.addWidget(self.tabs, 1)
-        box = QDialogButtonBox(QDialogButtonBox.Close)
-        box.button(QDialogButtonBox.Close).setText(tr("btn_close"))
-        box.rejected.connect(self.reject)
-        lay.addWidget(box)
+        lay.addWidget(close_button(self), 0, Qt.AlignTrailing)
 
 
 # ------------------------------------------------------------------ references
@@ -364,16 +363,13 @@ class ReferencesDialog(ResizableDialog):
         super().__init__(parent)
         self.db_path = db_path
         self.setWindowTitle(t("r_title"))
-        self.resize(1000, 420)
-        lay = QVBoxLayout(self)
-        intro = QLabel(t("r_intro"))
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
-        self.table = QTableWidget(len(REFERENCES), 5)
-        self.table.setHorizontalHeaderLabels([t("r_code"), t("r_name"), t("r_use"), t("r_status"), ""])
-        self.table.verticalHeader().setVisible(False)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.resize(scaled(1120), scaled(560))
+        lay = form_layout(self, self.windowTitle(), t("r_intro"))
+        card, box = form_card()
+        self.table = plain_table([t("r_code"), t("r_name"), t("r_use"), t("r_status"), ""], stretch=1)
+        self.table.setRowCount(len(REFERENCES))
         self.table.setSelectionMode(QTableWidget.NoSelection)
+        self.table.setFocusPolicy(Qt.NoFocus)
         self.buttons: list[QPushButton] = []
         for r, ref in enumerate(REFERENCES):
             found = find_reference(ref, db_path) is not None
@@ -382,25 +378,24 @@ class ReferencesDialog(ResizableDialog):
                 item.setToolTip(text)
                 self.table.setItem(r, c, item)
             b = QPushButton(t("r_open"))
+            b.setObjectName("LinkButton")
+            b.setAutoDefault(False)
             b.clicked.connect(lambda _=False, ref=ref: open_reference(ref, self.db_path))
             self.buttons.append(b)
             cell = QWidget()
             h = QHBoxLayout(cell)
-            h.setContentsMargins(4, 2, 4, 2)
+            h.setContentsMargins(0, 0, 0, 0)
             h.addWidget(b)
             self.table.setCellWidget(r, 4, cell)
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(1, QHeaderView.Stretch)
-        for c in (0, 2, 3, 4):
-            hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
-        self.table.resizeRowsToContents()
-        lay.addWidget(self.table, 1)
+        # Qt does not measure a cell that holds a button
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Fixed)
+        self.table.setColumnWidth(4, max(b.sizeHint().width() for b in self.buttons) + 28)
+        box.addWidget(self.table, 1)
+        lay.addWidget(card, 1)
         folders = QLabel(t("r_folders") + "<br>" + "<br>".join(f"⁦{escape(str(d))}⁩"
                                                                 for d in reference_dirs(db_path)))
+        folders.setObjectName("CardTitle")
         folders.setTextInteractionFlags(Qt.TextSelectableByMouse)
         folders.setWordWrap(True)
         lay.addWidget(folders)
-        box = QDialogButtonBox(QDialogButtonBox.Close)
-        box.button(QDialogButtonBox.Close).setText(tr("btn_close"))
-        box.rejected.connect(self.reject)
-        lay.addWidget(box)
+        lay.addWidget(close_button(self), 0, Qt.AlignTrailing)

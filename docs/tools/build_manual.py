@@ -101,6 +101,7 @@ CAPTIONS = {
     "note_send": ("Sending a note or suggestion", "إرسال ملاحظة أو اقتراح"),
     "note_register": ("Notes and suggestions: the administrator's answers", "الملاحظات والاقتراحات: ردود المدير"),
     "review": ("Quarterly OODA review", "المراجعة الربعية (OODA)"),
+    "report_page": ("Report page: preview and what the PDF holds", "صفحة التقرير: المعاينة ومحتوى الملف"),
     "incident_report": ("Reporting a lost or stolen source", "الإبلاغ عن مصدر مفقود أو مسروق"),
     "emergency": ("Emergency mode: red banner and pulsing marker", "وضع الطوارئ: الشريط الأحمر والعلامة النابضة"),
     "incidents": ("Incidents register", "سجل الحوادث"),
@@ -162,7 +163,8 @@ def build_html(lang: str, pages: dict[str, int] | None = None) -> str:
     body = body.replace("{{VERSION}}", __version__).replace("{{NUCLIDES}}", str(len(NUCLIDES)))
     body = body.replace("{{SHORTCUTS}}", shortcuts(lang))
     # numeric cells (≥ 1000, 5 – 6, 30 m ...) read left to right even in the Arabic manual
-    body = body.replace('<td class="c">', '<td class="c" dir="ltr">')
+    # (cells with Arabic words, like "6 months", keep the direction of the page)
+    body = re.sub(r'<td class="c">(?=[^<\u0600-\u06FF]*<)', '<td class="c" dir="ltr">', body)
     # invisible page markers + table of contents from the chapters
     heads = re.findall(r'<h2 id="(\w+)">(.*?)</h2>', body)
     body = re.sub(r'<h2 id="(\w+)">', lambda m: f'<h2 id="{m.group(1)}"><span class="mk">@@{m.group(1)}@@</span>', body)

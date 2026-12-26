@@ -5,15 +5,16 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialogButtonBox, QFileDialog,
-                               QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QDialogButtonBox, QFileDialog,
+                               QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QTableWidgetItem)
 
 from .. import backup
 from ..backup import FREQUENCIES, BackupPolicy
 from ..secure import FileFormatError
-from . import theme
-from .i18n import tr
+from .forms import Field, field_grid, form_card, form_layout
+from .i18n import ltr_dates, tr
+from .pages import muted_label, plain_table, scaled
 from .widgets import ResizableDialog, SpinBox
 
 SETTING_KEY = "backup_policy"
@@ -42,10 +43,9 @@ class BackupDialog(ResizableDialog):
         self.restored = False
         self.policy = load_policy(session.db)
         self.setWindowTitle(tr("act_backup").replace("&", "").rstrip("."))
-        self.resize(760, 520)
-        lay = QVBoxLayout(self)
-
-        form = QFormLayout()
+        self.resize(scaled(860), scaled(620))
+        lay = form_layout(self, self.windowTitle())
+        card, box = form_card()
         self.freq = QComboBox()
         for f in FREQUENCIES:
             self.freq.addItem(tr(f"freq_{f}"), f)
@@ -53,41 +53,35 @@ class BackupDialog(ResizableDialog):
         row = QHBoxLayout()
         self.folder = QLineEdit(self.policy.folder)
         browse = QPushButton(tr("btn_browse"))
+        browse.setAutoDefault(False)
         browse.clicked.connect(self._browse)
         row.addWidget(self.folder, 1)
         row.addWidget(browse)
         self.keep = SpinBox()
         self.keep.setRange(1, 365)
         self.keep.setValue(self.policy.keep)
-        form.addRow(tr("f_backup_freq"), self.freq)
-        form.addRow(tr("f_backup_folder"), row)
-        form.addRow(tr("f_backup_keep"), self.keep)
-        lay.addLayout(form)
-        hint = QLabel(tr("backup_hint"))
-        hint.setWordWrap(True)
-        hint.setStyleSheet(f"color:{theme.css('muted')};")
-        lay.addWidget(hint)
+        folder = Field(tr("f_backup_folder"), row)
+        folder.label.setBuddy(self.folder)
+        box.addLayout(field_grid([[(Field(tr("f_backup_freq"), self.freq), 1),
+                                   (Field(tr("f_backup_keep"), self.keep), 1)], [(folder, 2)]], 2))
+        box.addWidget(muted_label(tr("backup_hint")))
+        lay.addWidget(card)
 
+        card, box = form_card()
         self.status = QLabel()
-        lay.addWidget(self.status)
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels([tr("col_time"), tr("col_file"), tr("col_size")])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
-        lay.addWidget(self.table, 1)
-
+        box.addWidget(self.status)
+        self.table = plain_table([tr("col_time"), tr("col_file"), tr("col_size")], stretch=1)
+        box.addWidget(self.table, 1)
         btns = QHBoxLayout()
         for key, slot in (("btn_backup_now", self._backup_now), ("btn_restore", self._restore),
                           ("btn_open_folder", self._open_folder)):
             b = QPushButton(tr(key))
+            b.setAutoDefault(False)
             b.clicked.connect(slot)
             btns.addWidget(b)
         btns.addStretch()
-        lay.addLayout(btns)
+        box.addLayout(btns)
+        lay.addWidget(card, 1)
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Close)
         bb.button(QDialogButtonBox.Save).clicked.connect(self._save)
         bb.rejected.connect(self.reject)
@@ -105,11 +99,11 @@ class BackupDialog(ResizableDialog):
         for r, f in enumerate(files):
             vals = (f.time.strftime("%Y-%m-%d %H:%M:%S"), f.path.name, _fmt_size(f.size))
             for c, v in enumerate(vals):
-                it = QTableWidgetItem(v)
+                it = QTableWidgetItem(ltr_dates(v))
                 it.setData(Qt.UserRole, str(f.path))
                 self.table.setItem(r, c, it)
         last = files[0].time.strftime("%Y-%m-%d %H:%M") if files else tr("backup_never")
-        self.status.setText(tr("backup_status", last=last, n=len(files)))
+        self.status.setText(ltr_dates(tr("backup_status", last=last, n=len(files))))
 
     def _browse(self) -> None:
         d = QFileDialog.getExistingDirectory(self, tr("f_backup_folder"), self.folder.text())

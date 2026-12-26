@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
@@ -10,7 +11,10 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QLabel, 
                                QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from .. import __version__
+from . import theme
+from .forms import brand_head, form_card, form_layout
 from .i18n import is_rtl, tr
+from .pages import scaled
 
 ASSETS = Path(__file__).with_name("assets")
 DESIGNER_NAME = "Edrees F. Hery"
@@ -39,7 +43,7 @@ def designer_section(logo_height: int = 110) -> QWidget:
     lay.setSpacing(3)
     cap = QLabel(tr("about_designed_by"))
     cap.setAlignment(Qt.AlignCenter)
-    cap.setStyleSheet("color:#5b6773;")
+    cap.setObjectName("CardTitle")
     lay.addWidget(cap)
     pm = designer_pixmap(logo_height)
     if pm is not None:
@@ -59,25 +63,20 @@ class AboutDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("act_about").replace("&", ""))
-        self.resize(580, 700)
-        outer = QVBoxLayout(self)
+        self.resize(scaled(600), scaled(690))
+        outer = form_layout(self)
         tabs = QTabWidget()
+        tabs.setObjectName("FormTabs")
         outer.addWidget(tabs, 1)
 
         about = QWidget()
-        lay = QVBoxLayout(about)
-        logo = logo_pixmap(300)
-        if logo is not None:
-            pic = QLabel()
-            pic.setPixmap(logo)
-            pic.setAlignment(Qt.AlignCenter)
-            lay.addWidget(pic)
-        sub = QLabel(f"<b>{tr('app_subtitle')}</b><br>{tr('about_version', v=__version__)}")
-        sub.setTextFormat(Qt.RichText)
-        sub.setAlignment(Qt.AlignCenter)
-        lay.addWidget(sub)
+        page = QVBoxLayout(about)
+        page.setContentsMargins(0, 12, 0, 0)
+        card, lay = form_card()
+        page.addWidget(card)
+        lay.addWidget(brand_head(tr("about_version", v=__version__)))
         lay.addWidget(designer_section(110))
-        body = QLabel(tr("about_body"))
+        body = QLabel(re.sub("(#5b6773|#555|#666|gray)", theme.css("muted"), tr("about_body")))
         body.setWordWrap(True)
         body.setTextFormat(Qt.RichText)
         lay.addWidget(body)
@@ -88,9 +87,10 @@ class AboutDialog(QDialog):
         credits.setOpenExternalLinks(False)
         html = tr("about_credits")
         credits.setHtml(f"<div dir='rtl'>{html}</div>" if is_rtl() else html)
-        tabs.addTab(credits, tr("about_tab_credits"))
+        tabs.addTab(credits, tr("about_tab_credits").replace("&", "&&"))
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok)
+        bb.button(QDialogButtonBox.Ok).setText(tr("btn_close"))
         bb.accepted.connect(self.accept)
         outer.addWidget(bb)
 

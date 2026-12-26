@@ -4,13 +4,13 @@ from __future__ import annotations
 import sqlite3
 
 from PySide6.QtCore import QEvent, QObject, QTimer
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-                               QVBoxLayout)
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
 from ..secure import AuthError, FileFormatError, LoginDelayedError, ConcurrentModificationError
-from . import theme
 from .auth_dialogs import MAX_ATTEMPTS, reauthenticate
+from .forms import ErrorLabel, Field, WideButtonBox, brand_head
 from .i18n import tr
+from .pages import scaled
 from .widgets import PasswordEdit
 
 SETTING_KEY = "auto_lock_minutes"
@@ -34,19 +34,27 @@ class UnlockDialog(QDialog):
         self.logout = False
         self.attempts = 0
         self.setWindowTitle(tr("lock_screen_title"))
-        self.setMinimumWidth(420)
-        lay = QVBoxLayout(self)
+        self.setMinimumWidth(scaled(420))
+        self.setObjectName("LoginPage")
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.setSpacing(0)
+        page.addWidget(brand_head())
+        lay = QVBoxLayout()
+        lay.setContentsMargins(24, 20, 24, 22)
+        lay.setSpacing(14)
+        page.addLayout(lay)
         u = session.user
-        lay.addWidget(QLabel(tr("lock_screen_text", name=u.display, db=session.path.name)))
-        form = QFormLayout()
+        text = QLabel(tr("lock_screen_text", name=u.display, db=session.path.name))
+        text.setWordWrap(True)
+        lay.addWidget(text)
         self.password = PasswordEdit()
-        form.addRow(tr("f_password"), self.password)
-        lay.addLayout(form)
-        self.error = QLabel()
-        self.error.setStyleSheet(f"color:{theme.css('error')};")
+        lay.addWidget(Field(tr("f_password"), self.password))
+        self.error = ErrorLabel()
         lay.addWidget(self.error)
-        bb = QDialogButtonBox()
+        bb = WideButtonBox()
         self.b_unlock = bb.addButton(tr("btn_unlock"), QDialogButtonBox.AcceptRole)
+        bb.set_main(self.b_unlock, tr("btn_unlock"))
         self.b_logout = bb.addButton(tr("act_logout").replace("&", ""), QDialogButtonBox.DestructiveRole)
         bb.accepted.connect(self._unlock)
         self.b_logout.clicked.connect(self._logout)
