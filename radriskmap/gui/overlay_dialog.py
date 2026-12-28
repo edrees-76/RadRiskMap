@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout,
 from ..geo.overlay import area_stats
 from . import theme
 from .forms import close_button, form_card, form_layout
-from .i18n import fmt_pop, is_rtl, tr
+from .i18n import counted, fmt_pop, is_rtl, tr
 from .pages import muted_label, plain_table, scaled
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, allow
 
 COLS = ("ov_col_area", "ov_col_kind", "ov_col_pop", "ov_col_sites", "ov_col_facilities")
 
@@ -89,9 +89,7 @@ class OverlayDialog(ResizableDialog):
         btns.addStretch()
         btns.addWidget(close_button(self))
         lay.addLayout(btns)
-        self.b_import.setEnabled(window.can("import"))
-        self.b_delete.setEnabled(window.can("edit"))
-        self.b_csv.setEnabled(window.can("export"))
+        allow(self.b_import, window.why_not("import"))
         self._rows: list[tuple] = []
         self._fill()
 
@@ -124,13 +122,14 @@ class OverlayDialog(ResizableDialog):
     def _show(self, row: int) -> None:
         ov = self._current()
         self.table.setRowCount(0)
-        self.b_zoom.setEnabled(ov is not None)
-        self.b_delete.setEnabled(ov is not None and self.window.can("edit"))
-        self.b_csv.setEnabled(ov is not None and self.window.can("export"))
+        nothing = "" if ov is not None else tr("why_empty")
+        allow(self.b_zoom, nothing)
+        allow(self.b_delete, self.window.why_not("edit") or nothing)
+        allow(self.b_csv, self.window.why_not("export") or nothing)
         if ov is None:
             self.info.setText(tr("ov_empty"))
             return
-        self.info.setText(tr("ov_info", name=ov.name, src=tr("ov_src_" + ov.source), n=len(ov.shapes)))
+        self.info.setText(tr("ov_info", name=ov.name, src=tr("ov_src_" + ov.source), n=counted(len(ov.shapes), "shape")))
         facilities = [f for f, _ in self.window.items]
         self._rows = shape_rows(ov, facilities)
         self.table.setRowCount(len(self._rows))

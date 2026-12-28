@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from .core.model import Facility, is_ranked
+from .core.model import Facility, held, is_ranked
 from .core.risk import CORDONS, LEVEL_COLORS, FacilityRisk
 from .geo import sites
 from .safe_cells import csv_row
 from .geo.population import population_within
+
+Step = Callable[[int, int], None]  # done, of; it may raise to stop: nothing is written before the end
 
 FIELDS = ("id", "name", "type", "operator", "city", "lat", "lon", "n_sources", "aggregate_ad",
           "category", "consequence", "likelihood", "score", "level", "pop_400m", "pop_1km", "pop_5km",
@@ -22,7 +26,7 @@ FIELDS = ("id", "name", "type", "operator", "city", "lat", "lon", "n_sources", "
 def _row(f: Facility, r: FacilityRisk) -> dict:
     return {
         "id": f.id, "name": f.name, "type": f.type, "operator": f.operator, "city": f.city,
-        "lat": f.lat, "lon": f.lon, "n_sources": len(f.sources),
+        "lat": f.lat, "lon": f.lon, "n_sources": len(held(f.sources)),
         "aggregate_ad": round(r.aggregate_ad, 4), "category": r.category,
         "consequence": r.consequence, "likelihood": r.likelihood, "score": r.score, "level": r.level,
         # WorldPop 2025 estimates around the facility
@@ -64,24 +68,33 @@ def _export_items(items, coordinate_decimals: int | None):
     ]
 
 
-def to_csv(items, path: Path, *, coordinate_decimals: int | None = None) -> None:
+def _rows(items, step: Step | None):
+    """Every facility with its row; the people and sites around it take most of the time."""
+    for i, (f, r) in enumerate(items, 1):
+        yield f, r, _row(f, r)
+        if step:
+            step(i, len(items))
+
+
+def to_csv(items, path: Path, *, coordinate_decimals: int | None = None, step: Step | None = None) -> None:
     items = _export_items(items, coordinate_decimals)
+    text = io.StringIO(newline="")
+    w = csv.DictWriter(text, fieldnames=FIELDS)
+    w.writeheader()
+    for _f, _r, row in _rows(items, step):
+        w.writerow(csv_row(row))
     # utf-8-sig so Excel shows Arabic names correctly
-    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
-        w = csv.DictWriter(fh, fieldnames=FIELDS)
-        w.writeheader()
-        for f, r in items:
-            w.writerow(csv_row(_row(f, r)))
+    path.write_bytes(text.getvalue().encode("utf-8-sig"))
 
 
-def to_geojson(items, path: Path, *, coordinate_decimals: int | None = None) -> None:
+def to_geojson(items, path: Path, *, coordinate_decimals: int | None = None, step: Step | None = None) -> None:
     items = _export_items(items, coordinate_decimals)
     feats = [{
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [f.lon, f.lat]},
-        "properties": {**_row(f, r), "color": LEVEL_COLORS[r.level],
+        "properties": {**row, "color": LEVEL_COLORS[r.level],
                        **{f"cordon_{k}_m": v for k, v in CORDONS.items()}},
-    } for f, r in items]
+    } for f, r, row in _rows(items, step)]
     path.write_text(json.dumps({"type": "FeatureCollection", "features": feats},
                                ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -91,7 +104,7 @@ def _kml_color(hex_rgb: str) -> str:
     return f"ff{b}{g}{r}"  # KML is aabbggrr
 
 
-def to_kml(items, path: Path, *, coordinate_decimals: int | None = None) -> None:
+def to_kml(items, path: Path, *, coordinate_decimals: int | None = None, step: Step | None = None) -> None:
     items = _export_items(items, coordinate_decimals)
     styles = "".join(
         f'<Style id="{lv}"><IconStyle><color>{_kml_color(c)}</color></IconStyle></Style>'

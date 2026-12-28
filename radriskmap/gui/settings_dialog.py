@@ -5,19 +5,21 @@ import json
 from dataclasses import asdict
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QDateEdit, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+from PySide6.QtWidgets import (QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                                QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core.model import is_ranked
 from ..core.risk import LEVELS, RiskConfig, assess
-from .forms import Field, FormScroll, field_grid, form_card, form_layout
-from .i18n import enum, level, tr
+from .forms import Field, FormScroll, field_grid, field_label, form_card, form_layout
+from .i18n import counted, enum, level, tr
 from .pages import heading_label, muted_label, scaled
-from .widgets import ResizableDialog, SpinBox, set_date_format
+from .widgets import DateField, ResizableDialog, SpinBox, inputs_ok
 from .idle_lock import DEFAULT_MINUTES, SETTING_KEY, lock_minutes
+from .incident_dialogs import CONTACTS_KEY, contacts
 
 CONFIG_KEY = "risk_config"
 APPROVAL_KEY = "method_approval"
+CALLS = 8  # telephone numbers for emergencies
 
 
 def load_config(db, legacy_path=None) -> RiskConfig:
@@ -90,7 +92,7 @@ class SettingsDialog(ResizableDialog):
         self.lock = _spin(lock_minutes(window.db), 0, 240)
         self.lock.setSuffix(" " + tr("unit_minutes"))
         box.addLayout(_line(tr("f_auto_lock"), self.lock))
-        box.addWidget(muted_label(tr("auto_lock_hint", n=DEFAULT_MINUTES)))
+        box.addWidget(muted_label(tr("auto_lock_hint", n=counted(DEFAULT_MINUTES, "minute"))))
         sl.addWidget(card)
         sl.addStretch()
         tabs.addTab(sec, tr("tab_security"))
@@ -136,9 +138,7 @@ class SettingsDialog(ResizableDialog):
         box.addWidget(heading_label(tr("w_approval")))
         self.appr_ref = QLineEdit(appr.get("ref", ""))
         self.appr_by = QLineEdit(appr.get("by", ""))
-        self.appr_date = QDateEdit()
-        self.appr_date.setCalendarPopup(True)
-        set_date_format(self.appr_date)
+        self.appr_date = DateField()
         d = QDate.fromString(appr.get("date", ""), "yyyy-MM-dd")
         self.appr_date.setDate(d if d.isValid() else QDate.currentDate())
         box.addLayout(field_grid([[(Field(tr("f_appr_ref"), self.appr_ref), 1), (Field(tr("f_appr_by"), self.appr_by), 1),
@@ -183,6 +183,33 @@ class SettingsDialog(ResizableDialog):
         pl.addWidget(muted_label(tr("plan_hint")))
         pl.addStretch()
         tabs.addTab(page, tr("tab_plan"))
+
+        # ------------------------------------------------------------ emergency
+        page = QWidget()
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 12, 0, 0)
+        card, box = form_card()
+        box.addWidget(heading_label(tr("f_calls")))
+        box.addWidget(muted_label(tr("calls_hint")))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(1, 2)
+        for c, key in enumerate(("calls_who", "calls_number")):
+            grid.addWidget(field_label(tr(key)), 0, c)
+        self.calls = []
+        for r, (name, number) in enumerate([*contacts(window.db), *[("", "")] * CALLS][:CALLS], 1):
+            row = QLineEdit(name), QLineEdit(number)
+            row[1].setLayoutDirection(Qt.LeftToRight)  # "+218 21 ..." keeps the order of its parts
+            for c, key in enumerate(("calls_who", "calls_number")):
+                row[c].setAccessibleName(f"{tr(key)} {r}")
+                grid.addWidget(row[c], r, c)
+            self.calls.append(row)
+        box.addLayout(grid)
+        pl.addWidget(card)
+        pl.addStretch()
+        tabs.addTab(page, tr("tab_calls"))
 
         for sb in self._spins():
             sb.valueChanged.connect(self._update_preview)
@@ -257,6 +284,8 @@ class SettingsDialog(ResizableDialog):
         self.preview.setText(tr("weights_preview", parts=parts, changed=changed, n=len(facs)))
 
     def _save(self) -> None:
+        if not inputs_ok(self):
+            return
         cfg = self.config()
         if not (cfg.thresholds[0] < cfg.thresholds[1] < cfg.thresholds[2]):
             QMessageBox.warning(self, self.windowTitle(), tr("err_thresholds"))
@@ -265,6 +294,11 @@ class SettingsDialog(ResizableDialog):
         if self.lock.value() != lock_minutes(db):
             db.set_setting(SETTING_KEY, str(self.lock.value()))
             db.log("settings_change", "auto_lock", f"{self.lock.value()} min")
+        calls = [(name.text().strip(), number.text().strip()) for name, number in self.calls]
+        calls = [row for row in calls if any(row)]
+        if calls != contacts(db):
+            db.set_setting(CONTACTS_KEY, json.dumps(calls, ensure_ascii=False))
+            db.log("settings_change", CONTACTS_KEY)
         old = asdict(self.window.cfg)
         stored = load_approval(db)
         appr = {"ref": self.appr_ref.text().strip(), "by": self.appr_by.text().strip(),

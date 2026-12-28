@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import QMenu, QPushButton, QSizePolicy, QToolBar, QToolButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolBar, QToolButton, QWidget
 from . import theme
 from .i18n import LANGUAGES, language, tr
 from .manual import open_manual
-from .shell import icon
+from .shell import icon, plain
+from .widgets import allow
 
 
 class WindowActions:
@@ -43,7 +44,7 @@ class WindowActions:
         m.addSeparator()
         self.a_password = act("act_password", self.change_password)
         self.a_recovery = act("act_recovery", self.recovery_question)
-        self.a_lock = act("act_lock_now", self.lock_screen, "Ctrl+Shift+L")
+        self.a_lock = act("act_lock_now", self.lock_now, "Ctrl+Shift+L")
         self.a_logout = act("act_logout", self.request_logout, "Ctrl+L")
         self.a_exit = act("act_exit", self.close, "Ctrl+Q")
         m.addActions([self.a_password, self.a_recovery, self.a_lock, self.a_logout, self.a_exit])
@@ -82,7 +83,7 @@ class WindowActions:
         m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))
         m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
         m.addSeparator()
-        self.a_report = act("act_report", self.make_report, "Ctrl+P", "report")
+        self.a_report = act("act_report", self.make_report, "Ctrl+P", "export")
         m.addAction(self.a_report)
         # the side bar opens the page with the preview; the menu and Ctrl+P save the PDF at once
         self.a_report_page = act("act_report_page", self.show_report, perm="report")
@@ -180,7 +181,7 @@ class WindowActions:
         self.command_bar = tb
         pick = QAction(icon("pin", "text", 16), tr("tb_pick"), self)
         pick.triggered.connect(self.a_pick.trigger)
-        self.a_pick.enabledChanged.connect(pick.setEnabled)
+        self.a_pick.changed.connect(lambda: allow(pick, self.why_not("edit"), plain(self.a_pick.text())))
         tb.addAction(pick)
         layers = QToolButton()
         layers.setIcon(icon("layers", "text", 16))
@@ -197,10 +198,13 @@ class WindowActions:
         exp.setProperty("perm", "export")
         self._guarded.append(exp)
         tb.addAction(exp)
-        tb.addWidget(self.cordon)
-        space = QWidget()
-        space.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        tb.addWidget(space)
+        rest = QWidget()  # the free room of the bar goes to the scenario first, so that its distance is seen
+        rest.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        row = QHBoxLayout(rest)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.cordon, 1)
+        row.addStretch()
+        tb.addWidget(rest)
         self.a_panel = QAction(icon("panel", "text", 16), tr("panel_show"), self, checkable=True)
         self.a_panel.setChecked(str(self.settings.value("ui/details_panel", "true")).lower() == "true")
         self.a_panel.toggled.connect(lambda on: (self.settings.setValue("ui/details_panel", on), self._sync_panels()))
@@ -210,7 +214,7 @@ class WindowActions:
 
     def _build_shell(self) -> None:
         """Navigation rail and top bar around the work area; the classic menu bar is hidden."""
-        from .shell import NavRail, TopBar, menu_actions, open_palette, plain, sub_menus
+        from .shell import NavRail, TopBar, menu_actions, open_palette, sub_menus
 
         mb = self.menuBar()
         menus = {m.menuAction(): m for m in sub_menus(mb)}
@@ -261,19 +265,17 @@ class WindowActions:
         self._centre_layout.insertWidget(0, self.command_bar)
         add = QPushButton(icon("add", "on_primary", 16), " " + tr("tb_add"))
         add.setObjectName("PrimaryCommand")
-        add.setToolTip(plain(self.a_add.text()))
-        add.setEnabled(self.a_add.isEnabled())
         add.clicked.connect(self.a_add.trigger)
-        self.a_add.enabledChanged.connect(add.setEnabled)
+        self.a_add.changed.connect(lambda: allow(add, self.why_not("edit"), plain(self.a_add.text())))
+        allow(add, self.why_not("edit"), plain(self.a_add.text()))
         self.list_head.addWidget(add)
         # commands on the selected facility, around "Facility Details"
         for n, (key, a) in enumerate((("tb_edit", self.a_edit), ("fb_why", self.a_why), ("fb_insp", self.a_inspections),
                                       ("fb_response", self.a_response), ("fb_zoom", self.a_zoom),
                                       ("fb_report", self.a_report_incident), ("tb_delete", self.a_delete)), 2):
             b = QPushButton(tr(key))
-            b.setToolTip(plain(a.text()))
             b.clicked.connect(a.trigger)
-            a.enabledChanged.connect(lambda _=False: self._update_fac_bar())
+            a.changed.connect(self._update_fac_bar)
             self.fac_bar.addWidget(b, n // 3, n % 3)
             self.fac_buttons.append((b, a))
         self._sync_panels()

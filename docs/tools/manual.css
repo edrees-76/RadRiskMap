@@ -65,6 +65,7 @@ figure { margin: 1em 0 1.3em; text-align: center; break-inside: avoid; page-brea
 figure img { max-width: 100%; max-height: 112mm; width: auto; height: auto; border: 1px solid #c9d3dd; border-radius: 4px;
              box-shadow: 0 1px 4px rgba(31, 41, 51, .12); }
 figure.small img { max-width: 62%; }
+figure.tiny img { max-width: 48%; }
 figure.medium img { max-width: 80%; }
 figure.pair img { display: inline-block; vertical-align: top; max-width: 48.5%; margin: 0 .5%; }
 figcaption { counter-increment: fig; font-size: .88em; color: var(--muted); margin-top: .35em; }
@@ -118,6 +119,9 @@ h2.toc-title { margin-top: 0; }
   h2 { page-break-before: always; break-before: page; margin-top: 0; }
   h2.toc-title { page-break-before: avoid; break-before: avoid; }
   h2, h3, h4 { page-break-after: avoid; break-after: avoid; }
+  h3, h4 { padding-top: .2em; }  /* marks above the letters stay on the page of the heading */
+  h3 { margin-top: 1.4em; }
+  h4 { margin-top: 1em; }
   pre, table.kv, .note, .warn, .tip { page-break-inside: avoid; break-inside: avoid; }
   tr { page-break-inside: avoid; break-inside: avoid; }
   thead { display: table-header-group; }

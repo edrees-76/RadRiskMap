@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QHBoxLayout,
+from PySide6.QtWidgets import (QComboBox, QCompleter, QHBoxLayout,
                                QLabel, QVBoxLayout, QWidget)
 
 from ..core.nuclides import NUCLIDES, UNITS, decay_corrected, get_nuclide, to_tbq
@@ -20,7 +20,7 @@ from . import theme
 from .forms import Field, field_grid, form_card
 from .i18n import is_rtl, language, rtl_html
 from .pages import muted_label
-from .widgets import DoubleSpinBox, set_date_format
+from .widgets import DateField, DoubleSpinBox, searchable
 
 CI_TBQ = UNITS["Ci"]
 # lower A/D bound of categories 1-4 (RS-G-1.9); category 5 is below 0.01
@@ -160,7 +160,7 @@ _C = {
         "k_never": "عمر نصفه طويل جداً، فيبقى في هذه الفئة عملياً.",
         "k_lowest": "الفئة 5 هي أدنى فئة.",
         "k_note": "المنشأة التي فيها عدة مصادر تُصنَّف حسب مجموع نسب A/D لمصادرها.",
-        "days": "{n} يوماً", "years": "{n} سنة",
+        "days": "{n} يوم", "years": "{n} سنة",
     },
 }
 
@@ -262,7 +262,7 @@ class CategoryCalculator(QWidget):
         page.addWidget(card)
         lay.addWidget(muted_label(c("k_intro")))
         self.nuclide = QComboBox()
-        self.nuclide.setEditable(True)
+        searchable(self.nuclide)
         self.nuclide.addItems(list(COMMON) + sorted(set(NUCLIDES) - set(COMMON)))
         self.nuclide.setInsertPolicy(QComboBox.NoInsert)
         self.nuclide.completer().setCompletionMode(QCompleter.PopupCompletion)
@@ -278,11 +278,8 @@ class CategoryCalculator(QWidget):
         row = QHBoxLayout()
         row.addWidget(self.activity, 1)
         row.addWidget(self.unit)
-        self.ref = QDateEdit(QDate.currentDate())
-        self.on = QDateEdit(QDate.currentDate())
-        for d in (self.ref, self.on):
-            d.setCalendarPopup(True)
-            set_date_format(d)
+        self.ref = DateField(QDate.currentDate())
+        self.on = DateField(QDate.currentDate())
         activity = Field(c("k_activity"), row)
         activity.label.setBuddy(self.activity)
         lay.addLayout(field_grid([[(Field(c("k_nuclide"), self.nuclide), 1), (activity, 1)],

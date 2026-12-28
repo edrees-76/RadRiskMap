@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -19,10 +19,10 @@ from ..geo.population import suggested_setting
 from . import facility_panel, theme
 from .forms import (Field, FormScroll, entry_table, field_grid, fit_columns, form_card, form_layout,
                     plain_number)
-from .i18n import enum, fmt_ad, fmt_pop, language, rtl_html, tr
+from .i18n import enum, fmt_ad, fmt_pop, isolated, language, rtl_html, tr
 from .pages import heading_label, muted_label, scaled
 from .risk_gauge import gauge_html
-from .widgets import DoubleSpinBox, ResizableDialog, align_text, set_date_format
+from .widgets import DateField, DoubleSpinBox, ResizableDialog, align_text, inputs_ok, searchable
 
 COLS = ("s_nuclide", "s_activity", "s_unit", "s_ref_date", "s_form", "s_mobile", "s_serial",
         "s_status", "s_now")
@@ -43,7 +43,7 @@ class FacilityDialog(ResizableDialog):
         self._population: float | None = None  # within 1 km of the coordinates
         self._suggested = ""
         self.cfg = cfg
-        self.fac = fac or Facility(name="", lat=32.9, lon=13.2)
+        self.fac = fac or Facility(name="", lat=0.0, lon=0.0)  # its place is not known yet
         self.setWindowTitle(tr("dlg_edit") if fac and fac.id else tr("dlg_new"))
         self.resize(scaled(1280), scaled(690))
         self.setMinimumWidth(scaled(1040))
@@ -67,9 +67,12 @@ class FacilityDialog(ResizableDialog):
         self.type = _enum_combo(FACILITY_TYPES, self.fac.type)
         self.operator = QLineEdit(self.fac.operator)
         self.city = QComboBox()
-        self.city.setEditable(True)
+        searchable(self.city)
         self.city.addItems(sorted({pl.name(language()) for pl in geo.places()}))
         self.city.setCurrentText(self.fac.city)
+        self._city_follows = not known  # the nearest city, until one is chosen
+        self.city.lineEdit().textEdited.connect(self._city_chosen)
+        self.city.activated.connect(self._city_chosen)
         self.lat = self._coord(self.fac.lat)
         self.lon = self._coord(self.fac.lon)
         box.addLayout(field_grid([
@@ -172,6 +175,7 @@ class FacilityDialog(ResizableDialog):
         sb = DoubleSpinBox()
         sb.setDecimals(5)
         sb.setRange(0, 180)  # Libya range is checked on OK
+        sb.setSpecialValueText(" ")  # 0: not given yet
         sb.setSingleStep(0.001)
         plain_number(sb)
         sb.setValue(v)
@@ -183,7 +187,7 @@ class FacilityDialog(ResizableDialog):
         nuc = QComboBox()
         nuc.setProperty("source_id", s.id)
         nuc.addItems(sorted(NUCLIDES))
-        nuc.setEditable(True)  # 349 radionuclides: type to search
+        searchable(nuc)  # 349 radionuclides: type to search
         nuc.setInsertPolicy(QComboBox.NoInsert)
         nuc.completer().setFilterMode(Qt.MatchContains)
         nuc.completer().setCaseSensitivity(Qt.CaseInsensitive)
@@ -196,9 +200,7 @@ class FacilityDialog(ResizableDialog):
         unit = QComboBox()
         unit.addItems(list(UNITS))
         unit.setCurrentText(s.unit)
-        d = QDateEdit(QDate(s.ref_date.year, s.ref_date.month, s.ref_date.day))
-        d.setCalendarPopup(True)
-        set_date_format(d)
+        d = DateField(QDate(s.ref_date.year, s.ref_date.month, s.ref_date.day))
         form = _enum_combo(FORMS, s.form)
         mob = QWidget()
         ml = QHBoxLayout(mob)
@@ -216,6 +218,7 @@ class FacilityDialog(ResizableDialog):
         else:
             status = _enum_combo(SOURCE_STATUS, s.status)
         for c, w in enumerate((nuc, act, unit, d, form, mob, serial, status)):
+            w.setAccessibleName(tr(COLS[c]))
             self.table.setCellWidget(r, c, w)
         now = QTableWidgetItem("")
         now.setFlags(Qt.ItemIsEnabled)
@@ -229,10 +232,20 @@ class FacilityDialog(ResizableDialog):
         self._update_preview()
 
     def _remove_row(self) -> None:
-        rows = sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True)
-        if not rows and self.table.rowCount():
-            rows = [self.table.rowCount() - 1]
-        for r in rows:
+        """Remove the source the user works in; a registered one is named and asked about."""
+        rows = {i.row() for i in self.table.selectedIndexes()}
+        if not rows and self.table.rowCount() == 1:
+            rows = {0}
+        if not rows:
+            QMessageBox.information(self, tr("btn_remove_source"), tr("fd_pick_source"))
+            return
+        known = [s for r, s in enumerate(self._sources()) if r in rows and s.id]
+        if known:
+            names = "\n".join(isolated(f"{s.nuclide} {s.serial}".strip()) for s in known)
+            if QMessageBox.question(self, tr("btn_remove_source"), tr("fd_ask_source", text=names),
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+        for r in sorted(rows, reverse=True):
             self.table.removeRow(r)
         self._update_preview()
 
@@ -262,11 +275,11 @@ class FacilityDialog(ResizableDialog):
         if not hasattr(self, "preview"):
             return
         fac = self._collect()
-        fac.sources = [s for s in fac.sources if s.nuclide in NUCLIDES]  # while a name is being typed
         for r, s in enumerate(fac.sources):
             item = self.table.item(r, 8)
             if item is not None:
-                item.setText(fmt_ad(source_ad(s)))
+                item.setText(fmt_ad(source_ad(s)) if s.nuclide in NUCLIDES else "—")
+        fac.sources = [s for s in fac.sources if s.nuclide in NUCLIDES]  # while a name is being typed
         n = self.table.rowCount()
         self.sources_title.setText(tr("grp_sources") + (f" ({n})" if n else ""))
         if not fac.sources:
@@ -295,6 +308,11 @@ class FacilityDialog(ResizableDialog):
     def _moved(self, *_) -> None:
         self._update_pop_hint()
         self._update_preview()
+        if self._city_follows and self._population is not None:
+            self.city.setCurrentText(geo.nearest_city(self.lat.value(), self.lon.value(), language()))
+
+    def _city_chosen(self, *_) -> None:
+        self._city_follows = False
 
     def _update_pop_hint(self, *_) -> None:
         lat, lon = self.lat.value(), self.lon.value()
@@ -317,6 +335,12 @@ class FacilityDialog(ResizableDialog):
         self.setting.setCurrentIndex(self.setting.findData(self._suggested))
 
     def _accept(self) -> None:
+        if not inputs_ok(self):
+            return
+        if not self.lat.value() or not self.lon.value():
+            QMessageBox.warning(self, self.windowTitle(), tr("fd_no_place"))
+            (self.lon if self.lat.value() else self.lat).setFocus()
+            return
         for r in range(self.table.rowCount()):
             name = self.table.cellWidget(r, 0).currentText()
             if name not in NUCLIDES:
@@ -331,6 +355,11 @@ class FacilityDialog(ResizableDialog):
                 key, _, detail = error.partition(":")
                 lines.append(tr(f"xlsx_err_{key}", detail=detail))
             QMessageBox.warning(self, self.windowTitle(), "\n".join(lines))
+            return
+        if not fac.city and (self.fac.city or not self.fac.id) and QMessageBox.question(
+                self, self.windowTitle(), tr("fd_no_city"), QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No) != QMessageBox.Yes:
+            self.city.setFocus()
             return
         if warnings:
             QMessageBox.warning(self, self.windowTitle(), tr("coords_review"))

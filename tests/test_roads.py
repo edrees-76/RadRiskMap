@@ -1,4 +1,7 @@
 import math
+import random
+
+import numpy as np
 
 from radriskmap.geo import haversine_m
 from radriskmap.geo.roads import Route, bearing_name, nearest_responders, network
@@ -91,7 +94,8 @@ def test_one_bounded_search_gives_the_same_nearest_responders_as_full_searches()
     for lat, lon in pts:
         got = nearest_responders.__wrapped__(float(lat), float(lon))
         for t in RESPONDERS:
-            places = [(i, idx.lat[i], idx.lon[i]) for i in np.nonzero(idx.kind == idx.types.index(t))[0]]
+            named = (idx.kind == idx.types.index(t)) & idx.named  # nobody is sent to a place without a name
+            places = [(i, idx.lat[i], idx.lon[i]) for i in np.nonzero(named)[0]]
             ref = _nearest_full_search(float(lat), float(lon), places)
             if ref is None:
                 assert t not in got
@@ -99,3 +103,13 @@ def test_one_bounded_search_gives_the_same_nearest_responders_as_full_searches()
             site, route = got[t]
             assert site == idx.site(int(ref[0]))
             assert math.isclose(route.metres, ref[1], rel_tol=0, abs_tol=1e-6)
+
+
+def test_nearest_junction_is_the_one_found_by_measuring_all_of_them():
+    """Only a strip of the network is measured; the result must be that of the whole of it."""
+    net, r = network(), random.Random(7)
+    places = [TRIPOLI, BENGHAZI, (24.18, 23.31), (20.0, 24.5), (33.5, 9.0)]  # the last ones far from a road
+    places += [(r.uniform(20, 33.5), r.uniform(9, 25.5)) for _ in range(60)]
+    for lat, lon in places:
+        metres = net._dist(lat, lon, net.node_lat, net.node_lon)
+        assert net.nearest_node(lat, lon) == (int(np.argmin(metres)), float(metres.min()))

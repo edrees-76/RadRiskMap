@@ -12,7 +12,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMessageBox
 
-from .i18n import language, tr
+from .i18n import language, shown_path, tr
 
 MANUAL_FILES = {"ar": "RadRiskMap_User_Manual_AR.pdf", "en": "RadRiskMap_User_Manual_EN.pdf"}
 
@@ -33,9 +33,9 @@ def manual_path(lang: str | None = None) -> Path:
 def open_manual(lang: str | None = None, parent=None) -> bool:
     path = manual_path(lang)
     if not path.is_file():
-        QMessageBox.warning(parent, tr("act_manual"), tr("err_manual_missing", path=path))
+        QMessageBox.warning(parent, tr("act_manual"), tr("err_manual_missing", path=shown_path(path)))
         return False
     if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
-        QMessageBox.warning(parent, tr("act_manual"), tr("err_manual_open", path=path))
+        QMessageBox.warning(parent, tr("act_manual"), tr("err_manual_open", path=shown_path(path)))
         return False
     return True

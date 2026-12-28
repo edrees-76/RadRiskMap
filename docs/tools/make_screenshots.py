@@ -1,6 +1,7 @@
 """Generate the user-manual screenshots (docs/images/{ar,en}/) offscreen from the demo data.
 
-    python docs/tools/make_screenshots.py [ar|en ...]
+    python docs/tools/make_screenshots.py [ar|en ...]            # the pictures
+    python docs/tools/make_screenshots.py --samples [ar|en ...]  # docs/samples: the reports and Excel templates
 
 Everything runs on a throw-away encrypted database and throw-away settings in a temporary
 folder: the user's real databases, backups and settings are never touched.
@@ -58,7 +59,8 @@ def save(widget, lang: str, name: str) -> None:
     print("  ", out.relative_to(ROOT))
 
 
-def shoot(lang: str) -> None:
+def demo_session(lang: str) -> tuple[Session, QSettings, Path]:
+    """A new database with an administrator, an analyst and a viewer, in ``lang``."""
     from radriskmap.gui import theme
     theme.set_choice("light")
     theme.apply(app)
@@ -78,8 +80,37 @@ def shoot(lang: str) -> None:
     db.log("user_add", "omar", "viewer")
     db.set_setting("backup_policy", BackupPolicy("weekly", str(folder / "backups"), 10).to_json())
     make_backup(path, folder / "backups")
-    session = Session(store, db, admin)
-    settings = QSettings(str(folder / "s.ini"), QSettings.IniFormat)
+    return Session(store, db, admin), QSettings(str(folder / "s.ini"), QSettings.IniFormat), path
+
+
+def demo_window(session: Session, settings: QSettings, lang: str) -> MainWindow:
+    w = MainWindow(session, settings)
+    w.resize(1500, 860)
+    w.show()
+    w.db.save_many(demo_facilities(i18n.tr("demo_suffix"), lang == "ar"), "demo_load")
+    w.refresh()
+    pump()
+    return w
+
+
+def make_samples(lang: str) -> None:
+    """The full report of the demo facilities and an empty Excel template: the installer's Samples folder."""
+    from radriskmap.excel_io import write_workbook
+    from radriskmap.gui.report import Report, save_pdf
+    session, settings, _ = demo_session(lang)
+    w = demo_window(session, settings, lang)
+    folder = ROOT / "docs" / "samples"
+    save_pdf(folder / f"report_{lang}.pdf", Report.of(w, full=True, decimals=2))
+    write_workbook(folder / f"template_{lang}.xlsx", [], lang, template=True)
+    print("   docs/samples:", lang)
+    w._closing_for = "rebuild"
+    w.close()
+
+
+def shoot(lang: str) -> None:
+    from radriskmap.gui import theme
+    tr = i18n.tr
+    session, settings, path = demo_session(lang)
 
     # start-up
     if lang == "en":
@@ -98,12 +129,7 @@ def shoot(lang: str) -> None:
     login.close()
 
     # main window with the demo facilities
-    w = MainWindow(session, settings)
-    w.resize(1500, 860)
-    w.show()
-    w.db.save_many(demo_facilities(tr("demo_suffix"), lang == "ar"), "demo_load")
-    w.refresh()
-    pump()
+    w = demo_window(session, settings, lang)
     w.map.fit_country()
     first = w.items[0][0]
     w.select_facility(first.id, center=False)
@@ -159,6 +185,7 @@ def shoot(lang: str) -> None:
     save(od, lang, "overlay_dialog")
     od.close()
     w.overlays.remove(ov)
+    w.db.delete_overlay(ov.id, ov.name)
     w.map.set_overlays(w.overlays)
 
     # cordon
@@ -239,8 +266,7 @@ def shoot(lang: str) -> None:
     save(d, lang, "response_dialog")
     d.close()
     save(w.map, lang, "response_map")
-    w.map.clear_plan()
-    w.map.show_cordon(None, None)
+    w.cordon.setCurrentIndex(0)
     w.map.fit_country()
     w.map.scale(6, 6)
     w.map._view_changed()
@@ -254,6 +280,7 @@ def shoot(lang: str) -> None:
     fd.show()
     save(fd, lang, "facility_dialog")
     fd.close()
+    shoot_import(w, lang)
 
     for cls, name, size in ((UsersDialog, "users", (860, 380)), (AuditDialog, "audit", (1060, 480)),
                             (BackupDialog, "backup", (860, 560))):
@@ -294,8 +321,36 @@ def shoot(lang: str) -> None:
     theme.apply(app)
 
 
+def shoot_import(w, lang: str) -> None:
+    """The import window with one row of every kind (fictional rows)."""
+    from radriskmap.excel_io import build_facilities
+    from radriskmap.gui.import_dialog import ImportReviewDialog
+    from radriskmap.import_plan import make_plan
+    known = w.items[-1][0]
+    lab, plant = (("مختبر المعايرة (عيّنة)", "مصنع الإسمنت (عيّنة)") if lang == "ar"
+                  else ("Calibration laboratory (SAMPLE)", "Cement plant (SAMPLE)"))
+    base = {"type": "industrial", "setting": "urban", "security": "partial", "threat": "low", "incidents": "no",
+            "form": "sealed", "mobile": "no", "status": "in_use", "unit": "GBq", "ref_date": "2022-05-01"}
+    rows = [{**base, "name": name, "lat": lat, "lon": lon, "nuclide": nuclide, "activity": activity,
+             "serial": serial, **more} for name, lat, lon, nuclide, activity, serial, more in (
+        (lab, 32.85, 13.10, "Cs-137", 3.7, "S-1001", {}),
+        (lab, 32.85, 13.10, "Co-60", 0.4, "S-1002", {}),
+        (lab, 32.85, 13.10, "Cs-137", 3.7, "S-1001", {}),  # typed twice
+        (known.name, known.lat, known.lon, "Cs-137", 0.02, "S-2001", {}),
+        (plant, 32.60, 14.30, "Cs-137", "", "S-3001", {}),  # no activity
+        (plant, 32.60, 14.30, "Cs-137", 1.85, "S-3002", {"ref_date": ""}))]
+    plan = make_plan(build_facilities(list(enumerate(rows, start=2))), [f for f, _ in w.items])
+    d = ImportReviewDialog(w, i18n.tr("act_import_xlsx").replace("&", "").rstrip("."), plan, "facilities.xlsx")
+    d.resize(860, 520)
+    d.show()
+    save(d, lang, "import_review")
+    d.close()
+
+
 def shoot_new(w, lang: str, first, mob) -> None:
     """Windows added in v0.3: details, help, emergency, actions, plan, review and notes."""
+    from datetime import date, timedelta
+
     from PySide6.QtWidgets import QTabWidget
     tr = i18n.tr
     w.refresh(select_id=first.id)
@@ -358,6 +413,12 @@ def shoot_new(w, lang: str, first, mob) -> None:
     d.show()
     d.findChild(QTabWidget).setCurrentIndex(2)
     save(d, lang, "settings_plan")
+    d.findChild(QTabWidget).setCurrentIndex(3)
+    names = ("الشرطة", "الدفاع المدني", "الإسعاف") if lang == "ar" else ("Police", "Civil defence", "Ambulance")
+    for (name, number), who in zip(d.calls, names, strict=False):
+        name.setText(who)
+        number.setText("+000 00 000 0000")  # never a real number in the manual
+    save(d, lang, "settings_calls")
     d.close()
     # notes and suggestions
     from radriskmap.gui.feedback_dialogs import FeedbackDialog, FeedbackRegister
@@ -377,11 +438,18 @@ def shoot_new(w, lang: str, first, mob) -> None:
     # report page
     w.show_report()
     save(w, lang, "report_page")
+    from radriskmap.gui.export_dialog import ReportOptionsDialog
+    d = ReportOptionsDialog(w)
+    d.content.setCurrentIndex(1)
+    d.show()
+    save(d, lang, "report_options")
+    d.close()
     # quarterly review
     from radriskmap.gui.review_dialog import ReviewPage
     d = w.open_page("review", ReviewPage)
     d.attendees.setText(tr("manual_attendees"))
-    d.decisions.setPlainText(tr("manual_decisions"))
+    d.decisions.setPlainText(tr("manual_decisions", a=date.today() + timedelta(days=45),
+                                b=date.today() + timedelta(days=14)))
     save(w, lang, "review")
     d.dirty = False
     w.tabs.setCurrentWidget(w.map)
@@ -407,11 +475,12 @@ def shoot_new(w, lang: str, first, mob) -> None:
     w.tabs.setCurrentWidget(w.map)
 
 
-def main(langs) -> None:
+def main(langs, make=shoot) -> None:
     for lang in langs:
         print(lang)
-        shoot(lang)
+        make(lang)
 
 
 if __name__ == "__main__":
-    main([a for a in sys.argv[1:] if a in ("ar", "en")] or ["ar", "en"])
+    main([a for a in sys.argv[1:] if a in ("ar", "en")] or ["ar", "en"],
+         make_samples if "--samples" in sys.argv else shoot)

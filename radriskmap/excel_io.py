@@ -21,6 +21,7 @@ from .core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURC
 from .core.nuclides import NUCLIDES, UNITS
 from .core.validate import ValidationError, validate_facility
 from .gui.i18n import ENUMS, language, tr
+from .typed import plain_decimal, read_moment, unclear_number
 
 # key, English header, Arabic header, allowed values (None = free / numeric)
 # start of the note on facilities placed at their city because coordinates were missing
@@ -48,6 +49,8 @@ COLUMNS = [
     ("notes", "Notes", "ملاحظات", None),
 ]
 REQUIRED = ("name", "lat", "lon", "nuclide", "activity")
+# the columns about the source of the row; the others describe its facility
+SOURCE_FIELDS = ("nuclide", "activity", "unit", "ref_date", "form", "mobile", "serial", "status")
 _YES_NO = {"yes": ("Yes", "نعم"), "no": ("No", "لا")}
 _TRUE = {"yes", "y", "true", "1", "نعم", "x", "✓"}
 _FALSE = {"no", "n", "false", "0", "لا", ""}
@@ -89,21 +92,12 @@ def _is_sealed(raw) -> bool:
     return "seal" in n and not re.search(r"\b(un|non|not)[\s-]*seal", n)
 
 
-# "1,500" in a text cell is 1500 to some registers and 1.5 to others (decimal comma):
-# a 1000x difference in activity, so it is refused rather than guessed
-_AMBIGUOUS_COMMA = re.compile(r"\s*[+-]?[1-9]\d{0,2}(,\d{3})+\s*")  # "0,250" is only a decimal
-
-
-def _ambiguous(raw) -> bool:
-    return isinstance(raw, str) and bool(_AMBIGUOUS_COMMA.fullmatch(raw))
-
-
 def _number(raw) -> float | None:
     if isinstance(raw, bool):  # a ticked box is not a number
         return None
     if isinstance(raw, (int, float)):
         return float(raw)
-    s = str(raw or "").strip().replace(",", ".")
+    s = plain_decimal(str(raw or "")).strip()
     m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*[°º]\s*(\d+(?:\.\d+)?)?\s*['′]?\s*(\d+(?:\.\d+)?)?\s*[\"″]?\s*[NEشق]?", s)
     if m:  # degrees / minutes / seconds
         d, mi, se = (float(x) if x else 0.0 for x in m.groups())
@@ -119,13 +113,8 @@ def _date(raw) -> date | None:
         return raw.date()
     if isinstance(raw, date):
         return raw
-    s = str(raw or "").strip()
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
-        try:
-            return datetime.strptime(s, fmt).date()
-        except ValueError:
-            pass
-    return None
+    got = read_moment(str(raw or ""))
+    return got[0] if got else None
 
 
 @dataclass
@@ -136,6 +125,7 @@ class ImportResult:
     approximate: int = 0  # facilities placed at their city because coordinates were missing
     warnings: list[tuple[int, str]] = field(default_factory=list)
     assumptions: list[tuple[int, dict[str, str]]] = field(default_factory=list)
+    origin: list[tuple[int, Facility, Source]] = field(default_factory=list)  # each source and its row
 
     def review_lines(self) -> list[str]:
         return ([assumption_note(row, values) for row, values in self.assumptions]
@@ -146,10 +136,13 @@ class ImportResult:
         return sum(len(f.sources) for f in self.facilities)
 
 
-def assumption_note(row: int, values: dict[str, str]) -> str:
+def assumption_text(values: dict[str, str]) -> str:
     labels = {k: ar if language() == "ar" else en for k, en, ar, _ in COLUMNS}
-    detail = "; ".join(f"{labels[k]}={_label(v, language())}" for k, v in values.items())
-    return tr("import_assumptions", row=row, detail=detail)
+    return "; ".join(f"{labels[k]}={_label(v, language())}" for k, v in values.items())
+
+
+def assumption_note(row: int, values: dict[str, str]) -> str:
+    return tr("import_assumptions", row=row, detail=assumption_text(values))
 
 
 def _missing(value) -> bool:
@@ -235,7 +228,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             errs.append("name")
         if lat is None or lon is None:
             errs.append("coords")
-        if _ambiguous(rec.get("activity")):
+        if isinstance(rec.get("activity"), str) and unclear_number(rec["activity"]):
             act = None
             errs.append(f"activity_ambiguous:{str(rec.get('activity')).strip()}")
         elif act is None and not bare:
@@ -307,6 +300,7 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         if assumed:
             fac.notes = (fac.notes + "\n" if fac.notes else "") + assumption_note(r, assumed)
         fac.sources.extend(candidate.sources)
+        res.origin.extend((r, fac, s) for s in candidate.sources)
     res.facilities = list(groups.values())
     return res
 

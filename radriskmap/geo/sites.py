@@ -4,6 +4,8 @@
 police and fire stations of Libya, extracted from the HOT OpenStreetMap export (HDX,
 hotosm_lby_points_of_interest), © OpenStreetMap contributors, ODbL 1.0.  Polygons were reduced to
 their centre.  OpenStreetMap coverage is incomplete: a missing site is not proof of absence.
+What OpenStreetMap files as a hospital, fire station or police station is not always one: see
+``data/clean_sites.py``.
 """
 from __future__ import annotations
 
@@ -46,6 +48,7 @@ class SiteIndex:
         self.lat = np.array([r[1] for r in rows])
         self.lon = np.array([r[2] for r in rows])
         self.names = [(r[3], r[4]) for r in rows]
+        self.named = np.array([any(n) for n in self.names])
 
     def __len__(self) -> int:
         return len(self.names)
@@ -74,13 +77,20 @@ class SiteIndex:
         idx = np.nonzero((d <= radius_m) & self._mask(types))[0]
         return sorted(((self.site(i), float(d[i])) for i in idx), key=lambda x: x[1])
 
-    def nearest(self, lat: float, lon: float, type_: str) -> tuple[Site, float] | None:
-        mask = self._mask((type_,))
+    def nearest(self, lat: float, lon: float, type_: str, named: bool = True) -> tuple[Site, float] | None:
+        """The nearest place of a kind that has a name (``named=False``: that has none)."""
+        mask = self._mask((type_,)) & (self.named == named)
         if not mask.any():
             return None
         d = np.where(mask, self._dist(lat, lon), np.inf)
         i = int(np.argmin(d))
         return self.site(i), float(d[i])
+
+    def nearer_unnamed(self, lat: float, lon: float, type_: str, than_m: float) -> tuple[Site, float] | None:
+        """A place without a name, clearly (1 km) nearer than the one that has a name: worth a check,
+        but nobody can be sent there on the word of the map alone."""
+        hit = self.nearest(lat, lon, type_, named=False)
+        return hit if hit and hit[1] + 1000 <= than_m else None
 
 
 @lru_cache(maxsize=1)

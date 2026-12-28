@@ -159,9 +159,9 @@ def _wrap(body: str) -> str:
 TABLE = "<table width='100%' border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse'>"
 
 
-def _rows(head: tuple[str, str], rows: list[tuple[str, str]]) -> str:
+def _rows(head: tuple[str, str], rows: list[tuple[str, str]], table: str = TABLE) -> str:
     body = "".join(f"<tr><td>{a}</td><td align='center'><b>{b}</b></td></tr>" for a, b in rows)
-    return f"{TABLE}<tr><th>{head[0]}</th><th>{head[1]}</th></tr>{body}</table>"
+    return f"{table}<tr><th>{head[0]}</th><th>{head[1]}</th></tr>{body}</table>"
 
 
 def _signed(v: int) -> str:
@@ -197,9 +197,10 @@ def breakdown_html(fac: Facility, cfg: RiskConfig, on: date | None = None, tips:
     i = LEVELS.index(b.level)
     badge = gauge_html(b.level)
     out = (f"<h3>{t('w_title', level=level(b.level))}</h3>"
-           f"<p>{t('w_ad', ad=fmt_ad(b.ad), cat=b.category)}</p>"
+           f"<p><b>{t('m_s1')}</b></p><p>{t('w_ad', ad=fmt_ad(b.ad), cat=b.category)}</p>"
            f"<p><b>{t('m_s2')}</b></p>{_rows(head, c_rows)}<p>{t('w_kept', v=b.consequence)}</p>"
            f"<p><b>{t('m_s3')}</b></p>{_rows(head, l_rows)}<p>{t('w_kept', v=b.likelihood)}</p>"
+           f"<p><b>{t('m_s4')}</b></p>"
            f"<p>{t('w_result', c=b.consequence, l=b.likelihood, s=b.score, level=badge, range=_level_range(i, b.thresholds))}</p>")
     if tips:
         lines = []
@@ -229,12 +230,12 @@ def _examples(on: date) -> list[tuple[str, Facility]]:
     ]
 
 
-def methodology_html(cfg: RiskConfig, approval: dict | None = None, on: date | None = None) -> str:
-    on = on or date.today()
+def method_steps(cfg: RiskConfig, table: str = TABLE) -> str:
+    """The calculation in four steps, with the points in use; not yet through ``rtl_html``."""
     head = (t("m_item"), t("m_points"))
     cats = "".join(f"<tr><td align='center'><b>{n}</b></td><td>{r}</td><td>{d}</td></tr>"
                    for n, r, d in zip(range(1, 6), t("m_cat_ranges"), t("m_cat_desc"), strict=True))
-    cat_table = f"{TABLE}<tr><th>{t('m_cat')}</th><th>{t('m_ad')}</th><th>{t('m_meaning')}</th></tr>{cats}</table>"
+    cat_table = f"{table}<tr><th>{t('m_cat')}</th><th>{t('m_ad')}</th><th>{t('m_meaning')}</th></tr>{cats}</table>"
     c_rows = [(t("m_catp", v=k), str(v)) for k, v in sorted(cfg.category_consequence.items())]
     c_rows += [(t("m_setting", v=enum(k)), _signed(v)) for k, v in cfg.setting_modifier.items()]
     c_rows.append((t("m_dispersible"), _signed(cfg.dispersible_modifier)))
@@ -244,7 +245,17 @@ def methodology_html(cfg: RiskConfig, approval: dict | None = None, on: date | N
     th = (cfg.thresholds[0], cfg.thresholds[1], cfg.thresholds[2])
     lv = "".join(f"<tr><td>{_level_range(i, th)}</td><td>{gauge_html(name)}</td></tr>"
                  for i, name in enumerate(LEVELS))
-    lv_table = f"{TABLE}<tr><th>{t('m_score')}</th><th>{t('m_level')}</th></tr>{lv}</table>"
+    lv_table = f"{table}<tr><th>{t('m_score')}</th><th>{t('m_level')}</th></tr>{lv}</table>"
+    return (f"<p>{t('m_intro')}</p><h3>{t('m_s1')}</h3><p>{t('m_s1_text')}</p>{cat_table}"
+            f"<h3>{t('m_s2')}</h3><p>{t('m_s2_text')}</p>{_rows(head, c_rows, table)}"
+            f"<h3>{t('m_s3')}</h3><p>{t('m_s3_text')}</p>{_rows(head, l_rows, table)}"
+            f"<h3>{t('m_s4')}</h3>{lv_table}<p>{t('m_farmer')}</p>"
+            "<p dir='ltr' align='center'>frequency = 10<sup>(L − 6)</sup> / year &nbsp; · &nbsp; "
+            "severity = 10<sup>(C − 1)</sup></p>")
+
+
+def methodology_html(cfg: RiskConfig, approval: dict | None = None, on: date | None = None) -> str:
+    on = on or date.today()
     if approval and approval.get("ref"):
         status = t("m_approved", by=escape(approval.get("by", "")), ref=escape(approval["ref"]),
                    date=escape(approval.get("date", "")))
@@ -255,13 +266,7 @@ def methodology_html(cfg: RiskConfig, approval: dict | None = None, on: date | N
     examples = "".join(f"<h3>{t('m_example', n=i + 1)} {title}</h3>"
                        + breakdown_html(fac, cfg, on, tips=False).replace("<h3>", "<h4>").replace("</h3>", "</h4>")
                        for i, (title, fac) in enumerate(_examples(on)))
-    body = (f"<h2>{t('m_title')}</h2><p>{t('m_intro')}</p><p style='background:#fff4d6;color:#222;'>{status}</p>"
-            f"<h3>{t('m_s1')}</h3><p>{t('m_s1_text')}</p>{cat_table}"
-            f"<h3>{t('m_s2')}</h3><p>{t('m_s2_text')}</p>{_rows(head, c_rows)}"
-            f"<h3>{t('m_s3')}</h3><p>{t('m_s3_text')}</p>{_rows(head, l_rows)}"
-            f"<h3>{t('m_s4')}</h3>{lv_table}<p>{t('m_farmer')}</p>"
-            "<p dir='ltr' align='center'>frequency = 10<sup>(L − 6)</sup> / year &nbsp; · &nbsp; "
-            "severity = 10<sup>(C − 1)</sup></p>"
+    body = (f"<h2>{t('m_title')}</h2><p style='background:#fff4d6;color:#222;'>{status}</p>{method_steps(cfg)}"
             f"<h2>{t('m_examples')}</h2>{examples}<hr><p>{t('m_refs')}</p>")
     return _wrap(body)
 

@@ -21,7 +21,7 @@ def _rec(**kw):
 
 
 # ---------------------------------------------------------------- import numbers
-@pytest.mark.parametrize("text", ["1,500", "1,250,000", " 12,345 "])
+@pytest.mark.parametrize("text", ["1,500", "1,250,000", " 12,345 ", "1,500.5", "١,٥٠٠", "١،٥٠٠", "١٬٥٠٠"])
 def test_thousands_comma_activity_is_refused_not_guessed(text):
     res = excel_io.build_facilities([(2, _rec(activity=text))])
     assert res.facilities == []

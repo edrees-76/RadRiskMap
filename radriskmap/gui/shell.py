@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QLine
 from ..core.model import is_ranked
 from . import theme
 from .i18n import level, tr
+from .widgets import allow
 
 ASSETS = Path(__file__).with_name("assets")
 ICON_FONT = "Segoe MDL2 Assets"
@@ -283,10 +284,13 @@ class TopBar(QWidget):
         self.emergency.setObjectName("EmergencyButton")
         self.emergency.setIcon(icon("emergency", "on_danger", 16))
         self.emergency.setCursor(Qt.PointingHandCursor)
-        self.emergency.setToolTip(plain(report_incident.text()))
         self.emergency.clicked.connect(report_incident.trigger)
-        self.emergency.setEnabled(report_incident.isEnabled())
-        report_incident.enabledChanged.connect(self.emergency.setEnabled)
+
+        def follow() -> None:
+            allow(self.emergency, window.why_not("edit"), plain(report_incident.text()))
+
+        report_incident.changed.connect(follow)
+        follow()
         lay.addWidget(self.emergency)
         self.theme_button = QToolButton()
         self.theme_button.setObjectName("TopIcon")

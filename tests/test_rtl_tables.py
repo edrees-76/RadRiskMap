@@ -1,3 +1,7 @@
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
+
 from radriskmap.gui import i18n
 from radriskmap.gui.i18n import ltr_dates, rtl_html, rtl_tables
 
@@ -15,11 +19,26 @@ def test_rtl_html_only_in_arabic():
     old = i18n.language()
     try:
         i18n.set_language("en")
-        assert rtl_html(html) == html
+        assert rtl_html(html) == f"<div dir='ltr'>{html}</div>"
         i18n.set_language("ar")
         assert rtl_html(html) == "<div dir='rtl'><table><tr><td>b</td><td>a</td></tr></table></div>"
     finally:
         i18n.set_language(old)
+
+
+@pytest.mark.parametrize("lang, line", [("en", "مستشفى صرمان — 442 km by road"),
+                                        ("ar", "Sorman hospital — 442 كم بالطريق")])
+def test_a_line_reads_in_the_direction_of_the_language(qapp, lang, line):
+    """A name in the other script at its start turned the whole line around."""
+    old = i18n.language()
+    try:
+        i18n.set_language(lang)
+        doc = QTextDocument()
+        doc.setHtml(rtl_html(f"<p>{line}</p>"))
+    finally:
+        i18n.set_language(old)
+    [block] = [b for b in (doc.findBlockByNumber(n) for n in range(doc.blockCount())) if b.text()]
+    assert block.textDirection() == (Qt.RightToLeft if lang == "ar" else Qt.LeftToRight)
 
 
 def test_dates_isolated_in_arabic_sentences_only():

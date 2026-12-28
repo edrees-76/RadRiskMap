@@ -72,6 +72,7 @@ CAPTIONS = {
     "farmer": ("Farmer curve with every facility", "منحنى Farmer وعليه جميع المنشآت"),
     "register_import": ("Importing an external register: column matching and preview",
                         "استيراد سجل خارجي: مطابقة الأعمدة والمعاينة"),
+    "import_review": ("Checking a file before anything is imported", "مراجعة الملف قبل استيراد أي شيء"),
     "backup": ("Backup settings and backups in the folder", "إعدادات النسخ الاحتياطي والنسخ الموجودة"),
     "users": ("User management", "إدارة المستخدمين"),
     "main_dark": ("Dark mode", "الوضع الداكن"),
@@ -82,6 +83,8 @@ CAPTIONS = {
     "whatif_ranking": ("Facilities ranked by the gain of each improvement", "ترتيب المنشآت حسب فائدة كل تحسين"),
     "settings_weights": ("Assessment weights and the committee approval", "أوزان التقييم واعتماد اللجنة"),
     "settings_security": ("Security settings: automatic lock", "إعدادات الأمان: القفل التلقائي"),
+    "settings_calls": ("Telephone numbers for the incident sheet (fictional numbers)",
+                       "أرقام الاتصال التي تُطبع في ورقة الحادث (أرقام وهمية)"),
     "map_roads": ("Main roads layer", "طبقة الطرق الرئيسية"),
     "response_dialog": ("Response plan: responders by road and staging points", "خطة الاستجابة: جهات الاستجابة بالطريق ونقاط التمركز"),
     "response_map": ("Response plan on the map (wind from the west)", "خطة الاستجابة على الخريطة (رياح من الغرب)"),
@@ -102,12 +105,14 @@ CAPTIONS = {
     "note_register": ("Notes and suggestions: the administrator's answers", "الملاحظات والاقتراحات: ردود المدير"),
     "review": ("Quarterly OODA review", "المراجعة الربعية (OODA)"),
     "report_page": ("Report page: preview and what the PDF holds", "صفحة التقرير: المعاينة ومحتوى الملف"),
+    "report_options": ("Choosing what the report holds", "اختيار محتوى التقرير"),
     "incident_report": ("Reporting a lost or stolen source", "الإبلاغ عن مصدر مفقود أو مسروق"),
     "emergency": ("Emergency mode: red banner and pulsing marker", "وضع الطوارئ: الشريط الأحمر والعلامة النابضة"),
     "incidents": ("Incidents register", "سجل الحوادث"),
     "dashboard_v3": ("Dashboard with an emergency and follow-up alerts", "لوحة المتابعة مع حالة طوارئ وتنبيهات المتابعة"),
 }
-SMALL = {"create_admin", "login", "users", "export_options", "note_send", "palette"}
+SMALL = {"create_admin", "login", "users", "note_send", "palette"}
+TINY = {"export_options", "report_options"}
 
 SHORTCUTS = [
     ("Ctrl + F", "Quick search for a facility or a command", "البحث السريع عن منشأة أو أمر"),
@@ -128,7 +133,7 @@ SHORTCUTS = [
     ("Ctrl + Y", "Source history", "تاريخ المصادر"),
     ("Ctrl + W", "What-if analysis", "تحليل ماذا لو"),
     ("Ctrl + G", "Response plan (roads, staging points)", "خطة الاستجابة (الطرق ونقاط التمركز)"),
-    ("Ctrl + P", "PDF report", "تقرير PDF"),
+    ("Ctrl + P", "Save the national report as PDF", "حفظ التقرير الوطني PDF"),
     ("Ctrl + O", "Open database", "فتح قاعدة بيانات"),
     ("Ctrl + L", "Log out", "تسجيل الخروج"),
     ("Ctrl + Shift + L", "Lock now (the password is asked again)", "قفل الآن (تُطلب كلمة المرور مجدداً)"),
@@ -147,7 +152,7 @@ def _img_uri(path: Path) -> str:
 def figure(lang: str, name: str) -> str:
     p = DOCS / "images" / lang / f"{name}.png"
     cap = CAPTIONS.get(name, ("", ""))[0 if lang == "en" else 1]
-    cls = " class='small'" if name in SMALL else ""
+    cls = " class='small'" if name in SMALL else " class='tiny'" if name in TINY else ""
     return f"<figure{cls}><img src='{_img_uri(p)}' alt='{name}'><figcaption>{cap}</figcaption></figure>"
 
 

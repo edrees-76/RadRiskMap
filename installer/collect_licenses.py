@@ -63,7 +63,9 @@ Main roads of Libya
 
 Hospitals, clinics, schools, universities, police and fire stations
   (c) OpenStreetMap contributors, extracted from the Humanitarian OpenStreetMap Team export
-  hotosm_lby_points_of_interest (HDX, 2026-09-09); polygons reduced to their centre.
+  hotosm_lby_points_of_interest (HDX, 2026-09-09); polygons reduced to their centre; places whose
+  name shows that they are no hospital, fire station or police station were moved or left out
+  (radriskmap/geo/data/clean_sites.py).
   License: Open Database License (ODbL 1.0) - https://www.openstreetmap.org/copyright
   The extracted file (radriskmap/geo/data/libya_sites.json) is itself available under the ODbL.
 

@@ -16,7 +16,8 @@ from .auth_dialogs import (
 )
 from .backup_dialog import BackupDialog, load_policy
 from .idle_lock import UnlockDialog
-from .i18n import tr
+from .i18n import shown_path, tr
+from .shell import plain
 
 
 class SessionCommands:
@@ -39,7 +40,7 @@ class SessionCommands:
 
         self.cfg = load_config(session.db, self.config_path())
         self.settings.setValue("db/path", str(path))
-        self.count_label.setToolTip(tr("status_db", path=path))
+        self.count_label.setToolTip(tr("status_db", path=shown_path(path)))
         u = session.user
         self.user_label.setText(tr("status_user", name=u.display, role=role_name(u.role)))
         if hasattr(self, "top_bar"):
@@ -55,6 +56,13 @@ class SessionCommands:
 
     def can(self, permission: str) -> bool:
         return self.session is not None and self.session.can(permission)
+
+    def why_not(self, permission: str) -> str:
+        """Why this user may not do it now, or an empty string."""
+        if self.can(permission):
+            return ""
+        role_allows = self.session is not None and self.session.user.can(permission)
+        return tr("why_read_only") if role_allows else tr(f"why_{permission}")
 
     def _update_title(self) -> None:
         self.dirty_label.setText(tr("unsaved_badge") if self.session.store.dirty else "")
@@ -140,9 +148,13 @@ class SessionCommands:
         """False when the user wants to keep text that is not saved yet (quarterly review)."""
         return all(page.may_leave() for page in list(self.pages.values()))
 
-    def lock_screen(self) -> None:
-        """Hide the data and ask for the password again (automatic lock)."""
-        self.db.log("screen_lock")
+    def lock_now(self) -> None:
+        """File > Lock Now; through the automatic lock, so that it does not lock a second time."""
+        self.idle.lock(manual=True)
+
+    def lock_screen(self, manual: bool = False) -> None:
+        """Hide the data and ask for the password again."""
+        self.db.log("screen_lock", "", "manual" if manual else "auto")
         hidden = [
             w
             for w in QApplication.topLevelWidgets()  # open dialogs too
@@ -174,12 +186,16 @@ class SessionCommands:
 
     def _heartbeat(self) -> None:
         s = self.session
+        if self._closing_for is not None:
+            return  # logged out: the lock was given back, nobody took it over
         if s and not s.read_only and s.lock and not s.lock.heartbeat():
             self._go_read_only(tr("err_lock_lost"))
 
     def _apply_permissions(self) -> None:
         for a in self._guarded:
-            a.setEnabled(self.can(a.property("perm")))
+            why = self.why_not(a.property("perm"))
+            a.setToolTip(why or plain(a.text()))
+            a.setEnabled(not why)
         if hasattr(self, "a_password"):
             self.a_password.setEnabled(not self.session.read_only)
             self.a_recovery.setEnabled(not self.session.read_only)
@@ -204,7 +220,7 @@ class SessionCommands:
         if p:
             path = Path(p).with_suffix(".rrm")
             if path.exists():
-                QMessageBox.warning(self, tr("create_title"), tr("err_target_exists", path=path))
+                QMessageBox.warning(self, tr("create_title"), tr("err_target_exists", path=shown_path(path)))
                 return
             self._switch(path)
 
@@ -293,7 +309,9 @@ class SessionCommands:
 
     def _auto_backup(self) -> None:
         """Scheduled backup, checked at log-in and then every hour."""
-        if not self.session or self.session.read_only or os.environ.get("RADRISKMAP_NO_AUTOBACKUP"):
+        if self._closing_for is not None or not self.session or self.session.read_only:
+            return
+        if os.environ.get("RADRISKMAP_NO_AUTOBACKUP"):
             return  # the variable is set by test and screenshot scripts
         pol = load_policy(self.session.db)
         try:
@@ -301,7 +319,7 @@ class SessionCommands:
                 self.session.db.log("backup_auto", pol.frequency, pol.folder)
                 path = backup.make_backup(self.session.path, Path(pol.folder))
                 backup.prune(Path(pol.folder), self.session.path.stem, pol.keep)
-                self.flash(tr("backup_auto_done", path=path), 10000)
+                self.flash(tr("backup_auto_done"), 10000, tip=str(path))
         except OSError as e:
             self.flash(tr("err_backup", err=e), 15000)
 

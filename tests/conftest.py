@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import sys
 
 import pytest
 
@@ -7,6 +8,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("RADRISKMAP_NO_SPLASH", "1")
 os.environ.setdefault("RADRISKMAP_NO_AUTOBACKUP", "1")
 os.environ.setdefault("RADRISKMAP_NO_EXIT_CONFIRM", "1")
+
+
+@pytest.fixture(autouse=True)
+def no_window_outlives_its_test():
+    """With the windows of all earlier tests in memory, a change of the style sheet took minutes."""
+    yield
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    if widgets is None or widgets.QApplication.instance() is None:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+    for w in widgets.QApplication.topLevelWidgets():
+        if w.parent() is None:
+            w.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture(autouse=True)

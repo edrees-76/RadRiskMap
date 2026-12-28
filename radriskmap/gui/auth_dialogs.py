@@ -20,11 +20,12 @@ from ..secure import ROLES, AuthError, FileFormatError, SecureStore
 from ..login_state import flush_login_failures
 from ..migrations import SchemaVersionError
 from . import login_background, theme
+from .audit_text import action_name, details_text, local_time, target_text, without_marks
 from .forms import (ErrorLabel, Field, WideButtonBox, brand_head, close_button, field_grid, form_card,
                     form_layout)
-from .i18n import ltr_dates, tr
+from .i18n import counted, ltr_dates, shown_path, tr
 from .pages import muted_label, plain_table, scaled, strong
-from .widgets import PasswordEdit, ResizableDialog, cover_rect
+from .widgets import PasswordEdit, ResizableDialog, bulk_fill, cover_rect
 
 MAX_ATTEMPTS = 5
 
@@ -82,6 +83,10 @@ def reauthenticate(session: Session, password: str) -> None:
         flush_login_failures(session.store, session.db)
 
 
+def delayed_text(e: secure.LoginDelayedError) -> str:
+    return tr("err_login_delayed", wait=counted(e.seconds, "second"))
+
+
 def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | None, bool] | None:
     """(lock, read_only), or None if the user gives up.  A fresh lock held by someone else gives
     read-only access; a stale one (left by a crash) may be taken over."""
@@ -93,8 +98,8 @@ def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | Non
         return None, True
     if holder is None:
         return lk, False
-    who = tr("lock_holder", name=holder.display or holder.user, host=holder.host,
-             since=holder.since.replace("T", " "))
+    who = ltr_dates(tr("lock_holder", name=holder.display or holder.user, host=holder.host,
+                       since=holder.since.replace("T", " ")))
     if holder.stale:
         ans = QMessageBox.question(parent, tr("lock_title"), tr("lock_stale", who=who),
                                    QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
@@ -287,11 +292,15 @@ class LoginDialog(QDialog):
 
     def _login(self) -> None:
         username = self.username.currentData() or ""
+        if not self.password.text():  # nothing was tried: not a failed attempt
+            self.error.setText(tr("err_no_password"))
+            self.password.setFocus()
+            return
         try:
             self.result_session = self.store.login(username, self.password.text())
         except secure.LoginDelayedError as e:
             self.password.clear()
-            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            self.error.setText(delayed_text(e))
             return
         except secure.LoginStateError as e:
             self.error.setText(tr("err_login_state", err=e))
@@ -335,7 +344,7 @@ class LoginDialog(QDialog):
 
 
 def _create(path: Path, parent, intro_key: str, con=None) -> Session | None:
-    dlg = NewAccountDialog(tr("create_title"), tr(intro_key, path=path), parent)
+    dlg = NewAccountDialog(tr("create_title"), tr(intro_key, path=shown_path(path)), parent)
     if not dlg.exec():
         return None
     username, display, _, pw = dlg.values()
@@ -355,7 +364,7 @@ def open_session(path: Path, parent=None) -> Session | None:
     if kind == "plain":
         target = path.with_suffix(".rrm")
         if target.exists():
-            QMessageBox.warning(parent, tr("create_title"), tr("err_target_exists", path=target))
+            QMessageBox.warning(parent, tr("create_title"), tr("err_target_exists", path=shown_path(target)))
             return None
         session = _create(target, parent, "convert_intro", con=secure.import_plain(path))
         if session and QMessageBox.question(
@@ -365,7 +374,7 @@ def open_session(path: Path, parent=None) -> Session | None:
             session.db.log("db_plain_deleted", path.name)
         return session
     if kind == "unknown":
-        QMessageBox.critical(parent, tr("login_title"), tr("err_not_rrm", path=path))
+        QMessageBox.critical(parent, tr("login_title"), tr("err_not_rrm", path=shown_path(path)))
         return None
     try:
         store = SecureStore.read(path)
@@ -430,10 +439,14 @@ class ChangePasswordDialog(QDialog):
         if s.read_only:  # nothing would reach the file, yet the change would look done
             self.error.setText(tr("err_password_read_only"))
             return
+        if not self.old.text():
+            self.error.setText(tr("err_no_password"))
+            self.old.setFocus()
+            return
         try:
             reauthenticate(s, self.old.text())
         except secure.LoginDelayedError as e:
-            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            self.error.setText(delayed_text(e))
             return
         except (OSError, secure.ConcurrentModificationError) as e:
             self.error.setText(tr("err_login_state", err=e))
@@ -588,13 +601,18 @@ class AuditDialog(ResizableDialog):
         box.addWidget(self.filter)
         self.rows = session.db.audit()
         self.table = plain_table([tr(c).rstrip(":") for c in self.COLS], stretch=4)
-        self.table.setRowCount(len(self.rows))
-        for r, row in enumerate(self.rows):
-            vals = (row["ts"].replace("T", " "), row["user"], action_name(row["action"]), row["target"],
-                    row["details"])
-            for c, v in enumerate(vals):
-                self.table.setItem(r, c, QTableWidgetItem(ltr_dates(v)))
+        self.table.itemSelectionChanged.connect(self._show_whole)
+        with bulk_fill(self.table):
+            self.table.setRowCount(len(self.rows))
+            for r, row in enumerate(self.rows):
+                for c, v in enumerate(self._words(row)):
+                    self.table.setItem(r, c, QTableWidgetItem(ltr_dates(v)))
         box.addWidget(self.table, 1)
+        self.whole = muted_label()  # the selected entry's details: the table shortens long ones
+        self.whole.setTextFormat(Qt.PlainText)
+        self.whole.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.whole.hide()
+        box.addWidget(self.whole)
         lay.addWidget(card, 1)
         row = QHBoxLayout()
         exp = QPushButton(tr("btn_audit_export"))
@@ -604,6 +622,19 @@ class AuditDialog(ResizableDialog):
         row.addStretch()
         row.addWidget(close_button(self))
         lay.addLayout(row)
+
+    @staticmethod
+    def _words(row) -> tuple[str, str, str, str, str]:
+        """An entry as it is read; what is stored never changes."""
+        action, target = row["action"], row["target"]
+        return (local_time(row["ts"]), row["user"], action_name(action), target_text(action, target),
+                details_text(action, target, row["details"]))
+
+    def _show_whole(self) -> None:
+        rows = self.table.selectionModel().selectedRows()
+        text = self.table.item(rows[0].row(), 4).text() if rows else ""
+        self.whole.setText(text)
+        self.whole.setVisible(bool(text))
 
     def _apply(self, text: str) -> None:
         t = text.strip().lower()
@@ -620,13 +651,9 @@ class AuditDialog(ResizableDialog):
         with open(p, "w", newline="", encoding="utf-8-sig") as fh:
             from ..safe_cells import csv_row
             w = csv.writer(fh)
-            w.writerow(["ts", "user", "action", "target", "details"])
+            # in words first, then exactly as stored
+            w.writerow([*(tr(c).rstrip(":") for c in self.COLS), "ts", "action", "target", "details"])
             for row in self.rows:
-                w.writerow(csv_row([row["ts"], row["user"], row["action"], row["target"], row["details"]]))
+                words = [without_marks(v) for v in self._words(row)]
+                w.writerow(csv_row([*words, row["ts"], row["action"], row["target"], row["details"]]))
         self.session.db.log("audit_export", Path(p).name)
-
-
-def action_name(action: str) -> str:
-    key = f"audit_{action}"
-    text = tr(key)
-    return action if text == key else text

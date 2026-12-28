@@ -13,9 +13,9 @@ from .. import backup
 from ..backup import FREQUENCIES, BackupPolicy
 from ..secure import FileFormatError
 from .forms import Field, field_grid, form_card, form_layout
-from .i18n import ltr_dates, tr
+from .i18n import ltr_dates, shown_path, tr
 from .pages import muted_label, plain_table, scaled
-from .widgets import ResizableDialog, SpinBox
+from .widgets import ResizableDialog, SpinBox, inputs_ok
 
 SETTING_KEY = "backup_policy"
 
@@ -112,6 +112,8 @@ class BackupDialog(ResizableDialog):
             self._fill()
 
     def _save(self) -> None:
+        if not inputs_ok(self):
+            return
         pol = self._current()
         if not pol.folder:
             QMessageBox.warning(self, self.windowTitle(), tr("err_backup_folder"))
@@ -136,7 +138,7 @@ class BackupDialog(ResizableDialog):
             QMessageBox.critical(self, self.windowTitle(), tr("err_backup", err=e))
             return
         self._fill()
-        QMessageBox.information(self, self.windowTitle(), tr("backup_done", path=path))
+        QMessageBox.information(self, self.windowTitle(), tr("backup_done", path=shown_path(path)))
 
     def _restore(self) -> None:
         rows = self.table.selectionModel().selectedRows()

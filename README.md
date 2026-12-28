@@ -33,10 +33,12 @@ Methodology and roadmap: [`docs/DESIGN_ar.md`](docs/DESIGN_ar.md).
 - Cordon circles from IAEA EPR-First Responders: 30 / 100 / 300 / 400 m.
 - Farmer chart with every facility plotted.
 - Export of the ranked list to CSV, GeoJSON (ArcGIS Pro / QGIS) and KML (Google Earth).
-- Excel import / export of the register, with a bilingual template and drop-down lists.
+- Excel import / export of the register, with a bilingual template and drop-down lists. Before anything is
+  saved, the import lists new facilities, new sources of registered facilities and repeated rows.
 - Import of external registers (RAIS+ exports or any Excel / CSV) by automatic column matching, with
   flexible radionuclide spellings and approximate city locations for rows without coordinates.
-- PDF report (Arabic or English): summary, ranked list, map, Farmer chart, facility details.
+- PDF report (Arabic or English): a summary for the leadership without coordinates or serial numbers, or the
+  full report with every facility and its sources; page numbers and marking on every page.
 - Population estimates within each cordon radius and 1 / 5 km (WorldPop 2025, 100 m), a
   population-density map layer, and a suggested "surroundings" class.
 - Import of HotSpot dose / deposition contours (KML) and any KML / KMZ / GeoJSON layer, with the
@@ -71,6 +73,7 @@ and development ranges in `requirements-dev.txt` match `pyproject.toml`.
 ```bash
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
+python docs/tools/make_screenshots.py --samples  # docs/samples: report_{ar,en}.pdf, template_{ar,en}.xlsx
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
 bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.5.0.exe
 ```

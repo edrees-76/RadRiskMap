@@ -68,6 +68,8 @@ def test_add_facility_updates_ranked_list_map_and_encrypted_store(window, qtbot)
     def complete_dialog():
         dialog = next(w for w in window.window().findChildren(FacilityDialog) if w.isVisible())
         dialog.name.setText("Fictional GUI facility")
+        dialog.lat.setValue(32.4)
+        dialog.lon.setValue(15.1)
         dialog._add_row(Source("Co-60", 1, ref_date=date(2020, 1, 1)))
         qtbot.mouseClick(dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok), Qt.LeftButton)
     QTimer.singleShot(0, complete_dialog)
@@ -104,7 +106,7 @@ def test_idle_lock_hides_main_window_and_open_dialogs(window, monkeypatch):
         def exec(self):
             seen.append((not window.isVisible(), not extra.isVisible()))
     monkeypatch.setattr(session_commands, "UnlockDialog", Unlock)
-    window.idle._fire()
+    window.idle.lock()
     assert seen == [(True, True)]
     assert window.isVisible() and extra.isVisible() and not window.idle.locked
     extra.close()
@@ -262,7 +264,7 @@ def test_map_right_click_on_facility_requests_menu(window, qtbot):
 def test_facility_pdf_is_guarded_rounded_and_audited(window, qtbot, tmp_path, monkeypatch):
     import json
 
-    from radriskmap.gui import facility_details
+    from radriskmap.gui import paper
     from radriskmap.gui.facility_details import FacilityDetailsDialog
     fac = _card_facility(window)
     dialog = FacilityDetailsDialog(window, fac.id)
@@ -270,13 +272,12 @@ def test_facility_pdf_is_guarded_rounded_and_audited(window, qtbot, tmp_path, mo
     doc = dialog.document(2)
     printed = doc.toPlainText()
     assert "32.88° N, 13.19° E" in printed and "32.87654" not in printed
-    from radriskmap.gui.i18n import tr
-    assert tr("print_marking") in printed and window.session.user.username in printed
+    assert window.session.user.username in printed
     assert "32.87654" in dialog.document(None).toPlainText()
     out = tmp_path / "card.pdf"
     monkeypatch.setattr(dialog, "_ask_precision", lambda: 2)
-    monkeypatch.setattr(facility_details.QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
-    monkeypatch.setattr(facility_details.QMessageBox, "information", lambda *a, **k: None)
+    monkeypatch.setattr(paper.QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    monkeypatch.setattr(paper.QMessageBox, "information", lambda *a, **k: None)
     dialog.save_pdf()
     assert out.read_bytes().startswith(b"%PDF")
     entry = window.db.audit(1)[0]
@@ -384,6 +385,9 @@ def test_report_dialog_starts_emergency_mode(window, qtbot):
     dialog.set_location(32.7, 13.7)  # as if picked on the map
     assert not dialog.lat.isHidden() and dialog.lat.isEnabled() and dialog.lat.value() == 32.7
     dialog.accept()
+    assert not window.db.incidents(open_only=True)  # nobody said yet what happened
+    dialog.kind.button(0).setChecked(True)
+    dialog.accept()
     assert window.db.incidents(open_only=True)[0]["lat"] == 32.7
     assert not window.banner.isHidden() and "FX-9" in window.banner.label.text()
     assert window.map.incident_ids() and window.map._pulse_timer.isActive()
@@ -425,6 +429,25 @@ def test_register_and_closing_end_emergency_mode(window, qtbot, monkeypatch):
     assert window.db.incident(iid)["state"] == "found" and window.banner.isHidden()
     assert not window.map._incidents and not window.map._pulse_timer.isActive()
     assert window._find(fac.id)[0].sources[0].status == "stored"
+
+
+def test_home_page_and_filters_leave_out_a_stolen_source(window):
+    """The report and the review counted the sources held, the home page also the missing ones."""
+    figures = window.dashboard.values
+    fac, iid = _report_fictional_theft(window)
+    assert (figures["facilities"].text(), figures["sources"].text(), figures["cat12"].text()) == ("1", "0", "0")
+    window.set_quick_filter("cat12")
+    assert visible(window) == set()
+    from radriskmap.export import _row
+    from radriskmap.gui.i18n import tr
+    f, r = window._find(fac.id)
+    missing = tr("card_missing", n=1)
+    assert _row(f, r)["n_sources"] == 0
+    assert missing in window._facility_card(f.id) and missing in dict(window._card_rows(f, r))[tr("card_sources")]
+    window.db.close_incident(iid, "found", "Recovered (fictional)")
+    window.refresh()
+    assert missing not in dict(window._card_rows(*window._find(fac.id)))[tr("card_sources")]
+    assert figures["sources"].text() == "1" and visible(window) == {fac.name}
 
 
 def test_only_admins_close_incidents():
@@ -621,27 +644,30 @@ def test_quarterly_review_figures_saved_reloaded_and_printed(window, qtbot, tmp_
     assert not dlg.may_leave()  # the text stays, the session too
 
 
-def test_date_edits_read_in_order_in_the_arabic_interface(qapp):
-    from PySide6.QtCore import QDateTime
-    from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QDateTimeEdit, QLineEdit
+def test_review_offers_no_future_quarter_and_asks_before_an_empty_record(window, qtbot, monkeypatch):
+    """Found in the simulation: an empty review of a quarter a year ahead was saved without a word."""
+    from radriskmap.gui import review_dialog
+    from radriskmap.gui.review_dialog import ReviewPage
+    dlg = ReviewPage(window, today=date(2026, 5, 3))
+    qtbot.addWidget(dlg)
+    assert dlg.year.maximum() == 2026 and [dlg.quarter.itemData(i) for i in range(dlg.quarter.count())] == [1, 2]
+    dlg.year.setValue(2025)
+    dlg.quarter.setCurrentIndex(3)
+    assert dlg._period == (2025, 4)
+    dlg.year.setValue(2026)  # there is no fourth quarter yet
+    assert dlg._period == (2026, 2) and dlg.quarter.currentData() == 2
 
-    from radriskmap.gui.widgets import set_date_format
-    qapp.setLayoutDirection(Qt.RightToLeft)
-    try:
-        e = QDateTimeEdit(QDateTime.fromString("2026-11-11 11:30", "yyyy-MM-dd HH:mm"))
-        set_date_format(e, "yyyy-MM-dd HH:mm")
-        assert e.text() == "2026-11-11 11:30"  # not "30:11 11-11-2026"
-        e.show()
-        e.setFocus()
-        e.findChild(QLineEdit).setCursorPosition(0)  # the first characters read are the year
-        assert e.currentSection() == QDateTimeEdit.YearSection
-        e.setSelectedSection(QDateTimeEdit.YearSection)
-        QTest.keyClicks(e, "2027")
-        assert e.dateTime().toString("yyyy-MM-dd HH:mm") == "2027-11-11 11:30"
-        assert e.text() == "2027-11-11 11:30"
-    finally:
-        qapp.setLayoutDirection(Qt.LeftToRight)
+    asked = []
+    answer = {"is": review_dialog.QMessageBox.No}
+    monkeypatch.setattr(review_dialog.QMessageBox, "question", lambda *a: asked.append(a[2]) or answer["is"])
+    dlg.save()
+    assert asked == [review_dialog.t("empty")] and window.db.review(2026, 2) is None
+    answer["is"] = review_dialog.QMessageBox.Yes
+    dlg.save()
+    assert window.db.review(2026, 2) is not None
+    dlg.attendees.setText("Fictional committee")
+    dlg.save()
+    assert len(asked) == 2 and window.db.review(2026, 2)["attendees"] == "Fictional committee"
 
 
 def test_modern_shell_keeps_every_shortcut_and_command(window, qtbot):
@@ -882,8 +908,31 @@ def test_logout_from_the_lock_screen_leaves_the_auto_lock_stopped(window, monkey
     window._allow_leave = lambda *a, **k: True
     # what main() does on logoutRequested: the session (and its database) is closed at once
     window.logoutRequested.connect(lambda: window.session.db.close())
-    window.idle._fire()  # must not raise
+    window.idle.lock()  # must not raise
     assert window.idle.stopped and not window.idle.timer.isActive()
+
+
+def test_a_window_left_by_log_out_does_not_watch_its_lock(window, monkeypatch):
+    """Found in the simulation: half a minute after logging out, "another user took over the editing
+    lock" covered the log-in screen; nobody had, the program itself had given the lock back."""
+    from radriskmap.gui import session_commands
+
+    class GivenBack:
+        def heartbeat(self):
+            return False
+
+        def release(self):
+            pass
+
+    said = []
+    monkeypatch.setattr(session_commands.QMessageBox, "warning", lambda *a: said.append(a[2]))
+    window.session.lock = GivenBack()
+    window.logout(ask=False)
+    window._lock_timer.timeout.emit()
+    assert said == [] and not window.session.read_only
+    window._closing_for = None  # a session in use still hears about it
+    window._lock_timer.timeout.emit()
+    assert said == [session_commands.tr("err_lock_lost")] and window.session.read_only
 
 
 def test_cancelled_logout_watches_activity_again(window, qtbot):
@@ -1082,17 +1131,20 @@ def test_report_page_previews_and_follows_permissions(window, qtbot):
     window.show_report()
     app.QApplication.processEvents()
     assert page._shown is first  # nothing changed: not drawn again
-    assert page.b_save.isEnabled() == window.can("report")
-    window.session.read_only = True
+    assert window.can("export") and page.b_save.isEnabled() and window.a_report.isEnabled()
+    window.session.read_only = True  # what a viewer may do: read the report, not take it away
     window._apply_permissions()
-    assert [b.isEnabled() for b in page.exports] == [window.can("export")] * 4
+    assert window.can("report") and window.a_report_page.isEnabled()
+    assert not any(b.isEnabled() for b in (page.b_save, *page.exports)) and not window.a_report.isEnabled()
+    assert page.b_save.toolTip()
     window.session.read_only = False
     window._apply_permissions()
 
 
 def test_arabic_counts_use_the_right_word_form(monkeypatch):
-    from radriskmap.gui import plan_dialog
-    monkeypatch.setattr(plan_dialog, "is_rtl", lambda: True)
-    assert [plan_dialog.months_text(n) for n in (1, 2, 6, 12, 100)] == [
+    from radriskmap.gui import i18n
+    monkeypatch.setattr(i18n, "is_rtl", lambda: True)
+    assert [i18n.counted(n, "month") for n in (1, 2, 6, 12, 100)] == [
         "شهر", "شهرين", "6 أشهر", "12 شهراً", "100 شهر"]
-    assert [plan_dialog.days_text(n) for n in (1, 2, 10, 17, 103)] == ["يوم", "يومين", "10 أيام", "17 يوماً", "103 أيام"]
+    assert [i18n.counted(n, "day") for n in (1, 2, 10, 17, 103)] == ["يوم", "يومين", "10 أيام", "17 يوماً", "103 أيام"]
+    assert i18n.counted(2, "open_incident") == "حادثتان مفتوحتان"

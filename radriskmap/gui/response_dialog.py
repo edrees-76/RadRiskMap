@@ -4,12 +4,13 @@ staging points for responders outside the cordon, drawn on the map.
 The window is not modal, so the map stays usable behind it."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QPushButton, QTableWidget, QTableWidgetItem)
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from ..core.risk import CORDONS
-from .forms import Field, close_button, field_grid, form_card, form_layout
+from .forms import Field, FormScroll, close_button, field_grid, form_card, form_layout
 from .i18n import fmt_km, language, tr
 from .pages import heading_label, muted_label, plain_table, scaled, strong
 from .widgets import ResizableDialog
@@ -31,7 +32,10 @@ def _fill(t: QTableWidget, rows) -> None:
             if c == 0:
                 strong(it, t)
             t.setItem(r, c, it)
-    t.setMinimumHeight(min(60 + 30 * len(rows), 220))
+    # every row in view, whatever the size of the text
+    head = t.horizontalHeader()
+    head.ensurePolished()
+    t.setFixedHeight(head.sizeHint().height() + t.verticalHeader().length() + 2 * t.frameWidth())
 
 
 class ResponseDialog(ResizableDialog):
@@ -41,8 +45,13 @@ class ResponseDialog(ResizableDialog):
         self.fac = facility
         self.setWindowTitle(tr("resp_title", name=facility.name))
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.resize(scaled(980), scaled(700))
-        lay = form_layout(self, self.windowTitle())
+        self.resize(scaled(980), scaled(760))
+        outer = form_layout(self, self.windowTitle())
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+        outer.addWidget(FormScroll(body), 1)
         card, box = form_card()
         self.cordon = QComboBox()
         for k, m in CORDONS.items():
@@ -61,17 +70,17 @@ class ResponseDialog(ResizableDialog):
         box.addWidget(heading_label(tr("resp_responders")))
         self.resp = plain_table([tr("resp_col_type"), tr("resp_col_name"), tr("resp_col_road"),
                                  tr("resp_col_line")], stretch=1)
-        self.resp.setFixedHeight(scaled(3 * 40 + 52))
-        self.resp.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # never more than its three rows
+        self.resp.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # as high as its rows
         box.addWidget(self.resp)
         lay.addWidget(card)
         card, box = form_card()
         box.addWidget(heading_label(tr("resp_staging")))
         self.stage = plain_table([tr("resp_col_point"), tr("resp_col_dir"), tr("resp_col_line"), tr("resp_col_road"),
                                   tr("resp_col_wind"), tr("resp_col_coord")], stretch=5)
-        self.stage.setMinimumHeight(scaled(2 * 40 + 38))
+        self.stage.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         box.addWidget(self.stage)
-        lay.addWidget(card, 1)
+        lay.addWidget(card)
+        lay.addStretch()
         lay.addWidget(muted_label(tr("resp_note")))
 
         row = QHBoxLayout()
@@ -85,7 +94,7 @@ class ResponseDialog(ResizableDialog):
             row.addWidget(b)
         row.addStretch()
         row.addWidget(close_button(self))
-        lay.addLayout(row)
+        outer.addLayout(row)
 
         self.cordon.currentIndexChanged.connect(lambda _: self.compute(draw=True))
         self.wind.currentIndexChanged.connect(lambda _: self.compute(draw=True))
@@ -94,6 +103,7 @@ class ResponseDialog(ResizableDialog):
     def compute(self, draw: bool) -> None:
         from ..geo import haversine_m
         from ..geo.roads import nearest_responders, network
+        from ..geo.sites import RESPONDERS, index
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             f = self.fac
@@ -103,10 +113,20 @@ class ResponseDialog(ResizableDialog):
             QGuiApplication.restoreOverrideCursor()
         lang = language()
         rows = []
-        for t, (site, route) in self.responders.items():
-            road = ("≈ " if route.rough else "") + fmt_km(route.metres)
-            rows.append([tr("near_" + t), site.name(lang) or tr("unnamed"), road,
-                         fmt_km(haversine_m(f.lat, f.lon, site.lat, site.lon))])
+        for t in RESPONDERS:
+            if t in self.responders:
+                site, route = self.responders[t]
+                road = ("≈ " if route.rough else "") + fmt_km(route.metres)
+                straight = haversine_m(f.lat, f.lon, site.lat, site.lon)
+            else:  # the main roads do not lead there: the nearest in a straight line
+                hit = index().nearest(f.lat, f.lon, t)
+                if not hit:
+                    continue
+                (site, straight), road = hit, "—"
+            rows.append([tr("near_" + t), site.name(lang), road, fmt_km(straight)])
+            nearer = index().nearer_unnamed(f.lat, f.lon, t, straight)
+            if nearer:
+                rows.append(["", tr("unnamed_check"), "—", fmt_km(nearer[1])])
         _fill(self.resp, rows)
         rows = []
         for i, p in enumerate(self.points, 1):
@@ -121,6 +141,9 @@ class ResponseDialog(ResizableDialog):
 
     def show_on_map(self) -> None:
         m = self.window.map
+        chosen = self.window.cordon  # the list above the map tells which cordon is drawn
+        with QSignalBlocker(chosen):
+            chosen.setCurrentIndex(chosen.findData(self.cordon.currentData()))
         m.show_cordon(self.fac, self.cordon.currentData(), zoom=False)
         routes = [(route.path, site_color(t).name(), False) for t, (_, route) in self.responders.items()]
         routes += [(p.route.path, STAGING_COLOR, True) for p in self.points if p.route]

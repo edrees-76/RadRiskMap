@@ -5,25 +5,24 @@ A saved review keeps the figures as they were when it was saved, so it can be re
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date
 from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QTextDocument
-from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QFileDialog, QLineEdit, QMessageBox, QPlainTextEdit,
+from PySide6.QtWidgets import (QComboBox, QLineEdit, QMessageBox, QPlainTextEdit,
                                QPushButton, QTextBrowser)
 
-from .. import __version__
-from ..core.model import PENDING_ACTION, held
+from ..core.model import PENDING_ACTION, held, is_ranked
 from ..core.review import default_quarter, next_quarter, previous_quarter, quarter_bounds
 from ..core.risk import LEVEL_COLORS, LEVELS
-from . import theme
-from .facility_details import PRINT_CSS, _a4, write_pdf
-from .i18n import language, level, ltr_dates, rtl_html, tr
+from . import decisions, paper, theme
+from .decisions import DecisionList
+from .forms import field_label
+from .i18n import language, level, ltr_dates, rtl_html
 from .pages import Page, heading_label, muted_label, scaled, section
-from .widgets import SpinBox, align_text, set_date_format
+from .widgets import DateField, SpinBox, align_text, allow, inputs_ok
 
 LIST_MAX = 15  # facilities / actions listed by name in each section
 
@@ -33,11 +32,11 @@ _T = {
         "b_refresh": "Recalculate Figures", "unsaved": "Not saved yet — figures calculated on {d}.",
         "saved_by": "Saved on {ts} by {user} — figures as of {d}.",
         "committee": "Committee record", "attendees": "Attendees:", "observations": "Key observations:",
-        "decisions": "Decisions:", "followup": "Follow-up (who, by when):", "next": "Next review:",
+        "decisions": "Decisions:", "followup": "Notes on the follow-up:", "next": "Next review:",
         "b_save": "Save Review", "b_print": "Print", "b_pdf": "Save as PDF",
-        "denied": "You need the export permission to print or save the review.",
-        "save_denied": "You need the edit permission to save the review.",
-        "saved": "Review {y}-Q{q} saved.", "discard": "Discard the unsaved changes to this review?",
+        "saved": "Review {y}-Q{q} saved.",
+        "empty": "Attendees, observations, decisions and follow-up are all empty.\n\nSave the figures alone?",
+        "discard": "Discard the unsaved changes to this review?",
         "o_title": "1. Observe — what changed this quarter", "or_title": "2. Orient — the situation now",
         "d_title": "3. Decide — what needs a decision", "a_title": "4. Act — what was done",
         "item": "Item", "value": "Number",
@@ -58,13 +57,13 @@ _T = {
         "overdue_list": "Overdue corrective actions", "due_list": "Inspections due now",
         "more": "… and {n} more", "nothing": "None.",
         "proposals": "Proposed for decision",
-        "pr_due": "Schedule the {n} inspections due now (Follow-up › Suggested Inspection Plan).",
-        "pr_never": "Plan a first inspection of the {n} facilities never inspected.",
-        "pr_overdue": "Follow up the {n} overdue corrective actions with those responsible.",
-        "pr_waiting": "Verify the {n} actions reported done.",
-        "pr_incident": "Review the {n} open lost / stolen source incidents.",
+        "pr_due": "Schedule the inspections due now ({n}) (Follow-up › Suggested Inspection Plan).",
+        "pr_never": "Plan a first inspection of the facilities never inspected ({n}).",
+        "pr_overdue": "Follow up the overdue corrective actions ({n}) with those responsible.",
+        "pr_waiting": "Verify the actions reported done ({n}).",
+        "pr_incident": "Review the open lost / stolen source incidents ({n}).",
         "pr_approval": "Approve the risk weights and inspection intervals (technical committee).",
-        "pr_feedback": "Study the {n} users' notes not yet answered.",
+        "pr_feedback": "Study the users' notes not yet answered ({n}).",
         "pr_none": "No item needs a decision from the figures; record the committee's own decisions below.",
         "prev": "Decisions of the previous review ({y}-Q{q})", "prev_none": "No previous review saved.",
         "c_fac": "Facility", "c_city": "City", "c_level": "Level", "c_due": "Due", "c_why": "Why",
@@ -77,11 +76,11 @@ _T = {
         "b_refresh": "إعادة حساب الأرقام", "unsaved": "لم تُحفظ بعد — حُسبت الأرقام في {d}.",
         "saved_by": "حُفظت في {ts} بواسطة {user} — الأرقام كما كانت في {d}.",
         "committee": "محضر اللجنة", "attendees": "الحضور:", "observations": "أهم الملاحظات:",
-        "decisions": "القرارات:", "followup": "المتابعة (من، ومتى):", "next": "المراجعة القادمة:",
+        "decisions": "القرارات:", "followup": "ملاحظات المتابعة:", "next": "المراجعة القادمة:",
         "b_save": "حفظ المراجعة", "b_print": "طباعة", "b_pdf": "حفظ PDF",
-        "denied": "تحتاج صلاحية التصدير لطباعة المراجعة أو حفظها.",
-        "save_denied": "تحتاج صلاحية التعديل لحفظ المراجعة.",
-        "saved": "حُفظت مراجعة {y}-الربع {q}.", "discard": "تجاهل التعديلات غير المحفوظة على هذه المراجعة؟",
+        "saved": "حُفظت مراجعة {y}-الربع {q}.",
+        "empty": "لم يُكتب حضور ولا ملاحظات ولا قرارات ولا متابعة.\n\nهل تحفظ الأرقام وحدها؟",
+        "discard": "تجاهل التعديلات غير المحفوظة على هذه المراجعة؟",
         "o_title": "1. رصد — ما الذي تغيّر خلال الربع", "or_title": "2. توجيه — الوضع الآن",
         "d_title": "3. قرار — ما يحتاج إلى قرار", "a_title": "4. تنفيذ — ما الذي نُفّذ",
         "item": "البند", "value": "العدد",
@@ -120,8 +119,8 @@ _T = {
 
 COUNT_KEYS = ("fac_created", "fac_updated", "fac_deleted", "src_added", "src_removed", "src_status",
               "inspections", "inspected_facilities", "incidents_opened", "feedback")
+RECORD = ("attendees", "observations", "decisions", "followup")  # what the committee writes
 ACT_KEYS = ("actions_new", "actions_done", "actions_verified", "incidents_closed", "feedback_done")
-TABLE = "<table width='100%' border='1' cellspacing='0' cellpadding='3'>"
 
 
 def t(key: str, **kw) -> str:
@@ -129,43 +128,52 @@ def t(key: str, **kw) -> str:
     return v.format(**kw) if kw else v
 
 
+def register_now(window, today: date | None = None, plan=None, acts=None) -> dict:
+    """The figures of the register and of its follow-up today (review and national report)."""
+    from .actions_dialogs import is_overdue
+    from .plan_dialog import current_plan
+    from .settings_dialog import load_approval
+    today = today or date.today()
+    db, items = window.db, window.items
+    plan = current_plan(window, today) if plan is None else plan
+    acts = db.actions() if acts is None else acts
+    ranked = [(f, r) for f, r in items if is_ranked(f)]
+    appr = load_approval(db)
+    return {
+        "facilities": len(items), "sources": sum(len(held(f.sources)) for f, _ in items),
+        "unranked": len(items) - len(ranked),
+        "levels": {lv: sum(r.level == lv for _, r in ranked) for lv in LEVELS},
+        "due_now": sum(p.due <= today for p in plan), "never": sum(p.last is None for p in plan),
+        "incidents_open": len(db.incidents(open_only=True)),
+        "actions_pending": sum(a["status"] in PENDING_ACTION for a in acts),
+        "actions_overdue": sum(is_overdue(a, today) for a in acts),
+        "actions_waiting": sum(a["status"] == "done" for a in acts),
+        "feedback_open": sum(f["status"] in ("new", "review") for f in db.feedback()),
+        "approval": appr.get("ref", ""), "approval_date": appr.get("date", ""),
+    }
+
+
 def collect(window, year: int, quarter: int, today: date | None = None) -> dict:
     """The figures of a quarter (what happened in it) and of the register now."""
     from .actions_dialogs import is_overdue
     from .plan_dialog import current_plan, reasons_text
-    from .settings_dialog import load_approval
     today = today or date.today()
     db = window.db
     start, end = quarter_bounds(year, quarter)
-    items = window.items
-    ranked = [(f, r) for f, r in items if held(f.sources)]
     plan = current_plan(window, today)
     _, next_end = quarter_bounds(*next_quarter(year, quarter))
     acts = db.actions()
     overdue = [a for a in acts if is_overdue(a, today)]
     due = [p for p in plan if p.due <= today]
-    appr = load_approval(db)
     prev = db.review(*previous_quarter(year, quarter))
-    feedback_open = sum(f["status"] in ("new", "review") for f in db.feedback())
     order = {lv: i for i, lv in enumerate(reversed(LEVELS))}
-    top = sorted((x for x in ranked if x[1].level in ("very_high", "high")),
+    top = sorted((x for x in window.items if is_ranked(x[0]) and x[1].level in ("very_high", "high")),
                  key=lambda x: (order[x[1].level], -(x[1].consequence + x[1].likelihood), x[0].name))
     return {
         "year": year, "quarter": quarter, "start": start.isoformat(), "end": end.isoformat(),
         "computed": today.isoformat(),
         "counts": db.period_counts(start.isoformat(), end.isoformat()),
-        "now": {
-            "facilities": len(items), "sources": sum(len(held(f.sources)) for f, _ in items),
-            "unranked": len(items) - len(ranked),
-            "levels": {lv: sum(r.level == lv for _, r in ranked) for lv in LEVELS},
-            "due_now": len(due), "due_next": sum(p.due <= next_end for p in plan),
-            "never": sum(p.last is None for p in plan),
-            "incidents_open": len(db.incidents(open_only=True)),
-            "actions_pending": sum(a["status"] in PENDING_ACTION for a in acts), "actions_overdue": len(overdue),
-            "actions_waiting": sum(a["status"] == "done" for a in acts),
-            "feedback_open": feedback_open,
-            "approval": appr.get("ref", ""), "approval_date": appr.get("date", ""),
-        },
+        "now": {**register_now(window, today, plan, acts), "due_next": sum(p.due <= next_end for p in plan)},
         "top": [{"name": f.name, "city": f.city, "level": r.level} for f, r in top],
         "due": [{"name": p.name, "city": p.city, "due": p.due.isoformat(), "why": reasons_text(p)} for p in due],
         "overdue": [{"facility": a["facility"], "action": a["description"], "responsible": a["responsible"],
@@ -190,17 +198,16 @@ def proposals(s: dict) -> list[str]:
 
 def _pairs(rows) -> str:
     body = "".join(f"<tr><td>{escape(k)}</td><td align='center'><b>{v}</b></td></tr>" for k, v in rows)
-    return f"{TABLE}<tr><th>{t('item')}</th><th>{t('value')}</th></tr>{body}</table>"
+    return f"{paper.GRID}<tr><th>{t('item')}</th><th>{t('value')}</th></tr>{body}</table>"
 
 
 def _list(rows: list[dict], cols: tuple[tuple[str, str], ...]) -> str:
     if not rows:
         return f"<p>{t('nothing')}</p>"
-    head = "".join(f"<th>{t(c)}</th>" for _, c in cols)
-    body = "".join("<tr>" + "".join(f"<td>{escape(str(r.get(k) or '—'))}</td>" for k, _ in cols) + "</tr>"
-                   for r in rows[:LIST_MAX])
+    body = ["<tr>" + "".join(f"<td>{escape(str(r.get(k) or '—'))}</td>" for k, _ in cols) + "</tr>"
+            for r in rows[:LIST_MAX]]
     more = f"<p>{t('more', n=len(rows) - LIST_MAX)}</p>" if len(rows) > LIST_MAX else ""
-    return f"{TABLE}<tr>{head}</tr>{body}</table>{more}"
+    return paper.grid([t(c) for _, c in cols], body) + more
 
 
 def _text(s: str) -> str:
@@ -210,21 +217,21 @@ def _text(s: str) -> str:
 def figures_html(s: dict) -> str:
     """The four OODA sections prepared from the figures (``s`` from :func:`collect`)."""
     c, n = s["counts"], s["now"]
-    levels = "".join(f"<td align='center' style='background:{LEVEL_COLORS[lv]};color:#111'>"
-                     f"{escape(level(lv))}<br><b>{n['levels'][lv]}</b></td>" for lv in reversed(LEVELS))
+    levels = "".join(f"<td align='center' bgcolor='{LEVEL_COLORS[lv]}'><span style='color:#111111'>"
+                     f"{escape(level(lv))}<br><b>{n['levels'][lv]}</b></span></td>" for lv in reversed(LEVELS))
     appr = t("approved", ref=escape(n["approval"]), d=escape(n["approval_date"])) if n["approval"] \
         else t("not_approved")
     top = [{"name": x["name"], "city": x["city"], "level": level(x["level"])} for x in s["top"]]
     props = proposals(s)
     prev = s.get("previous")
-    prev_html = (f"<h4>{t('prev', y=prev['year'], q=prev['quarter'])}</h4><p>{_text(prev['decisions'])}</p>"
+    prev_html = (f"<h4>{t('prev', y=prev['year'], q=prev['quarter'])}</h4>{decisions.html(prev['decisions'])}"
                  + (f"<p>{_text(prev['followup'])}</p>" if prev["followup"].strip() else "")) if prev \
         else f"<p>{t('prev_none')}</p>"
     return (
         f"<h3>{t('o_title')}</h3>" + _pairs((t(k), c.get(k, 0)) for k in COUNT_KEYS)
         + f"<h3>{t('or_title')}</h3>"
         + _pairs(((t("facilities"), n["facilities"]), (t("sources"), n["sources"]), (t("unranked"), n["unranked"])))
-        + f"<p><b>{t('levels')}</b></p>{TABLE}<tr>{levels}</tr></table>"
+        + f"<p><b>{t('levels')}</b></p>{paper.GRID}<tr>{levels}</tr></table>"
         + f"<p><b>{t('top')}</b></p>" + _list(top, (("name", "c_fac"), ("city", "c_city"), ("level", "c_level")))
         + f"<p><b>{t('approval')}:</b> {appr}</p>"
         + f"<h3>{t('d_title')}</h3><p>"
@@ -250,7 +257,7 @@ class ReviewPage(Page):
         self.today = today or date.today()
         y, q = default_quarter(self.today)
         self.year = SpinBox()
-        self.year.setRange(2020, self.today.year + 1)
+        self.year.setRange(2020, self.today.year)
         self.year.setValue(y)
         self.year.setLayoutDirection(Qt.LeftToRight)
         self.year.setAccessibleName(t("year").rstrip(":"))
@@ -279,22 +286,21 @@ class ReviewPage(Page):
         self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.view.setAccessibleName(t("title"))
         lay.addWidget(self.view)
-        self.body.addWidget(card, 3)
+        self.body.addWidget(card, 5)
         card, lay = section()
         lay.setSpacing(4)
         lay.addWidget(heading_label(t("committee")))
         self.attendees = QLineEdit()
         self.observations = QPlainTextEdit()
-        self.decisions = QPlainTextEdit()
+        self.decisions = DecisionList()
         self.followup = QPlainTextEdit()
-        self.next_date = QDateEdit()
-        self.next_date.setCalendarPopup(True)
-        set_date_format(self.next_date)
+        self.next_date = DateField()
         for key, w in (("attendees", self.attendees), ("observations", self.observations),
                        ("decisions", self.decisions), ("followup", self.followup), ("next", self.next_date)):
-            label = muted_label(t(key).rstrip(":"))
-            label.setBuddy(w)
-            lay.addWidget(label)
+            if w is self.decisions:  # it has its label
+                lay.addWidget(w, 3)
+                continue
+            lay.addWidget(field_label(t(key), w))
             lay.addWidget(w, int(isinstance(w, QPlainTextEdit)))
             if isinstance(w, QPlainTextEdit):
                 w.setMinimumHeight(scaled(36))
@@ -303,7 +309,7 @@ class ReviewPage(Page):
         lay.addSpacing(6)
         lay.addWidget(self.b_save)
         card.setMinimumWidth(scaled(290))
-        self.body.addWidget(card, 2)
+        self.body.addWidget(card, 4)
         self._loading, self.dirty, self.saved = False, False, None
         for w in (self.attendees, self.observations, self.decisions, self.followup):
             w.textChanged.connect(self._touch)
@@ -316,16 +322,19 @@ class ReviewPage(Page):
         self.load()
 
     def _update_permissions(self) -> None:
-        self.b_save.setEnabled(self.win.can("edit"))
-        self.b_save.setToolTip("" if self.win.can("edit") else t("save_denied"))
+        allow(self.b_save, self.win.why_not("edit"))
+        locked = not self.win.can("edit")  # to read and to copy, not to write what cannot be saved
+        for w in (self.attendees, self.observations, self.decisions, self.followup, self.next_date):
+            w.setReadOnly(locked)
         for b in (self.b_print, self.b_pdf):
-            b.setEnabled(self.win.can("export"))
-            b.setToolTip("" if self.win.can("export") else t("denied"))
+            allow(b, self.win.why_not("export"))
 
     def refresh(self) -> None:
         """New figures, unless the committee's text is being written (it keeps the ones it was based on)."""
         self._update_permissions()
         self.today = self._today or date.today()
+        self.year.setMaximum(self.today.year)
+        self._fill_quarters(self._period[1])
         if not self.dirty:
             self.load()
 
@@ -359,8 +368,9 @@ class ReviewPage(Page):
         self.quarter.clear()
         for q in (1, 2, 3, 4):
             a, b = quarter_bounds(self.year.value(), q)
-            self.quarter.addItem(ltr_dates(t("q", q=q, a=a.isoformat(), b=b.isoformat())), q)
-        self.quarter.setCurrentIndex(select - 1)
+            if a <= self.today:  # there is nothing to review in a quarter that has not begun
+                self.quarter.addItem(ltr_dates(t("q", q=q, a=a.isoformat(), b=b.isoformat())), q)
+        self.quarter.setCurrentIndex(min(select, self.quarter.count()) - 1)
         self.quarter.blockSignals(False)
 
     def _touch(self) -> None:
@@ -381,7 +391,7 @@ class ReviewPage(Page):
             self._fill_quarters(self._period[1])
             return
         self._fill_quarters(wanted[1])
-        self._period = wanted
+        self._period = (self.year.value(), self.quarter.currentData())
         self.load()
 
     def load(self) -> None:
@@ -430,7 +440,7 @@ class ReviewPage(Page):
             f"h3 {{ font-family:'{theme.heading_font()}'; font-weight:800; font-size:{theme.pt(12)}; }}"
             f"th {{ color:{theme.css('text2')}; font-weight:400; }}"
             f"td, th {{ border-bottom:1px solid {theme.css('line')}; }}")
-        html = figures_html(s).replace(TABLE, "<table width='100%' cellspacing='0' cellpadding='5'>")
+        html = figures_html(s).replace(paper.GRID, "<table width='100%' cellspacing='0' cellpadding='5'>")
         self.view.setHtml(rtl_html(html))
         bar.setValue(at)
 
@@ -444,10 +454,14 @@ class ReviewPage(Page):
                 "next_date": self.next_date.date().toString("yyyy-MM-dd")}
 
     def save(self) -> None:
-        if not self.win.can("edit"):
+        if not self.win.can("edit") or not inputs_ok(self):
             return
         y, q = self._period
-        self.win.db.save_review(self.record())
+        record = self.record()
+        if not any(record[k] for k in RECORD) and QMessageBox.question(
+                self, t("title"), t("empty"), QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        self.win.db.save_review(record)
         self.saved = self.win.db.review(y, q)
         self.dirty = False
         self._show()
@@ -457,53 +471,29 @@ class ReviewPage(Page):
     def document(self) -> QTextDocument:
         y, q = self._period
         s = self.snapshot
-        user = self.win.session.user
-        by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
         rec = self.record()
         committee = (f"<h3>{t('committee')}</h3>"
-                     + "".join(f"<p><b>{t(k)}</b><br>{_text(rec[k])}</p>"
-                               for k in ("attendees", "observations", "decisions", "followup"))
+                     + "".join(f"<p><b>{t(k)}</b></p>{decisions.html(rec[k])}" if k == "decisions" else
+                               f"<p><b>{t(k)}</b><br>{_text(rec[k])}</p>" for k in RECORD)
                      + f"<p><b>{t('next')}</b> {escape(rec['next_date'])}</p><br><p>{t('sign')}</p>")
-        html = (f"<p class='mark'>{tr('print_marking')}</p>"
-                f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>"
-                f"<h2>{t('p_title', y=y, q=q)}</h2>"
-                f"<p>{t('p_period', a=s['start'], b=s['end'])} · {escape(self.state.text())}</p>"
-                + figures_html(s) + committee)
-        doc = QTextDocument()
-        doc.setDefaultStyleSheet(PRINT_CSS)
-        with theme.forced("light"):
-            doc.setHtml(f"<html><body>{rtl_html(html)}</body></html>")
-        return doc
+        return paper.document(
+            paper.head(self.win) + f"<h2>{t('p_title', y=y, q=q)}</h2>"
+            f"<p>{t('p_period', a=s['start'], b=s['end'])} · {escape(self.state.text())}</p>"
+            + figures_html(s) + committee)
 
     def _log(self, action: str, target: str) -> None:
         y, q = self._period
         self.win.db.log(action, target, f"{y}-Q{q}")
 
     def print_review(self) -> None:
-        if not self.win.can("export"):
-            return
-        doc = self.document()
-        printer = QPrinter(QPrinter.HighResolution)
-        printer.setPageLayout(_a4())
-        preview = QPrintPreviewDialog(printer, self)
-        preview.setWindowTitle(t("b_print"))
-        preview.paintRequested.connect(doc.print_)
-        if preview.exec() == QDialog.Accepted:
-            self._log("review_print", printer.printerName() or "printer")
+        if self.win.can("export"):
+            y, q = self._period
+            printer = paper.preview(self, t("b_print"), t("p_title", y=y, q=q), self.document())
+            if printer:
+                self._log("review_print", printer)
 
     def save_pdf(self, path: Path | None = None) -> None:
-        if not self.win.can("export"):
-            return
-        y, q = self._period
-        if path is None:
-            p, _ = QFileDialog.getSaveFileName(self, t("b_pdf"),
-                                               str(self.win.db.path.with_name(f"review_{y}_Q{q}.pdf")), "PDF (*.pdf)")
-            if not p:
-                return
-            path = Path(p)
-        try:
-            write_pdf(self.document(), path, t("title"))
-        except OSError as e:
-            QMessageBox.critical(self, t("b_pdf"), tr("export_failed", err=e))
-            return
-        self._log("review_pdf", path.name)
+        if self.win.can("export"):
+            y, q = self._period
+            paper.save(self, t("b_pdf"), t("p_title", y=y, q=q), self.win.db.path.with_name(f"review_{y}_Q{q}.pdf"),
+                       self.document, lambda p: self._log("review_pdf", p.name), path=path)

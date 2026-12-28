@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
 from .. import excel_io, export
 from ..demo import demo_facilities
-from .i18n import is_rtl, language, tr
+from .i18n import counted, language, shown_path, tr
+from .progress import Cancelled, Step, progress
 
 
 class DataCommands:
@@ -61,71 +64,81 @@ class DataCommands:
         self.refresh()
         self.map.fit_country()
 
-    def make_report(self) -> None:
-        p, _ = QFileDialog.getSaveFileName(
-            self,
-            tr("act_report").replace("&", "").rstrip("."),
-            str(self.db.path.with_name(f"radriskmap_report_{language()}.pdf")),
-            "PDF (*.pdf)",
-        )
+    def _write(self, title: str, name: str, filters: str, write: Callable[[Path, Step], None]) -> Path | None:
+        """Ask where, write with a progress bar, and say so when it fails or is cancelled."""
+        p, _ = QFileDialog.getSaveFileName(self, title, str(self.db.path.with_name(name)), filters)
         if not p:
-            return
-        from .report import save_pdf
-
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+            return None
+        path = Path(p)
         try:
-            from .settings_dialog import load_approval
+            with progress(self, title, tr("export_writing")) as step:
+                write(path, step)
+        except Cancelled:
+            QMessageBox.information(self, title, tr("export_cancelled"))
+            return None
+        except OSError as e:
+            QMessageBox.critical(self, title, tr("export_failed", err=e))
+            return None
+        return path
 
-            save_pdf(
-                Path(p),
-                self.items,
-                self.cfg,
-                self.db.path.name,
-                self.overlays,
-                load_approval(self.db),
-            )
-            self.db.log("report_pdf", Path(p).name, str(len(self.items)))
-        finally:
-            QApplication.restoreOverrideCursor()
-        QMessageBox.information(
-            self, tr("act_report").replace("&", "").rstrip("."), tr("rep_saved", path=p)
+    def _log_export(self, action: str, path: Path, facilities: int, decimals: int | None, **more) -> None:
+        self.db.log(action, path.name, json.dumps({
+            "facilities": facilities,
+            "coordinates": "exact" if decimals is None else "rounded",
+            "decimal_places": decimals,
+            **more,
+        }, sort_keys=True))
+
+    def make_report(self) -> None:
+        """The national report: it leaves the program, so it needs the export permission."""
+        if not self.can("export"):
+            return
+        from .export_dialog import ReportOptionsDialog
+        from .report import Report, save_pdf
+
+        options = ReportOptionsDialog(self)
+        if not options.exec():
+            return
+        full, decimals = options.full, options.coordinate_decimals
+        path = self._write(
+            options.windowTitle(),
+            f"radriskmap_{'report' if full else 'summary'}_{language()}.pdf",
+            "PDF (*.pdf)",
+            lambda p, step: save_pdf(p, Report.of(self, full, decimals if full else None), step),
         )
-
-    def _xlsx_path(self, save: bool, name: str) -> Path | None:
-        if save:
-            p, _ = QFileDialog.getSaveFileName(
-                self, tr("tb_export"), str(self.db.path.with_name(name)), "Excel (*.xlsx)"
-            )
+        if path is None:
+            return
+        if full:
+            self._log_export("report_pdf", path, len(self.items), decimals, part="full")
         else:
-            p, _ = QFileDialog.getOpenFileName(
-                self,
-                tr("act_import_xlsx").replace("&", ""),
-                str(self.db.path.parent),
-                "Excel (*.xlsx *.xlsm)",
-            )
-        return Path(p) if p else None
+            self.db.log("report_pdf", path.name, json.dumps({"facilities": len(self.items), "part": "summary"}))
+        QMessageBox.information(self, options.windowTitle(), tr("file_saved", path=shown_path(path)))
 
     def save_template(self) -> None:
-        p = self._xlsx_path(True, tr("xlsx_template_name"))
-        if p:
-            excel_io.write_workbook(p, [], language(), template=True)
-            QMessageBox.information(
-                self, tr("act_template_xlsx").replace("&", ""), tr("xlsx_template_saved", path=p)
-            )
+        title = tr("act_template_xlsx").replace("&", "").rstrip(".")
+        path = self._write(title, tr("xlsx_template_name"), "Excel (*.xlsx)",
+                           lambda p, step: excel_io.write_workbook(p, [], language(), template=True))
+        if path is not None:
+            QMessageBox.information(self, title, tr("xlsx_template_saved", path=shown_path(path)))
 
     def export_excel(self) -> None:
-        p = self._xlsx_path(True, "radriskmap_register.xlsx")
-        if p:
-            facs = [f for f, _ in self.items]
-            excel_io.write_workbook(p, facs, language())
-            self.db.log("export_xlsx", p.name, str(len(facs)))
-            QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(facs), path=p))
+        facs = [f for f, _ in self.items]
+        path = self._write(tr("tb_export"), "radriskmap_register.xlsx", "Excel (*.xlsx)",
+                           lambda p, step: excel_io.write_workbook(p, facs, language()))
+        if path is not None:
+            self.db.log("export_xlsx", path.name, str(len(facs)))
+            self._say_exported(len(facs), path)
+
+    def _say_exported(self, facilities: int, path: Path) -> None:
+        QMessageBox.information(self, tr("tb_export"),
+                                tr("exported", n=counted(facilities, "facility"), path=shown_path(path)))
 
     def import_excel(self) -> None:
-        p = self._xlsx_path(False, "")
-        if not p:
-            return
         title = tr("act_import_xlsx").replace("&", "").rstrip(".")
+        chosen, _ = QFileDialog.getOpenFileName(self, title, str(self.db.path.parent), "Excel (*.xlsx *.xlsm)")
+        if not chosen:
+            return
+        p = Path(chosen)
         try:
             res = excel_io.read_workbook(p)
         except Exception as e:  # unreadable / not an Excel file
@@ -142,51 +155,23 @@ class DataCommands:
             self._confirm_import(dlg.result, dlg.windowTitle(), "import_register", dlg.path.name)
 
     def _confirm_import(self, res, title: str, action: str, filename: str) -> None:
-        """Summary (new / skipped / rows with errors), confirmation, then one audited save."""
-        existing = {f.name.strip().lower() for f, _ in self.items}
-        new = [f for f in res.facilities if f.name.strip().lower() not in existing]
-        dup = [f.name for f in res.facilities if f.name.strip().lower() in existing]
-        lines = [
-            tr("xlsx_summary", rows=res.rows, facs=len(new), srcs=sum(len(f.sources) for f in new))
-        ]
-        lines.extend(res.review_lines())
-        if res.approximate:
-            lines.append(tr("reg_approx_note", n=res.approximate))
-        if dup:
-            lines.append(
-                tr(
-                    "xlsx_dups",
-                    n=len(dup),
-                    names="، ".join(dup[:10]) if is_rtl() else ", ".join(dup[:10]),
-                )
-            )
-        if res.errors:
-            lines.append(tr("xlsx_errors", n=len(res.errors)))
-            lines += [
-                f"  • {tr('xlsx_row', row=r)}: {self._xlsx_error(e)}" for r, e in res.errors[:25]
-            ]
-            if len(res.errors) > 25:
-                lines.append("  …")
-        if not new:
-            QMessageBox.warning(self, title, "\n".join(lines + ["", tr("xlsx_nothing")]))
+        """What the file holds, the user's choices, then one audited save."""
+        from ..import_plan import make_plan
+        from .import_dialog import ImportReviewDialog, error_text
+
+        if not res.rows:  # an empty sheet, or columns that are missing
+            why = [error_text(e) for _, e in res.errors] or [tr("xlsx_nothing")]
+            QMessageBox.warning(self, title, "\n".join(why))
             return
-        box = QMessageBox(
-            QMessageBox.Question,
-            title,
-            "\n".join(lines + ["", tr("xlsx_confirm")]),
-            QMessageBox.Yes | QMessageBox.No,
-            self,
-        )
-        if box.exec() != QMessageBox.Yes:
+        dlg = ImportReviewDialog(self, title, make_plan(res, [f for f, _ in self.items]), filename)
+        if not dlg.exec():
             return
-        self.db.save_many(new, action, filename)
+        rows = dlg.approved_rows()
+        notes = [("import_repeats", filename, ", ".join(map(str, rows)))] if rows else []
+        self.db.save_many(dlg.facilities(), action, filename, notes)
         self.refresh()
         self.map.fit_country()
-
-    @staticmethod
-    def _xlsx_error(e: str) -> str:
-        key, _, detail = e.partition(":")
-        return tr(f"xlsx_err_{key}", detail=detail)
+        QMessageBox.information(self, title, dlg.outcome())
 
     def export(self, kind: str) -> None:
         if not self.can("export"):
@@ -196,21 +181,15 @@ class DataCommands:
         if not options.exec():
             return
         filters = {"csv": "CSV (*.csv)", "geojson": "GeoJSON (*.geojson)", "kml": "KML (*.kml)"}
-        p, _ = QFileDialog.getSaveFileName(
-            self, tr("tb_export"), str(self.db.path.with_name(f"radriskmap.{kind}")), filters[kind]
+        decimals = options.coordinate_decimals
+        path = self._write(
+            tr("tb_export"),
+            f"radriskmap.{kind}",
+            filters[kind],
+            lambda p, step: getattr(export, f"to_{kind}")(self.items, p, coordinate_decimals=decimals, step=step),
         )
-        if not p:
+        if path is None:
             return
-        try:
-            getattr(export, f"to_{kind}")(
-                self.items, Path(p), coordinate_decimals=options.coordinate_decimals
-            )
-        except OSError as e:
-            QMessageBox.critical(self, tr("tb_export"), tr("export_failed", err=e))
-            return
-        self.db.log(f"export_{kind}", Path(p).name, json.dumps({
-            "facilities": len(export.ranked(self.items)),
-            "coordinates": "exact" if options.coordinate_decimals is None else "rounded",
-            "decimal_places": options.coordinate_decimals,
-        }, sort_keys=True))
-        QMessageBox.information(self, tr("tb_export"), tr("exported", n=len(export.ranked(self.items)), path=p))
+        n = len(export.ranked(self.items))
+        self._log_export(f"export_{kind}", path, n, decimals)
+        self._say_exported(n, path)

@@ -8,28 +8,16 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from datetime import datetime
-from html import escape
-from pathlib import Path
 
-from PySide6.QtCore import QMarginsF
-from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
-from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QMessageBox, QPushButton,
+from PySide6.QtGui import QTextDocument
+from PySide6.QtWidgets import (QDialogButtonBox, QPushButton,
                                QTabWidget, QTextBrowser, QVBoxLayout)
 
-from .. import __version__
-from . import theme
+from . import paper, theme
 from .export_dialog import ExportOptionsDialog
 from .help_dialogs import breakdown_html
-from .i18n import rtl_html, tr
-from .widgets import ResizableDialog
-
-PRINT_CSS = """
-body { font-family: 'Segoe UI', 'Tahoma', sans-serif; font-size: 9pt; color: #222; }
-.mark { color: #c92a2a; font-weight: bold; font-size: 11pt; }
-.small { color: #555; font-size: 8pt; }
-"""
+from .i18n import tr
+from .widgets import ResizableDialog, allow
 
 
 class FacilityDetailsDialog(ResizableDialog):
@@ -55,10 +43,8 @@ class FacilityDetailsDialog(ResizableDialog):
         box = QDialogButtonBox()
         self.print_button = QPushButton(tr("details_print"))
         self.pdf_button = QPushButton(tr("details_pdf"))
-        allowed = window.can("export")
         for b in (self.print_button, self.pdf_button):
-            b.setEnabled(allowed)
-            b.setToolTip("" if allowed else tr("details_print_denied"))
+            allow(b, window.why_not("export"))
             box.addButton(b, QDialogButtonBox.ActionRole)
         close = box.addButton(QDialogButtonBox.Close)
         close.setText(tr("btn_close"))
@@ -76,23 +62,13 @@ class FacilityDetailsDialog(ResizableDialog):
         return options.coordinate_decimals
 
     def document(self, decimals: int | None) -> QTextDocument:
-        """Printable card: official-use marking, who printed it and when, then the card."""
+        """Printable card: who printed it and when, then the card."""
         fac = self.facility
         if decimals is not None:  # rounded: the surroundings follow the printed position
             fac = dataclasses.replace(fac, lat=round(fac.lat, decimals), lon=round(fac.lon, decimals))
-        user = self.win.session.user
-        by = tr("print_by", name=escape(user.display or user.username),
-                when=datetime.now().strftime("%Y-%m-%d %H:%M"))
-        head = (f"<p class='mark'>{tr('print_marking')}</p>"
-                f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>")
-        head = rtl_html(head)
-        doc = QTextDocument()
-        doc.setDefaultStyleSheet(PRINT_CSS)
         with theme.forced("light"):  # paper keeps the light colours
             card = self.win._full_card_html(fac, width=None, decimals=decimals)
-            why = breakdown_html(fac, self.win.cfg)
-            doc.setHtml(f"<html><body>{head}{card}<hr>{why}</body></html>")
-        return doc
+            return paper.document(paper.head(self.win), f"{card}<hr>{breakdown_html(fac, self.win.cfg)}")
 
     def _log(self, action: str, target: str, decimals: int | None) -> None:
         self.win.db.log(action, target, json.dumps({
@@ -105,44 +81,14 @@ class FacilityDetailsDialog(ResizableDialog):
         decimals = self._ask_precision()
         if decimals is False:
             return
-        doc = self.document(decimals)
-        printer = QPrinter(QPrinter.HighResolution)
-        printer.setPageLayout(_a4())
-        preview = QPrintPreviewDialog(printer, self)
-        preview.setWindowTitle(tr("details_print"))
-        preview.paintRequested.connect(doc.print_)
-        if preview.exec() == QDialog.Accepted:
-            self._log("facility_print", printer.printerName() or "printer", decimals)
+        printer = paper.preview(self, tr("details_print"), self.facility.name, self.document(decimals))
+        if printer:
+            self._log("facility_print", printer, decimals)
 
     def save_pdf(self) -> None:
         decimals = self._ask_precision()
         if decimals is False:
             return
         safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in self.facility.name).strip() or "facility"
-        p, _ = QFileDialog.getSaveFileName(self, tr("details_pdf"),
-                                           str(self.win.db.path.with_name(f"{safe}.pdf")), "PDF (*.pdf)")
-        if not p:
-            return
-        try:
-            write_pdf(self.document(decimals), Path(p), self.facility.name)
-        except OSError as e:
-            QMessageBox.critical(self, tr("details_pdf"), tr("export_failed", err=e))
-            return
-        self._log("facility_pdf", Path(p).name, decimals)
-        QMessageBox.information(self, tr("details_pdf"), tr("rep_saved", path=p))
-
-
-def _a4(landscape: bool = False) -> QPageLayout:
-    return QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Landscape if landscape else QPageLayout.Portrait,
-                       QMarginsF(14, 14, 14, 14), QPageLayout.Millimeter)
-
-
-def write_pdf(doc: QTextDocument, path: Path, title: str, landscape: bool = False) -> None:
-    writer = QPdfWriter(str(path))
-    writer.setPageLayout(_a4(landscape))
-    writer.setResolution(150)
-    writer.setTitle(title)
-    writer.setCreator(f"RadRiskMap {__version__}")
-    doc.print_(writer)  # QTextDocument adds the page numbers
-    if not path.exists():
-        raise OSError(tr("details_pdf_failed"))
+        paper.save(self, tr("details_pdf"), self.facility.name, self.win.db.path.with_name(f"{safe}.pdf"),
+                   lambda: self.document(decimals), lambda p: self._log("facility_pdf", p.name, decimals))

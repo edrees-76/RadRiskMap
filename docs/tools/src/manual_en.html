@@ -48,7 +48,7 @@ must approve the assessment weights and inspection intervals before official use
   <li>To see why a facility has its level: right-click it and choose <b>Why This Level?</b></li>
   <li>To see what needs attention: press <b>Home</b> on the side bar (the dashboard). Numbers on the side bar tell you what is waiting.</li>
   <li>To reach any facility or command quickly: press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type part of its name.</li>
-  <li>To print a full report: press <kbd>Ctrl</kbd>+<kbd>P</kbd>.</li>
+  <li>To save the national report: press <kbd>Ctrl</kbd>+<kbd>P</kbd>, then choose the summary for the leadership or the full report.</li>
   <li>If you find a problem or have an idea: press <b>✉ Note / suggestion</b> at the bottom of the window.</li>
   <li>When you finish: click your name at the top of the window, then <b>Exit</b> (or <kbd>Ctrl</kbd>+<kbd>Q</kbd>), then confirm.</li>
 </ol>
@@ -99,16 +99,16 @@ and turn on backups.</div>
   <li><b>Remember me</b>: selects your name automatically next time on this computer. The password is never saved.</li>
   <li>If you make a mistake you see: "Wrong user name or password (… attempts left)."</li>
   <li>After <b>five failed attempts</b> the program makes you wait, longer with each new wrong attempt (up to 5 minutes):
-      "Too many failed attempts. Try again in … seconds." This protects accounts from guessing.</li>
+      "Too many failed attempts. Try again in …." This protects accounts from guessing.</li>
   <li>Every failed attempt is recorded in the audit log.</li>
 </ul>
 
 <h3>What are the roles, and who can do what?</h3>
 <table>
   <tr><th>Role</th><th>What it can do</th></tr>
-  <tr><td>Administrator</td><td>Everything, plus users, audit log, settings, backups, answering notes and closing incidents</td></tr>
+  <tr><td>Administrator</td><td>Everything, plus users, audit log, settings, backups, answering notes, verifying the actions done and closing incidents</td></tr>
   <tr><td>Analyst</td><td>View, add / edit / delete, import, export and reports</td></tr>
-  <tr><td>Viewer</td><td>View and reports only; other commands are disabled</td></tr>
+  <tr><td>Viewer</td><td>View only, including the previews of the report and the review. No editing, printing, saving or exporting</td></tr>
 </table>
 
 <h3>How do I change my password?</h3>
@@ -174,7 +174,8 @@ If you never set a question, ask an administrator to reset your password.</p>
   <li><b>Move the mouse</b> over a facility on the map to see the <b>facility card</b>: name, level, category, sources and last inspection.</li>
   <li><b>Double-click</b> a row in the list to edit it.</li>
   <li><b>Right-click</b> a facility (in the list or on the map) for a menu: details, why this level, zoom to it.</li>
-  <li>Buttons your role does not allow are shown <b>disabled</b> (greyed out).</li>
+  <li>A button that cannot be used now is <b>disabled</b> (greyed out). Move the mouse over it to see why, for example
+      "Changing data needs an analyst or administrator account." or "Select a row in the list first."</li>
 </ul>
 
 <h3>What do the numbers on the side bar mean?</h3>
@@ -206,6 +207,8 @@ If you never set a question, ask an administrator to reset your password.</p>
   <tr><td>Mobile</td><td>Facilities with mobile sources.</td></tr>
 </table>
 <p>The two lists and the name or city box work together: for example, show the high-risk facilities with mobile sources in Tripoli.</p>
+<p>While a filter is on, a strip above the map reminds you that the other facilities are hidden: "The list and the map show … of ….".
+Press <b>Show All</b> in it to clear the filter. The report and the exports always hold every facility, whatever the filter.</p>
 <p>You can also click a <b>figure</b> on the Home page (for example "Very High" or "Category 1–2 sources"): the program goes to the map and applies the same filter.</p>
 
 <h3>How do I fold the side bar?</h3>
@@ -227,6 +230,7 @@ The program remembers your choice.</p>
 <p>The window is redrawn at the new size, and the choice is saved on this computer.</p>
 <h3>How do I change the interface language?</h3>
 <p>Open <span class="menu">View › Language</span> and choose العربية or English.</p>
+<p>After a change of appearance, text size or language, the selected facility, the filters and the part of the map you see stay as they are.</p>
 
 <h3>Where are the commands? (the menus)</h3>
 <table class="kv">
@@ -255,6 +259,7 @@ The program remembers your choice.</p>
   <li>Add the sources (see the next task).</li>
   <li>Press <b>Save</b>.</li>
 </ol>
+<p>A facility is not saved without its latitude and longitude. If the city is empty the program asks first: "Save it without a city?"</p>
 {{IMG:facility_dialog}}
 <div class="tip"><b>Don't know the coordinates?</b> Use <span class="menu">Facilities › Pick Location on Map</span>
 (<kbd>Ctrl</kbd>+<kbd>M</kbd>) and click the facility's place on the map; the coordinates and nearest city are filled in.
@@ -265,20 +270,27 @@ The program remembers your choice.</p>
   <li>In the facility window press <b>Add Source</b>; a new row appears.</li>
   <li>Choose the <b>nuclide</b> (type a few letters to search, e.g. <code>cs</code> or <code>137</code>).</li>
   <li>Type the <b>activity</b> written on the source certificate and choose the <b>unit</b> (TBq, GBq, MBq, Ci, mCi).</li>
-  <li>Type the <b>reference date</b>: the date that activity was measured (from the certificate).</li>
+  <li>Type the <b>reference date</b>: the date that activity was measured (from the certificate). See <a href="#typing">How do I type dates and numbers?</a></li>
   <li>Choose the <b>form</b>: sealed or dispersible.</li>
   <li>Tick <b>Mobile</b> if the source is taken to work sites.</li>
   <li>Type the <b>serial number</b>.</li>
   <li>Choose the <b>status</b>: in use, stored or disused.</li>
 </ol>
-<p>The program fills in <b>A/D now</b> at once, and the <b>Live assessment</b> card at the side shows the level and score as you type, before you save.</p>
+<p>The program fills in <b>A/D now</b> at once, and the <b>Live assessment</b> card shows the level and score as you type.</p>
+<p>To remove a source: click inside its row, press <b>Remove Source</b>, then confirm. <span class="menu">Facilities › Source History</span> keeps it.</p>
 <div class="note"><b>Disused sources stay in the assessment</b>: disused or orphan sources are a prime nuclear-security concern.</div>
 <div class="note"><b>Lost or stolen source:</b> its status cannot be changed here. It appears locked with
 "Lost / stolen: changed only by closing the incident (Emergency &gt; Incidents Register)". See <a href="#emergency">Emergency</a>.</div>
 
-<h3>A facility without sources</h3>
-<p>You can save a facility with no source (for example before its sources arrive). It is <b>grey</b> on the map, its
-assessment says "No sources", and it is left out of the risk ranking.</p>
+<h3 id="typing">How do I type dates and numbers?</h3>
+<ul>
+  <li><b>Changing a field</b>: click in it once, which selects all of it, then type. To correct a single digit, click again.</li>
+  <li><b>Dates</b>: type them as you are used to: 2026-11-08 or 8/11/2026 (day, then month, then year), in the digits 123 or ١٢٣.
+      The program writes the date again as 2026-11-08: check it. You can also press the arrow inside the field and choose from the calendar.</li>
+  <li><b>Decimals</b>: 3.5, 3,5 and ٣٫٥ are the same number. So write <b>thousands</b> without a comma: 1250, not 1,250.</li>
+</ul>
+<p>If the program cannot read what you typed, it says so and stops at that field. Nothing is saved until you correct it (see the <a href="#faq">FAQ</a>).</p>
+<div class="note"><b>A facility without sources</b> can be saved (for example before its sources arrive). It is <b>grey</b> on the map and is left out of the risk ranking.</div>
 
 <h3>How do I edit or delete a facility?</h3>
 <ol class="steps">
@@ -297,14 +309,23 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
   <li>Fill in <b>one row per source</b>. Rows with the same facility name and location become one facility.</li>
   <li>Save and close the file.</li>
   <li>In the program open <span class="menu">Import / Export › Import from Excel</span> (<kbd>Ctrl</kbd>+<kbd>I</kbd>).</li>
-  <li>Choose the file.</li>
-  <li>Read the summary: facilities and sources found, and rows with errors with each row number and reason.</li>
-  <li>Press <b>Yes</b> to import.</li>
+  <li>Choose the file. A window opens in which you check what the file holds. <b>Nothing is saved before you press “Import”</b>.</li>
+  <li>Read the numbers at the top: new facilities, sources to add, rows left out and rows already registered.</li>
+  <li>Open each tab that appears, and tick what you want to import (see the table).</li>
+  <li>Press <b>Import</b>.</li>
 </ol>
+{{IMG:import_review}}
+<table class="kv">
+  <tr><td>Repeated rows</td><td>A row that repeats a source counted already: the same nuclide and serial number or, without a serial number, the same values
+      throughout. It is imported only if you tick it.</td></tr>
+  <tr><td>Facilities already registered</td><td>Their data and registered sources stay as they are. Tick a facility to add the new sources that the file has for it.</td></tr>
+  <tr><td>Rows with errors</td><td>They are not imported. The reason stands beside each row number. Correct them in the file, then import it again.</td></tr>
+  <tr><td>To review</td><td>Rows that are imported, but the program filled in missing values, or the location is close to the border. Check them.</td></tr>
+</table>
 <ul>
   <li>Required columns: facility name, latitude, longitude, nuclide and activity.</li>
   <li>Values may be in Arabic or English; coordinates in decimal degrees or degrees-minutes-seconds (e.g. <code>32°53'14"</code>).</li>
-  <li>A facility that already exists with the same name is <b>not overwritten</b>; it is skipped and listed in the summary.</li>
+  <li>A facility that is already registered is <b>never overwritten</b>. Its data is changed only in the facility window.</li>
   <li><span class="menu">Import / Export › Export Register to Excel</span> exports the register in the same format, to move it to another database.</li>
 </ul>
 
@@ -315,7 +336,8 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
   <li>Press <b>Choose File...</b> and pick the file.</li>
   <li>Check the <b>"Column in the file"</b> column; the first value of each column is shown. Correct any wrong match.</li>
   <li>If the activity heading does not contain the unit (like <code>Activity (GBq)</code>), choose the unit.</li>
-  <li>Press <b>Continue</b>, read the summary, then confirm.</li>
+  <li>Press <b>Continue</b>. The same window opens as for an import from Excel (see above).</li>
+  <li>Check the tabs, then press <b>Import</b>.</li>
 </ol>
 {{IMG:register_import}}
 <ul>
@@ -348,13 +370,14 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
   <tr><td>Latitude / Longitude Grid</td><td>Becomes finer as you zoom in.</td></tr>
   <tr><td>Main Roads</td><td>From OpenStreetMap (31,700 roads, export 2026-10).</td></tr>
   <tr><td>Population Density</td><td>WorldPop 2025 at 100 m (Libya total 7.42 million); the colour scale is in the map legend.</td></tr>
-  <tr><td>Sensitive Sites &amp; Responders</td><td>Schools and universities (blue), hospitals (purple), police (black), fire and civil defence (dark red). Shown when zoomed in.</td></tr>
+  <tr><td>Sensitive Sites &amp; Responders</td><td>Schools and universities (blue), hospitals (purple), clinics and health centres (light purple), police (black), fire and civil defence (dark red). Shown when zoomed in.</td></tr>
   <tr><td>Mobile Sources (last location)</td><td>Orange triangle at the last field location of each mobile source.</td></tr>
 </table>
 {{IMG:map_population}}
 {{IMG:sites}}
-<div class="note"><b>Note:</b> site data comes from OpenStreetMap (5,923 sites, export 2026-09) and is incomplete:
-a missing site does not mean there is none.</div>
+<div class="note"><b>Note:</b> site data comes from OpenStreetMap (5,560 sites, export 2026-09) and is incomplete:
+a missing site does not mean there is none. Places whose own name says that they are something else (such as a pharmacy, a checkpoint or a passport office)
+were taken out of the hospitals, police and fire stations, but this is not an official list.</div>
 {{IMG:map_roads}}
 
 <h3>How do I draw the cordon around a facility?</h3>
@@ -387,7 +410,9 @@ a missing site does not mean there is none.</div>
 the points the wind blows towards are left out. To clear the plan: <span class="menu">View › Clear Response Plan from Map</span>.</p>
 {{IMG:response_map}}
 <div class="warn"><b>Warning:</b> this is a planning aid. OpenStreetMap does not know closures or road conditions, and the
-distance from the site to the nearest main road is a straight line (marked ≈). The incident commander sets the real staging points.</div>
+distance from the site to the nearest main road is a straight line (marked ≈). The incident commander sets the real staging points.<br>
+<b>Check the hospital, police and fire station before you rely on them</b>: they do not come from an official list. If a nearer place has no name on the
+map, the program shows it apart as "unnamed (check it first)".</div>
 
 <h3>How do I show HotSpot contours on the map?</h3>
 <p><b>HotSpot</b> calculates the atmospheric spread of radioactive material and saves dose contours as KML.</p>
@@ -426,8 +451,8 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 </ol>
 {{IMG:export_options}}
 <ul>
-  <li>Printing needs the export permission; otherwise you see "Printing needs the export permission."</li>
-  <li>The printout is marked "For official use only", and every print is recorded in the audit log.</li>
+  <li>Printing and saving are for analysts and administrators. For a viewer the two buttons are disabled.</li>
+  <li>Every page is marked "For official use only" and numbered (such as "Page 1 of 3"), and every print is recorded in the audit log.</li>
   <li>Rounding to 0.01° means about ±1 km; it protects the exact location if the paper reaches the wrong hands.</li>
 </ul>
 
@@ -444,13 +469,18 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
   <li>Press <b>Save Inspection</b>.</li>
 </ol>
 {{IMG:inspections}}
+<ul>
+  <li><b>To remove an action</b>: click inside its row, then press <b>Remove Action</b>. The program shows its text and asks before removing it; the text stays in the audit log.</li>
+  <li>An action without text is not saved. Write what has to be done, or remove the row.</li>
+  <li>If you close the window before saving you see "What you typed in this inspection is not saved." Choose <b>Save</b>, <b>Don't Save</b> or <b>Go Back</b>.</li>
+</ul>
 <h3>What are the action statuses?</h3>
 <table>
   <tr><th>Status</th><th>Meaning</th></tr>
   <tr><td>Open</td><td>Required but not started.</td></tr>
   <tr><td>In progress</td><td>The facility is working on it.</td></tr>
   <tr><td>Done — awaiting verification</td><td>The facility says it is done.</td></tr>
-  <tr><td>Verified</td><td>An inspector confirmed it on the next visit. Only now is the action finally closed.</td></tr>
+  <tr><td>Verified</td><td>An inspector confirmed it on the next visit, and an administrator recorded it in the program. Only now is the action finally closed.</td></tr>
 </table>
 <p>An action past its due date and not done is shown <b>OVERDUE</b> in red.</p>
 
@@ -460,7 +490,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
   <li>At the top of the page choose <b>Open</b>, <b>Overdue</b>, <b>To verify</b> or <b>All</b>. The number in brackets is how many.</li>
   <li>Type a facility or city in the search box to filter.</li>
   <li>Click an action in the table: its details appear in the side panel.</li>
-  <li>In the side panel press <b>Mark In Progress</b>, <b>Mark Done</b> or <b>Mark Verified</b> to change its status.</li>
+  <li>In the side panel press <b>Mark In Progress</b>, <b>Mark Done</b> or <b>Mark Verified</b> (administrator only) to change its status.</li>
   <li>Press <b>Open Inspection</b> to see the visit that required it.</li>
   <li>Press <b>Print</b> or <b>Save PDF</b> for a paper copy (landscape).</li>
 </ol>
@@ -483,7 +513,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
   <li>Tick <b>By city</b> to plan trips.</li>
   <li>Read for each facility: last inspection, every how many months, and due date.</li>
   <li>Click a facility: the side panel shows <b>Why it is on the list</b> and its open actions. From there: <b>Open Inspections</b> and <b>Facility Details</b>.</li>
-  <li>Press <b>Show on Map</b> to see the plan's facilities ringed. To remove the rings press <b>Remove the Rings</b> above the map.</li>
+  <li>Press <b>Show on Map</b>: the map goes to the plan's facilities and rings each of them. To remove the rings press <b>Remove the Rings</b> above the map.</li>
   <li>Press <b>Print</b> or <b>Save PDF</b>.</li>
 </ol>
 {{IMG:plan}}
@@ -519,14 +549,15 @@ under your organisation's procedures, then record the incident in the program.</
 <h3>How do I report a lost or stolen source?</h3>
 <ol class="steps">
   <li>Press the red <b>Report a lost source</b> button at the top of the window (or <span class="menu">Emergency › Report a Lost or Stolen Source</span>).</li>
-  <li>Choose the <b>Facility</b>, then the <b>Source</b>.</li>
+  <li>Choose the <b>Facility</b>, then the <b>Source</b>. Both start empty, so that no other source is reported by mistake. (If you pressed <b>Report lost</b>
+      in the facility panel, the facility is already chosen.)</li>
   <li>Choose <b>What happened:</b> lost or stolen.</li>
   <li>Correct <b>Discovered on</b> if needed.</li>
   <li>Choose the <b>Last known location</b>: the facility's location, the last reported field location, or other coordinates.</li>
-  <li>For other coordinates press <b>Pick on the Map</b> and click the place (<kbd>Esc</kbd> cancels).</li>
+  <li>For other coordinates press <b>Pick on the Map</b>: the window hides so that you see the map. Click the place and the window comes back with its coordinates (<kbd>Esc</kbd> cancels).</li>
   <li>Type the <b>Location details</b>, <b>Circumstances</b> and who it was <b>Reported to</b>.</li>
   <li>Keep <b>Record that this facility has had security incidents</b> ticked if true (it raises the likelihood).</li>
-  <li>Press <b>Report and Start Emergency</b>.</li>
+  <li>Press <b>Report and Start Emergency</b>. If the button is disabled, read the line beside it: "Still to choose: …."</li>
 </ol>
 {{IMG:incident_report}}
 <h3>What happens after the report?</h3>
@@ -544,8 +575,19 @@ under your organisation's procedures, then record the incident in the program.</
   <li>Press <b>Print Sheet</b> or <b>Save as PDF</b>.</li>
   <li>Choose the coordinate precision, then <b>Continue</b>.</li>
 </ol>
-<p>The sheet holds: the source, its activity today and category, the last location, safety cordons, <b>what it may look like</b>,
-and <b>advice for the police and first responders</b> (for example: do not touch any suspicious container; keep people at least 30 m away).</p>
+<p>The first page holds the source, its activity today and category, and the last known location with a <b>small map</b>. The second page holds
+<b>advice for the police and first responders</b> (for example: do not touch any suspicious container; keep people at least 30 m away), the safety cordons,
+<b>what it may look like</b>, <b>who to call</b>, and room to sign when the sheet is <b>handed over</b>.</p>
+<p>If you round the coordinates, the circle on the map is at the rounded place too, so the sheet does not give away the exact one.</p>
+<h3 id="calls">How do I put telephone numbers on the incident sheet? (administrator)</h3>
+<ol class="steps">
+  <li>Open <span class="menu">Administration › Settings</span>.</li>
+  <li>Open the <b>Emergency</b> tab.</li>
+  <li>On each line type the <b>name</b> and the <b>telephone</b> number (such as the police, civil defence and ambulance).</li>
+  <li>Press <b>Save</b>.</li>
+</ol>
+{{IMG:settings_calls}}
+<p>Prepare these numbers before anything happens. If they are empty, the sheet has empty lines to fill in by hand.</p>
 <h3>How is an incident closed? (administrator only)</h3>
 <ol class="steps">
   <li>Press <b>Incidents</b> on the side bar (the incidents register).</li>
@@ -583,7 +625,7 @@ no longer counts. When no incident is open, the red banner disappears.</p>
   <tr><td>Methodology</td><td>The weights are not yet approved.</td></tr>
 </table>
 <h3>The register and data quality card</h3>
-<p>It shows the number of facilities and sources, the category 1–2, disused and mobile sources, and whether the weights are approved. It also shows facilities with approximate locations, facilities with assumed import values, facilities without a valid inspection
+<p>It shows the number of facilities and of the sources held (without lost and stolen ones), the category 1–2, disused and mobile sources, and whether the weights are approved. It also shows facilities with approximate locations, facilities with assumed import values, facilities without a valid inspection
 in 12 months, and sources whose reference date is very old (over 20 half-lives). The lower these numbers, the more accurate the results.</p>
 
 <h2 id="whatif">14. What-if analysis and the Farmer curve</h2>
@@ -600,20 +642,30 @@ removing disused sources), so you know where effort lowers the national risk mos
 {{IMG:whatif_ranking}}
 <h3>The Farmer curve</h3>
 <p>Shows each facility as a point: horizontal axis consequence severity, vertical axis likelihood (events per year). The coloured
-areas are the risk levels. Clicking a point selects the facility.</p>
+areas are the risk levels. Clicking a point selects the facility. Where several facilities share a place, a <b>larger circle shows how many</b>: click it to see their names, then choose one.</p>
 {{IMG:farmer}}
 
 <h2 id="reports">15. Reports and export</h2>
-<h3>How do I make a complete PDF report?</h3>
+<h3>How do I save the national report as PDF?</h3>
 <ol class="steps">
   <li>Press <b>Report</b> on the side bar. The page shows a preview of the first sections and what the file holds.</li>
-  <li>Press <b>Save Report as PDF</b> (or <kbd>Ctrl</kbd>+<kbd>P</kbd> from any page).</li>
-  <li>Choose where to save the file and its name, then <b>Save</b>.</li>
+  <li>Press <b>Save Report as PDF...</b> (or <kbd>Ctrl</kbd>+<kbd>P</kbd> from any page).</li>
+  <li>Choose the <b>content</b>: <b>Summary for the leadership</b> or <b>Full report</b> (see the table).</li>
+  <li>For the full report choose the coordinate precision: <b>Round to 0.01° (recommended)</b> or <b>Exact coordinates</b>.</li>
+  <li>Press <b>Save PDF...</b>, then choose where to save the file and its name.</li>
 </ol>
 {{IMG:report_page}}
-<p>The report holds the summary, the facility ranking, the risk map, the Farmer curve, each facility's details, the method and the
-approval status of the weights, and the "For official use only" marking. It is written in the interface language.</p>
-<div class="warn"><b>Warning:</b> the report file holds the exact locations and serial numbers, without rounding. Send it only to people entitled to see them.</div>
+{{IMG:report_options}}
+<table class="kv">
+  <tr><td>Summary for the leadership</td><td>Key numbers, the facilities with the highest risk, the map and the Farmer chart. <b>No coordinates and no serial numbers</b>.</td></tr>
+  <tr><td>Full report</td><td>The summary, then all facilities in order of risk, a section for each one with its sources and their serial numbers, the method and the approval of the weights.</td></tr>
+</table>
+<ul>
+  <li>Every page is marked "For official use only" and numbered. The report is written in the interface language.</li>
+  <li>A <b>progress bar</b> appears while it is saved. Press <b>Cancel</b> to stop: no new file is written, and the old file stays as it was.</li>
+  <li>Saving the report is for analysts and administrators. A viewer sees the page and its preview only.</li>
+</ul>
+<div class="warn"><b>Warning:</b> the report file is not encrypted, and the full report holds the serial numbers of all sources. Send it only to people entitled to see it.</div>
 <h3>How do I export data to other programs?</h3>
 <ol class="steps">
   <li>Press <b>Report</b> on the side bar and look at <b>Export the data</b> (or open the <span class="menu">Import / Export</span> menu).</li>
@@ -636,13 +688,14 @@ steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its 
 <h3>How do I prepare the quarterly review?</h3>
 <ol class="steps">
   <li>Press <b>Review</b> on the side bar.</li>
-  <li>Choose the year and quarter at the top of the page (the program proposes the quarter to review).</li>
+  <li>Choose the year and quarter at the top of the page. The program proposes the quarter to review, and does not offer one that has not begun.</li>
   <li>Read the four parts:
     <b>1. Observe</b> what changed this quarter,
     <b>2. Orient</b> the situation now,
     <b>3. Decide</b> what needs a decision, with <b>Proposed for decision</b>,
     <b>4. Act</b> what was done and the previous review's decisions.</li>
-  <li>In the <b>Committee record</b> type the attendees, key observations, decisions, follow-up (who, by when) and the next review date.</li>
+  <li>In the <b>Committee record</b> type the attendees, key observations, notes on the follow-up and the date of the next review.</li>
+  <li>Write each decision on a line of the <b>Decisions</b> table, with who is <b>responsible</b> and when it is <b>due</b>. <kbd>Enter</kbd> takes you to the next one.</li>
   <li>Press <b>Save Review</b>.</li>
   <li>Press <b>Save as PDF</b> or <b>Print</b> for signature.</li>
 </ol>
@@ -650,7 +703,8 @@ steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its 
 <ul>
   <li>Saving freezes the figures as they were that day. Press <b>Recalculate Figures</b> to update them before saving.</li>
   <li>One review is kept per quarter; opening it later shows it as saved, and the record can be edited.</li>
-  <li>If you go to another page without saving it asks "Discard the unsaved changes to this review?".</li>
+  <li>You can go to another page and come back: what you typed is still there, but it is not saved yet. If you choose another quarter or leave the program
+      before saving, it asks "Discard the unsaved changes to this review?"</li>
 </ul>
 
 <h2 id="notes">17. Notes and suggestions</h2>
@@ -794,7 +848,7 @@ password (old accounts not logged in since the upgrade), set one with <b>Reset P
 
 <h3>How do I review the audit log and check it is intact?</h3>
 <ol class="steps">
-  <li>Open <span class="menu">Administration › Audit Log</span> to see who did what and when. You can filter and export to CSV.</li>
+  <li>Open <span class="menu">Administration › Audit Log</span> to see who did what and when, with the old and the new value. You can filter and export to CSV.</li>
   <li>To check that nobody tampered with the log: <span class="menu">Administration › Verify audit log</span>.</li>
   <li>If it is intact you see: "The audit hash chain is intact."</li>
   <li>Otherwise: "The audit chain is broken at row … (or a missing row at that position)." Tell your information-security officer at once.</li>
@@ -808,6 +862,7 @@ backups, incidents, notes and reviews.</p>
   <tr><td>Assessment Weights</td><td>Weights, thresholds and their approval (<a href="#weights">see above</a>).</td></tr>
   <tr><td>Inspection Plan</td><td>Inspection intervals by level and the cases that shorten them (<a href="#plan">chapter 11</a>).</td></tr>
   <tr><td>Security</td><td>Auto-lock time (15 minutes by default; 0 = never).</td></tr>
+  <tr><td>Emergency</td><td>The telephone numbers printed on the incident sheet (<a href="#calls">chapter 12</a>).</td></tr>
 </table>
 {{IMG:settings_security}}
 
@@ -842,7 +897,7 @@ backups, incidents, notes and reviews.</p>
 <ul>
   <li>The first to open it reserves it for editing.</li>
   <li>The next person sees "This database is open for editing by: …" and can press <b>Open Read-Only</b>.</li>
-  <li>In <b>read-only</b> mode you see everything and can print reports, but no change is saved, and "READ-ONLY" shows in the title bar.</li>
+  <li>In <b>read-only</b> mode you see everything, but you cannot change, print or export anything, and "READ-ONLY" shows in the title bar.</li>
   <li>If the holder's computer stops without closing the program, the reservation ends after two minutes.</li>
 </ul>
 <div class="warn"><b>Important when upgrading:</b> this version updates the database structure. Once opened with it, older versions
@@ -899,7 +954,7 @@ and press <b>Unlock</b>.</p>
 <h2 id="faq">23. FAQ and troubleshooting</h2>
 <h4>"Wrong user name or password (… attempts left)."</h4>
 <p>Check the keyboard language and Caps Lock, and use the eye button to see what you typed.</p>
-<h4>"Too many failed attempts. Try again in … seconds."</h4>
+<h4>"Too many failed attempts. Try again in …."</h4>
 <p>Wait for the time shown, then try once, calmly. If you forgot your password, see <a href="#recovery">the recovery question</a>.</p>
 <h4>"Demo data can only be loaded into an empty database…"</h4>
 <p>This is on purpose, so that fictional facilities never mix with the real register. For training, create a new database with <span class="menu">File › New Database</span>, then <span class="menu">Administration › Load Demo Data</span>.</p>
@@ -921,8 +976,16 @@ the reservation ends after two minutes.</p>
 <p>Your last change was not saved, so as not to overwrite someone else's work. Log out, open the database again, and repeat the change.</p>
 <h4>"The database could not be saved: …"</h4>
 <p>Check the connection to the network folder or the free disk space, then repeat the change.</p>
-<h4>"Printing needs the export permission."</h4>
-<p>Your role does not allow printing or export. Ask the administrator if your work needs it.</p>
+<h4>"Printing, saving and exporting need an analyst or administrator account."</h4>
+<p>The "viewer" role does not allow this. Ask the administrator to change your role if your work needs it.</p>
+<h4>"The program cannot read the date “…”. Write it like this: …"</h4>
+<p>Type the date like 2026-11-08, or choose it from the calendar. See <a href="#typing">How do I type dates and numbers?</a></p>
+<h4>"“…” cannot be used here: write a number from … to …."</h4>
+<p>The number is larger or smaller than the field allows, so the program put the previous one back. Type the right number, then save.</p>
+<h4>"“…” can be read in two ways, because a comma may separate thousands or decimals."</h4>
+<p>1,250 can mean one thousand two hundred and fifty, or one and a quarter. Write 1250 or 1.25, then save.</p>
+<h4>I do not see all facilities in the list or on the map.</h4>
+<p>A filter is on. Press <b>Show All</b> in the strip above the map. See <a href="#chips">Quick filters</a>.</p>
 <h4>"Only an administrator can close an incident."</h4>
 <p>Ask the administrator to close the incident once the source is found or written off.</p>
 <h4>"The location is outside Libya's area (lat 19–34 °N, lon 9–26 °E)."</h4>

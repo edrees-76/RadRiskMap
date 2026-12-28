@@ -11,20 +11,17 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QTextDocument
-from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QHBoxLayout, QLabel, QMessageBox,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
                                QPlainTextEdit, QPushButton, QSplitter, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from .. import __version__
 from ..db import FEEDBACK_KIND, FEEDBACK_STATUS
-from . import risk_gauge, theme
-from .facility_details import PRINT_CSS, _a4, write_pdf
+from . import paper, risk_gauge, theme
 from .forms import Field, close_button, field_grid, form_card, form_layout
-from .i18n import language, rtl_html, tr
+from .i18n import counted, language, rtl_html, tr
 from .pages import heading_label, muted_label, plain_table, scaled, strong
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, allow
 
 AREAS = ("map", "list", "entry", "import", "inspections", "actions", "plan", "emergency", "reports",
          "users", "help", "other")
@@ -54,9 +51,8 @@ _T = {
         "p_high": "important",
         "answer": "Answer", "status": "Status:", "response": "Answer to the user:", "b_save": "Save Answer",
         "saved": "Answer saved.", "context": "Context: {c}", "none": "No notes.",
-        "count": "{n} notes · {new} new · {review} under review",
+        "count": "{n} · {new} new · {review} under review",
         "b_print": "Print", "b_pdf": "Save as PDF",
-        "denied": "You need the export permission to print or save the notes.",
         "p_title": "Notes and suggestions — {what}", "p_date": "Printed on {d}",
     },
     "ar": {
@@ -82,9 +78,8 @@ _T = {
         "p_high": "مهمة",
         "answer": "الرد", "status": "الحالة:", "response": "الرد على المستخدم:", "b_save": "حفظ الرد",
         "saved": "حُفظ الرد.", "context": "السياق: {c}", "none": "لا توجد ملاحظات.",
-        "count": "{n} ملاحظة · {new} جديدة · {review} قيد الدراسة",
+        "count": "{n} · الجديدة: {new} · قيد الدراسة: {review}",
         "b_print": "طباعة", "b_pdf": "حفظ PDF",
-        "denied": "تحتاج صلاحية التصدير لطباعة الملاحظات أو حفظها.",
         "p_title": "الملاحظات والاقتراحات — {what}", "p_date": "طُبعت في {d}",
     },
 }
@@ -250,8 +245,7 @@ class FeedbackRegister(ResizableDialog):
         self.b_print.clicked.connect(self.print_notes)
         self.b_pdf.clicked.connect(lambda: self.save_pdf())
         for b in (self.b_print, self.b_pdf):
-            b.setEnabled(window.can("export"))
-            b.setToolTip("" if window.can("export") else t("denied"))
+            allow(b, window.why_not("export"))
             b.setVisible(self.admin)
             b.setAutoDefault(False)
             row.addWidget(b)
@@ -282,7 +276,7 @@ class FeedbackRegister(ResizableDialog):
                 if c == 3 and f["priority"] == "high":
                     it.setForeground(QBrush(theme.color("error")))
                 self.table.setItem(r, c, it)
-        self.count.setText(t("count", n=len(everything), new=sum(f["status"] == "new" for f in everything),
+        self.count.setText(t("count", n=counted(len(everything), "note"), new=sum(f["status"] == "new" for f in everything),
                              review=sum(f["status"] == "review" for f in everything)))
         target = next((i for i, f in enumerate(self.rows) if f["id"] == keep), 0 if self.rows else -1)
         if target >= 0:
@@ -295,7 +289,9 @@ class FeedbackRegister(ResizableDialog):
 
     def _show_current(self) -> None:
         f = self.current()
-        self.box.setEnabled(f is not None and self.admin and not self.win.session.read_only)
+        self.box.setVisible(f is not None and self.admin)
+        self.box.setEnabled(not self.win.session.read_only)
+        self.b_save.setToolTip(self.win.why_not("users"))
         if f is None:
             self.full.setText(t("none"))
             self.response.clear()
@@ -321,9 +317,6 @@ class FeedbackRegister(ResizableDialog):
 
     # ---- printing (export permission and audit)
     def document(self) -> QTextDocument:
-        user = self.win.session.user
-        by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
-        head = "".join(f"<th>{t(c)}</th>" for c in self.COLS)
         body = []
         for f in self.rows:
             vals = (ref(f["id"]), f["ts"][:10], escape(f["user"]), escape(kind_text(f)), escape(area_text(f["area"])),
@@ -332,45 +325,21 @@ class FeedbackRegister(ResizableDialog):
                     t(f"st_{f['status']}"), escape(f["response"]).replace("\n", "<br>"))
             body.append("<tr>" + "".join(f"<td{' nowrap' if c in (0, 1) else ''}>{v}</td>"
                                          for c, v in enumerate(vals)) + "</tr>")
-        html = (f"<p class='mark'>{tr('print_marking')}</p>"
-                f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>"
-                f"<h2>{t('p_title', what=escape(self.view.currentText()))}</h2>"
-                f"<p>{t('p_date', d=datetime.now().date().isoformat())}<br>{escape(self.count.text())}</p>"
-                f"<table width='100%' border='1' cellspacing='0' cellpadding='3'><tr>{head}</tr>{''.join(body)}"
-                "</table>")
-        doc = QTextDocument()
-        doc.setDefaultStyleSheet(PRINT_CSS)
-        with theme.forced("light"):
-            doc.setHtml(f"<html><body>{rtl_html(html)}</body></html>")
-        return doc
+        return paper.document(
+            paper.head(self.win) + f"<h2>{t('p_title', what=escape(self.view.currentText()))}</h2>"
+            f"<p>{t('p_date', d=datetime.now().date().isoformat())}<br>{escape(self.count.text())}</p>"
+            + paper.grid([t(c) for c in self.COLS], body))
 
     def _log(self, action: str, target: str) -> None:
         self.win.db.log(action, target, json.dumps({"view": self.view.currentData(), "rows": len(self.rows)}))
 
     def print_notes(self) -> None:
-        if not self.win.can("export"):
-            return
-        doc = self.document()
-        printer = QPrinter(QPrinter.HighResolution)
-        printer.setPageLayout(_a4(landscape=True))
-        preview = QPrintPreviewDialog(printer, self)
-        preview.setWindowTitle(t("b_print"))
-        preview.paintRequested.connect(doc.print_)
-        if preview.exec() == QDialog.Accepted:
-            self._log("feedback_print", printer.printerName() or "printer")
+        if self.win.can("export"):
+            printer = paper.preview(self, t("b_print"), t("reg_title"), self.document(), landscape=True)
+            if printer:
+                self._log("feedback_print", printer)
 
     def save_pdf(self, path: Path | None = None) -> None:
-        if not self.win.can("export"):
-            return
-        if path is None:
-            p, _ = QFileDialog.getSaveFileName(self, t("b_pdf"), str(self.win.db.path.with_name("notes.pdf")),
-                                               "PDF (*.pdf)")
-            if not p:
-                return
-            path = Path(p)
-        try:
-            write_pdf(self.document(), path, t("reg_title"), landscape=True)
-        except OSError as e:
-            QMessageBox.critical(self, t("b_pdf"), tr("export_failed", err=e))
-            return
-        self._log("feedback_pdf", path.name)
+        if self.win.can("export"):
+            paper.save(self, t("b_pdf"), t("reg_title"), self.win.db.path.with_name("notes.pdf"), self.document,
+                       lambda p: self._log("feedback_pdf", p.name), landscape=True, path=path)
