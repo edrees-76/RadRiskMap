@@ -1,5 +1,28 @@
-RadRiskMap 0.5.1 - Release Notes
+RadRiskMap 0.5.2 - Release Notes
 ================================
+
+New in 0.5.2
+------------
+- Install 0.5.2 on every computer that shares a database. If you had 0.5.0, read also the important fix
+  of dates and decimals below, under 0.5.1.
+- Import of an external register: a row without coordinates finds its town by the usual spellings, such
+  as Sebha, Khoms or Misurata, in English and Arabic.
+- 17 towns were missing, among them Al Marj and Zuwara. They are now on the map, in the city list of the
+  facility window and in the import.
+- Check the facilities that you imported earlier without coordinates: some rows were placed in a town
+  that they did not name. "NA" (not available), for example, was placed in Derna. The notes of these
+  facilities say "Approximate location", and the home page counts them.
+- When you opened two files one after the other in the import window and the second did not name its
+  unit of activity, it took the unit of the first without a message. This is corrected. Check what you
+  imported in this way: the home page counts these facilities under "Assumed import values", and the
+  notes of each facility name the unit that was used.
+- The import window says why when no row of the file can be taken.
+- Backups: when the backup disk was not connected, the audit log named a backup that did not exist. Now
+  only backups that were made are recorded, and the window says when the folder cannot be reached. Look
+  whether the files of your earlier backups are really there.
+- A disk that is not connected, a full disk, a file open in another program and a damaged file are told
+  in words, in Arabic too.
+- No change to the risk calculation or the database: files from 0.5.0 and 0.5.1 open as before.
 
 New in 0.5.1
 ------------
@@ -7,7 +30,8 @@ New in 0.5.1
   typed with a comma (3,5) was saved as 35, both without a message. The fault was there since 0.2.0.
   This version does not correct values saved earlier: compare dates and decimals that were typed by
   hand with the certificates.
-- Install 0.5.1 on every computer that shares a database. A computer left on 0.5.0 keeps this fault.
+- Install 0.5.1 or later on every computer that shares a database. A computer left on 0.5.0 keeps this
+  fault.
 - Numbers and dates: when the program cannot read what you typed, or a number can mean two things,
   such as 1,250, it tells you and does not save it.
 - Excel import shows what it will do before anything is saved, with repeated rows and rows that have

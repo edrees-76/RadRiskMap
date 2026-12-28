@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Town names in the register import, and the backup window
+## v0.5.2 — Town names in the register import, and the backup window (2026-12-28)
 
 ### English
 
@@ -13,6 +13,7 @@
 - **The audit log records only backups that were made.** When the backup disk was not connected, every attempt, also the automatic one at each log-in and every hour, left the entry of a backup that did not exist. A copy or a restore that fails after it began is recorded as “Backup or restore failed”.
 - Backup window: it says when the folder cannot be reached (before: no backups), opens also when the network is away, asks for the full path of the folder, and “Open Folder” gives a message when it cannot open it. A failed copy leaves no piece behind, and an old copy in use no longer makes the new one fail.
 - A disk that is not connected, a full disk, a file open in another program and a damaged file are told in words, in Arabic too: in the import, the exports, the PDF files, the backups and when saving.
+- Both manuals explain the import of a register without coordinates, a backup disk that is not connected and the new messages. The credits say that the town list of OCHA has additions and corrections.
 - No change to the risk calculation or to the database, which stays at version 5.
 
 ### العربية
@@ -26,6 +27,7 @@
 - **سجل التدقيق لا يذكر إلا النسخ الاحتياطية التي أُنشئت فعلاً.** عندما كان قرص النسخ غير موصول، كانت كل محاولة تترك في السجل نسخة لا وجود لها، ومنها المحاولة التلقائية عند كل دخول وكل ساعة. والنسخ أو الاستعادة إذا فشلت بعد أن بدأت تُسجَّل «فشل النسخ الاحتياطي أو الاستعادة».
 - نافذة النسخ الاحتياطي: تنبّه إذا تعذّر الوصول إلى المجلد (كانت تقول إنه لا توجد نسخ)، وتُفتح ولو كانت الشبكة مقطوعة، وتطلب المسار الكامل للمجلد، وزر «فتح المجلد» يعطي رسالة إذا تعذّر فتحه. والنسخة التي فشلت لا تترك جزءاً منها، والنسخة القديمة المستعملة في برنامج آخر لم تعد تُفشل النسخة الجديدة.
 - القرص غير الموصول، والقرص الممتلئ، والملف المفتوح في برنامج آخر، والملف التالف: يذكرها البرنامج بكلمات واضحة وبالعربية أيضاً، في الاستيراد والتصدير وملفات PDF والنسخ الاحتياطي وعند الحفظ.
+- يشرح الدليلان استيراد سجل بلا إحداثيات، وقرص النسخ غير الموصول، والرسائل الجديدة. وتذكر المراجع أن قائمة مدن OCHA فيها إضافات وتصحيحات.
 - لا تغيير في حساب الخطر ولا في قاعدة البيانات: تبقى بالإصدار 5.
 
 ## v0.5.1 — Corrections after the ten simulation scenarios (2026-12-28)
