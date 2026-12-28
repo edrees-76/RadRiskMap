@@ -69,6 +69,15 @@ def check_version(con: sqlite3.Connection) -> int:
     return version
 
 
+def outdated(con: sqlite3.Connection) -> bool:
+    """Whether ``migrate`` changes the register of an older program, which cannot open it afterwards.
+
+    A new file without any table holds nothing yet.
+    """
+    older = check_version(con) < len(MIGRATIONS)
+    return older and con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is not None
+
+
 def migrate(con: sqlite3.Connection,
             migrations: Sequence[Callable[[sqlite3.Connection], None]] | None = None) -> None:
     steps = MIGRATIONS if migrations is None else migrations

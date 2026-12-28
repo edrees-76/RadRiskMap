@@ -1,5 +1,30 @@
-RadRiskMap 0.5.2 - Release Notes
+RadRiskMap 0.6.0 - Release Notes
 ================================
+
+New in 0.6.0
+------------
+- Before you install: make a backup with the version that you have now (Administration > Backups). At the
+  first log-in 0.6.0 changes the database to version 6, and 0.5.2 and earlier cannot open it any more.
+  Install 0.6.0 on every computer that shares a database, all at the same time.
+- Before this change the program also keeps a copy by itself, in the folder of the database, and tells you
+  its name (it ends with _preupgrade.rrm). The old version can open this copy.
+- RadRiskMap supports RAIS+, the register program of the IAEA (Regulatory Authority Information System).
+  Facilities and sealed sources can be entered in RAIS+, in RadRiskMap or in both. The new page RAIS+ in
+  the side bar makes the two registers equal.
+- From RAIS+: the page opens its three lists to download, then compares them with your register. You see
+  what is new and what is different before anything is saved.
+- To RAIS+: the page saves the files for the import page of RAIS+, first the facilities, then the
+  sources. A list says what has to be entered there by hand.
+- When a value was changed in both registers, you choose the right one.
+- Facilities and sources have a field for their number in RAIS+, also in the Excel template.
+- Import of an external register: two faults that gave no message are corrected. A column "Current
+  Activity" was taken as the activity on the date of manufacture, so the source looked weaker than it is.
+  Of a source with two radionuclides, such as "Cs-137, Am-241", only the first was taken; now it is the
+  most dangerous of them, with a remark in the notes. Check what you imported in this way.
+- The same import now also reads Bq, kBq, kCi and uCi.
+- The user manual has a new chapter 8, Working with RAIS+, and the Samples folder has three fictional
+  files for practising.
+- No change to the risk calculation.
 
 New in 0.5.2
 ------------

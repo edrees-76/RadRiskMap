@@ -79,7 +79,7 @@ bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
 python docs/tools/make_screenshots.py --samples  # docs/samples: reports, Excel templates, training files for RAIS+
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.5.2.exe
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.6.0.exe
 ```
 
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
@@ -91,8 +91,8 @@ databases or backups on uninstall.
 Install `requirements-dev.txt`, then run the same checks used by Windows CI:
 
 ```bash
-python -m ruff check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
-python -m ruff format --check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m ruff check radriskmap/core radriskmap/rais radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m ruff format --check radriskmap/core radriskmap/rais radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
 python -m mypy
 python -m pytest tests -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
 ```
@@ -178,3 +178,5 @@ someone able to rewrite the complete decrypted log and its metadata can recomput
 The first migration establishes an integrity baseline for pre-existing audit rows; it cannot
 prove their earlier history. Schema migrations run transactionally in memory and persist in
 the encrypted file at the next authorized save. Read-only opening does not modify that file.
+Before a migration the log-in keeps a copy of the older file next to it (`*_preupgrade.rrm`) and does
+not open the database when that copy cannot be made.

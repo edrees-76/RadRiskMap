@@ -69,9 +69,20 @@ must approve the assessment weights and inspection intervals before official use
 </ol>
 <p>A <b>portable version</b> is also available as a single file <code>RadRiskMap.exe</code> that runs without installation.</p>
 
+<h3 id="update">How do I install a newer version?</h3>
+<ol class="steps">
+  <li>Open the version that you have with an administrator account, then open <span class="menu">Administration › Backups</span> and press <b>Back Up Now</b>.</li>
+  <li>Close the program on all computers that share the database.</li>
+  <li>Run the new setup file on each of them. The old version need not be removed, and your data and settings stay as they are.</li>
+  <li>Log in as usual.</li>
+</ol>
+<p>If you use the portable version, put the new file in the place of the old one.</p>
+<div class="warn"><b>Keep this backup.</b> The new version may change the structure of the database at the first log-in, and then the old version cannot open it any more
+(<a href="#security">more about this</a>). Before it does, the program keeps a copy by itself and tells you where.</div>
+
 <h3>How do I create the administrator account on the first run?</h3>
 <p>On the first run the program creates a new encrypted database in
-<span class="path">%APPDATA%\RadRiskMap\radriskmap.rrm</span> and asks you to create the <b>administrator</b> account:</p>
+<span class="path">%APPDATA%\RadRiskMap\RadRiskMap\radriskmap.rrm</span> and asks you to create the <b>administrator</b> account:</p>
 {{IMG:create_admin}}
 <ol class="steps">
   <li>Keep the proposed user name <code>admin</code>, or type another.</li>
@@ -1132,7 +1143,9 @@ When the program cannot reach it, the window says: "The backup folder cannot be 
 </ul>
 <div class="warn"><b>Important when upgrading:</b> this version updates the database structure. Once opened with it, older versions
 refuse it with "This database was saved by a newer application. Open it with a compatible version." So <b>upgrade every computer
-sharing one database together</b>.</div>
+sharing one database together</b>.
+Before the change the program keeps a copy of the database as it was, in the same folder; its name ends with <code>_preupgrade.rrm</code>.
+The old version can open this copy if you have to go back to it.</div>
 <h3>Auto-lock</h3>
 <p>After a time without keyboard or mouse use (15 minutes by default) the program hides the data and asks for the password. Type it
 and press <b>Unlock</b>.</p>
@@ -1201,6 +1214,11 @@ password and none set a question, the data cannot be opened; restore a backup wh
 <p>The file was damaged or changed outside the program. Restore the latest good backup.</p>
 <h4>"This database was saved by a newer application. Open it with a compatible version."</h4>
 <p>Your computer has an older version than the computer that opened the database. Install the newer version.</p>
+<h4>"This version has changed the structure of the database, and older versions of the program cannot open it any more…"</h4>
+<p>It appears once, at the first log-in with the new version. All your data are there. Install the same version on the other computers, and keep the copy that
+the message names until you are sure that everything works.</p>
+<h4>"The database was not opened. This version has to change its structure, and the copy that is kept before that could not be made: …"</h4>
+<p>Nothing in the database was changed. The reason is at the end of the message, a full disk for example: solve it, then log in again.</p>
 <h4>"This database is open for editing by: …"</h4>
 <p>Someone else is editing it. Press <b>Open Read-Only</b>, or ask them to leave the program. If their computer was switched off,
 the reservation ends after two minutes.</p>

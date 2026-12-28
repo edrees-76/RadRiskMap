@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Exchange with RAIS+
+## v0.6.0 — Exchange with RAIS+ (2026-12-28)
 
 ### English
 
@@ -13,6 +13,7 @@
 - The tables of the import windows share their width among the columns, and long texts go on in a second line.
 - Both manuals have a new chapter 8, Working with RAIS+, and questions with the exact messages. The samples folder has three fictional files for practising.
 - **The database goes to version 6**, which version 0.5.2 and earlier cannot open: install the new version on all computers that share a database. The risk calculation is unchanged.
+- Before a new version changes the database, the program keeps a copy of the file as it was in the same folder (its name ends with `_preupgrade.rrm`) and says where. Without this copy it does not open the file. The manuals explain how to install a newer version.
 - Tried with RAIS+ itself, in both directions, with fictional records.
 
 ### العربية
@@ -26,6 +27,7 @@
 - جداول نوافذ الاستيراد توزّع عرضها على الأعمدة، والنص الطويل يكمل في سطر ثانٍ.
 - في الدليلين فصل جديد، الفصل 8 «العمل مع منظومة RAIS+‎»، وأسئلة بنص الرسائل نفسها. وفي مجلد النماذج ثلاثة ملفات وهمية للتدريب.
 - **قاعدة البيانات تنتقل إلى الإصدار 6**، ولا يفتحها الإصدار 0.5.2 وما قبله: ثبّت الإصدار الجديد على كل الأجهزة التي تشترك في قاعدة بيانات واحدة. حساب الخطر لم يتغيّر.
+- قبل أن يغيّر إصدار جديد قاعدة البيانات يحفظ البرنامج نسخة من الملف كما كان في المجلد نفسه (ينتهي اسمها بـ `_preupgrade.rrm`) ويخبرك بمكانها. وإذا تعذّر حفظها لا يفتح الملف. ويشرح الدليلان كيف تثبّت إصداراً أحدث.
 - جُرّب التبادل مع RAIS+‎ نفسها في الاتجاهين، بسجلات وهمية.
 
 ## v0.5.2 — Town names in the register import, and the backup window (2026-12-28)
