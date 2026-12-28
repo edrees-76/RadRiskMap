@@ -1,6 +1,7 @@
 """Add / edit a facility and its radioactive sources, with a live risk preview."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
 
 from PySide6.QtCore import QDate, Qt
@@ -22,10 +23,11 @@ from .forms import (Field, FormScroll, entry_table, field_grid, fit_columns, for
 from .i18n import enum, fmt_ad, fmt_pop, isolated, language, rtl_html, tr
 from .pages import heading_label, muted_label, scaled
 from .risk_gauge import gauge_html
-from .widgets import DateField, DoubleSpinBox, ResizableDialog, align_text, inputs_ok, searchable
+from .widgets import (ActivitySpinBox, DateField, DoubleSpinBox, ResizableDialog, align_text, inputs_ok,
+                      searchable)
 
 COLS = ("s_nuclide", "s_activity", "s_unit", "s_ref_date", "s_form", "s_mobile", "s_serial",
-        "s_status", "s_now")
+        "s_status", "s_now", "s_rais")
 
 
 def _enum_combo(values, current) -> QComboBox:
@@ -38,8 +40,12 @@ def _enum_combo(values, current) -> QComboBox:
 
 
 class FacilityDialog(ResizableDialog):
-    def __init__(self, fac: Facility | None, cfg: RiskConfig, parent=None):
+    """``rais_holder(number, source)`` names the other facility that uses a number of RAIS+."""
+
+    def __init__(self, fac: Facility | None, cfg: RiskConfig, parent=None,
+                 rais_holder: Callable[[str, bool], str] | None = None):
         super().__init__(parent)
+        self._rais_holder = rais_holder or (lambda number, source: "")
         self._population: float | None = None  # within 1 km of the coordinates
         self._suggested = ""
         self.cfg = cfg
@@ -66,6 +72,8 @@ class FacilityDialog(ResizableDialog):
         self.name = QLineEdit(self.fac.name)
         self.type = _enum_combo(FACILITY_TYPES, self.fac.type)
         self.operator = QLineEdit(self.fac.operator)
+        self.rais_no = QLineEdit(self.fac.rais_no)
+        self.rais_no.setToolTip(tr("f_rais_tip"))
         self.city = QComboBox()
         searchable(self.city)
         self.city.addItems(sorted({pl.name(language()) for pl in geo.places()}))
@@ -78,8 +86,8 @@ class FacilityDialog(ResizableDialog):
         box.addLayout(field_grid([
             [(Field(tr("f_name"), self.name), 2), (Field(tr("f_type"), self.type), 1),
              (Field(tr("f_city"), self.city), 1)],
-            [(Field(tr("f_operator"), self.operator), 2), (Field(tr("f_lat"), self.lat), 1),
-             (Field(tr("f_lon"), self.lon), 1)]], 4))
+            [(Field(tr("f_operator"), self.operator), 1), (Field(tr("f_rais_no"), self.rais_no), 1),
+             (Field(tr("f_lat"), self.lat), 1), (Field(tr("f_lon"), self.lon), 1)]], 4))
         main.addWidget(card)
 
         # security
@@ -124,7 +132,8 @@ class FacilityDialog(ResizableDialog):
         self.table = entry_table([tr(c) for c in COLS], stretch=6)
         names = [enum(v) for v in ALL_SOURCE_STATUS]
         fit_columns(self.table, {0: ["Am-241m"], 1: ["1000.0000"], 2: list(UNITS), 3: ["2026-12-30"],
-                                 4: [enum(v) for v in FORMS], 5: [], 6: ["SN-000000"], 7: names, 8: ["10,000"]},
+                                 4: [enum(v) for v in FORMS], 5: [], 6: ["SN-000000"], 7: names, 8: ["10,000"],
+                                 9: ["SS/00000"]},
                     (0, 2, 3, 4, 7))
         self.table.setMinimumHeight(scaled(118))  # the heading and at least two sources stay in view
         box.addWidget(self.table)
@@ -193,10 +202,8 @@ class FacilityDialog(ResizableDialog):
         nuc.completer().setFilterMode(Qt.MatchContains)
         nuc.completer().setCaseSensitivity(Qt.CaseInsensitive)
         nuc.setCurrentText(s.nuclide)
-        act = DoubleSpinBox()
+        act = ActivitySpinBox()
         plain_number(act)
-        act.setDecimals(4)
-        act.setRange(0, 1e7)
         act.setValue(s.activity)
         unit = QComboBox()
         unit.addItems(list(UNITS))
@@ -224,6 +231,10 @@ class FacilityDialog(ResizableDialog):
         now = QTableWidgetItem("")
         now.setFlags(Qt.ItemIsEnabled)
         self.table.setItem(r, 8, now)
+        rais_no = QLineEdit(s.rais_no)
+        rais_no.setToolTip(tr("s_rais_tip"))
+        rais_no.setAccessibleName(tr(COLS[9]))
+        self.table.setCellWidget(r, 9, rais_no)
         nuc.currentTextChanged.connect(self._update_preview)
         act.valueChanged.connect(self._update_preview)
         unit.currentIndexChanged.connect(self._update_preview)
@@ -260,7 +271,8 @@ class FacilityDialog(ResizableDialog):
                 nuclide=w[0].currentText(), activity=w[1].value(), unit=w[2].currentText(),
                 ref_date=date(qd.year(), qd.month(), qd.day()), form=w[4].currentData(),
                 mobile=w[5].checkbox.isChecked(), serial=w[6].text().strip(),
-                status=w[7].currentData(), id=w[0].property("source_id")))
+                status=w[7].currentData(), id=w[0].property("source_id"),
+                rais_no=self.table.cellWidget(r, 9).text().strip()))
         return out
 
     def _collect(self) -> Facility:
@@ -270,7 +282,7 @@ class FacilityDialog(ResizableDialog):
             city=self.city.currentText().strip(), setting=self.setting.currentData(),
             security=self.security.currentData(), threat=self.threat.currentData(),
             incidents=self.incidents.isChecked(), notes=self.notes.toPlainText().strip(),
-            sources=self._sources(), id=self.fac.id)
+            sources=self._sources(), id=self.fac.id, rais_no=self.rais_no.text().strip())
 
     def _update_preview(self, *_) -> None:
         if not hasattr(self, "preview"):
@@ -357,6 +369,12 @@ class FacilityDialog(ResizableDialog):
                 lines.append(tr(f"xlsx_err_{key}", detail=detail))
             QMessageBox.warning(self, self.windowTitle(), "\n".join(lines))
             return
+        for number, source in ((fac.rais_no, False), *((s.rais_no, True) for s in fac.sources)):
+            holder = self._rais_holder(number, source) if number else ""
+            if holder:
+                QMessageBox.warning(self, self.windowTitle(),
+                                    tr("fd_rais_taken", no=isolated(number), name=isolated(holder)))
+                return
         if not fac.city and (self.fac.city or not self.fac.id) and QMessageBox.question(
                 self, self.windowTitle(), tr("fd_no_city"), QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No) != QMessageBox.Yes:

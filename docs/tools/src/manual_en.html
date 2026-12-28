@@ -15,6 +15,7 @@ It works <b>without the internet</b>, and its data is stored encrypted.</p>
   <li>Get a suggested inspection plan based on risk.</li>
   <li>Report a lost or stolen source and switch on emergency mode.</li>
   <li>Prepare reports and the committee's quarterly review, and send your notes about the program.</li>
+  <li>Exchange facilities and sources with <a href="#rais">RAIS+</a>, the register program of the IAEA.</li>
 </ul>
 
 <h3>How to read this guide</h3>
@@ -101,10 +102,11 @@ and turn on backups.</div>
   <li>After <b>five failed attempts</b> the program makes you wait, longer with each new wrong attempt (up to 5 minutes):
       "Too many failed attempts. Try again in …." This protects accounts from guessing.</li>
   <li>Every failed attempt is recorded in the audit log.</li>
+  <li>The <b>RAIS</b> logo on this screen says that the program <a href="#rais">supports RAIS+</a>.</li>
 </ul>
 
 <h3>What are the roles, and who can do what?</h3>
-<table>
+<table class="whole">
   <tr><th>Role</th><th>What it can do</th></tr>
   <tr><td>Administrator</td><td>Everything, plus users, audit log, settings, backups, answering notes, verifying the actions done and closing incidents</td></tr>
   <tr><td>Analyst</td><td>View, add / edit / delete, import, export and reports</td></tr>
@@ -158,8 +160,8 @@ If you never set a question, ask an administrator to reset your password.</p>
 <h3>What are the parts of the window?</h3>
 <table class="kv">
   <tr><td>Side bar</td><td>Buttons to move around quickly: <b>Home</b> (the dashboard), <b>Map</b>, <b>Farmer</b> (the Farmer curve),
-      <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Report</b>, <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
-  <tr><td>Top bar</td><td>The <b>quick search</b> box, the red <b>Report a lost source</b> button, the appearance button (☾ / ☀),
+      <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Report</b>, <b>RAIS+</b> (exchange of data), <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
+  <tr><td>Top bar</td><td>The <b>quick search</b> box, the <b>RAIS</b> logo (it opens the <a href="#rais">RAIS+</a> page), the red <b>Report a lost source</b> button, the appearance button (☾ / ☀),
       the <b>⋯</b> button for all the menus, and your name and role (click it for: change password, recovery question, lock, log out, exit).</td></tr>
   <tr><td>Facility list</td><td>Facilities, the most dangerous first. Each row shows the name, city, type, risk gauge and aggregate A/D.
       Above the list: the name or city filter box, the <b>Add</b> button and two filter lists (see <a href="#chips">Quick filters</a>).</td></tr>
@@ -239,7 +241,7 @@ The program remembers your choice.</p>
   <tr><td>Follow-up</td><td>Inspections, actions tracker, suggested inspection plan, quarterly review (OODA).</td></tr>
   <tr><td>Analysis</td><td>What-if analysis, response plan.</td></tr>
   <tr><td>Emergency</td><td>Report a lost or stolen source, incidents register, incidents on the map.</td></tr>
-  <tr><td>Import / Export</td><td>Import from Excel or an external register, import a layer, PDF report, export CSV / GeoJSON / KML / Excel, Excel template.</td></tr>
+  <tr><td>Import / Export</td><td>Import from Excel, an external register or RAIS+, the RAIS+ page, import a layer, PDF report, export CSV / GeoJSON / KML / Excel, Excel template.</td></tr>
   <tr><td>View</td><td>Show all of Libya, imported layers, layers, appearance, text size, language.</td></tr>
   <tr><td>Administration</td><td>Users, audit log, backups, settings, notes and suggestions, demo data (administrators).</td></tr>
   <tr><td>Help</td><td>User manual, risk score and categories explained, category calculator, references, notes.</td></tr>
@@ -259,6 +261,7 @@ The program remembers your choice.</p>
   <li>Add the sources (see the next task).</li>
   <li>Press <b>Save</b>.</li>
 </ol>
+<p>Leave <b>No. in RAIS+</b> empty, for the facility and for its sources: an <a href="#rais">import from RAIS+</a> fills it in.</p>
 <p>A facility is not saved without its latitude and longitude. If the city is empty the program asks first: "Save it without a city?"</p>
 {{IMG:facility_dialog}}
 <div class="tip"><b>Don't know the coordinates?</b> Use <span class="menu">Facilities › Pick Location on Map</span>
@@ -329,10 +332,11 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
   <li><span class="menu">Import / Export › Export Register to Excel</span> exports the register in the same format, to move it to another database.</li>
 </ul>
 
-<h3>How do I import an external register (RAIS+ or any table)?</h3>
-<p>Column names in <b>RAIS+</b> exports differ between countries, so the program matches the columns automatically and you check them:</p>
+<h3>How do I import a register from another program (any Excel or CSV table)?</h3>
+<div class="note"><b>Is the file from RAIS+?</b> It has an import of its own, which knows its columns and compares it with your register. See <a href="#rais">Working with RAIS+</a>.</div>
+<p>Column names differ from table to table, so the program matches the columns automatically and you check them:</p>
 <ol class="steps">
-  <li>Open <span class="menu">Import / Export › Import External Register (RAIS+ / Excel / CSV)</span> (<kbd>Ctrl</kbd>+<kbd>R</kbd>).</li>
+  <li>Open <span class="menu">Import / Export › Import External Register (Excel / CSV)</span> (<kbd>Ctrl</kbd>+<kbd>R</kbd>).</li>
   <li>Press <b>Choose File...</b> and pick the file.</li>
   <li>Check the <b>"Column in the file"</b> column; the first value of each column is shown. Correct any wrong match.</li>
   <li>If the activity heading does not contain the unit (like <code>Activity (GBq)</code>), choose the unit.</li>
@@ -348,10 +352,230 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
       A row whose city it does not know is not imported, and the reason stands in the tab “Rows with errors” (<a href="#city">What do I do?</a>).</li>
   <li>If no row of the file can be taken, the <b>Continue</b> button does not work. The reasons for the first three rows stand at the
       bottom of the window. Correct the file, then choose it again.</li>
-  <li>The samples folder has a training file <code>RAIS_export_SAMPLE.csv</code> (fictional data).</li>
+  <li>The samples folder has a training file <code>Register_SAMPLE.csv</code> (fictional data).</li>
 </ul>
 
-<h2 id="map">8. The map</h2>
+<h2 id="rais">8. Working with RAIS+</h2>
+<p><b>RAIS+</b> (Regulatory Authority Information System) is the program of the International Atomic Energy Agency in which a
+regulatory authority keeps its official register. <b>RadRiskMap supports it</b>: it takes facilities and sources from RAIS+, and
+prepares for RAIS+ what you recorded here.</p>
+<p><b>Enter the data where you like: in RAIS+, in RadRiskMap, or in both.</b> Then make the two registers equal from a single page.</p>
+<div class="note"><b>How does the data move?</b> In Excel files that you save and choose. RadRiskMap does not connect to RAIS+ and writes
+nothing into it, and your register does not change before you have seen the change and agreed.</div>
+<table class="kv">
+  <tr><td>RAIS+</td><td>The official register: facilities, sources, authorizations, regulatory inspections, radiation generators.</td></tr>
+  <tr><td>RadRiskMap</td><td>The map, the risk score, the suggested inspection plan, emergencies and reports.</td></tr>
+  <tr><td>What moves between them</td><td>Facilities, sealed sources, and the state and place of each source (<a href="#rais_fields">details</a>).</td></tr>
+</table>
+
+<h3>Where is RAIS+ in the program?</h3>
+<ul>
+  <li><b>The RAIS logo</b> at the top of the window: click it to open the RAIS+ page.</li>
+  <li>The <b>RAIS+</b> button on the side bar: it opens the same page.</li>
+  <li>The menu: <span class="menu">Import / Export › Import from RAIS+</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>).</li>
+</ul>
+{{IMG:rais_page}}
+<table class="kv">
+  <tr><td>From RAIS+ to your register</td><td>Download the lists from RAIS+, then import them here.</td></tr>
+  <tr><td>From your register to RAIS+</td><td>Save the files that RAIS+ imports, and the list of what has to be entered there by hand.</td></tr>
+  <tr><td>Not in RAIS+ yet</td><td>What you have and RAIS+ does not, and what each row needs. Three groups: <b>Facilities</b>, <b>Sources</b> and <b>By hand</b>.
+      Double-click a row to see the details of the facility.</td></tr>
+</table>
+
+<h3>How do I start the first time?</h3>
+<table class="kv">
+  <tr><td>The data is only in RAIS+</td><td>Do <a href="#rais_from">task A</a>.</td></tr>
+  <tr><td>The data is only in RadRiskMap</td><td>Do <a href="#rais_to">task B</a>.</td></tr>
+  <tr><td>Both programs have data</td><td><b>Always</b> start with task A, so that the program knows what is in both registers. Then do task B for what
+      RAIS+ does not have, and <a href="#rais_hand">task C</a> for what differs.</td></tr>
+</table>
+<div class="tip"><b>Practise first:</b> the samples folder has three fictional files in the form of RAIS+ files: <code>RAIS_SAMPLE_1_facilities_en.xlsx</code>,
+<code>RAIS_SAMPLE_2_sources_en.xlsx</code> and <code>RAIS_SAMPLE_3_history_en.xlsx</code>. Create a new database for training, then start task A at step 7.</div>
+
+<h3 id="rais_from">A. How do I bring the data from RAIS+ to RadRiskMap?</h3>
+<ol class="steps">
+  <li>Press <b>RAIS+</b> on the side bar.</li>
+  <li>Look at <b>Address of RAIS+ in the browser</b>. Leave it as it is if RAIS+ is installed on your computer. Otherwise type the address at which you open it.</li>
+  <li>Press <b>Facilities</b>. The browser saves the file in your Downloads folder.</li>
+  <li>If a sign-in page appears, sign in, go back to RadRiskMap and press <b>Facilities</b> again.</li>
+  <li>Press <b>Sealed sources</b>.</li>
+  <li>Press <b>History of sources</b>.</li>
+  <li>Press <b>Import from RAIS+...</b></li>
+  <li>Choose the three files together: hold <kbd>Ctrl</kbd> down and click each file, then press <b>Open</b>.</li>
+  <li>Check each tab that appears (see the table).</li>
+  <li>Press <b>Import</b>.</li>
+</ol>
+{{IMG:rais_import}}
+<table class="kv">
+  <tr><td>New facilities</td><td>They are in RAIS+ and not in your register. Only the ticked ones are imported.</td></tr>
+  <tr><td>New sources</td><td>The same for sources.</td></tr>
+  <tr><td>Changes in RAIS+</td><td>Values that differ from your register. A ticked one is taken over from RAIS+; without a tick your value stays.</td></tr>
+  <tr><td>To be entered in RAIS+</td><td>Values that you changed and that were not entered there yet. The import does not touch them.</td></tr>
+  <tr><td>To look at</td><td>Things to check yourself: a source reported lost, a source that RAIS+ no longer lists, a facility whose address changed.</td></tr>
+  <tr><td>Rows left out</td><td>Rows that are incomplete or not understood, with the reason. Correct them in RAIS+, then download the file again.</td></tr>
+  <tr><td>Recognised</td><td>They are in both registers. The import only notes their RAIS+ number, by which it knows them from now on.</td></tr>
+</table>
+<ul>
+  <li><b>Why three files?</b> The list of sources in RAIS+ does not say where a source is, nor its state. Both are in the history of the sources.
+      RAIS+ has no export button for that list, so use the one in RadRiskMap.</li>
+  <li><b>The question about dates:</b> the program may ask: “The files have dates such as …, which can be read in two ways. Which one is right?”
+      Open that source in RAIS+ and look at its date, then choose <b>The day first</b> or <b>The month first</b>.</li>
+  <li>Choose the files as they were downloaded, and do not change them in Excel.</li>
+</ul>
+
+<h3>How do I set the place of a facility that came from RAIS+?</h3>
+<p>RAIS+ does not keep the coordinates of facilities. So the program looks for the town in the address and the district of the facility, and places it at
+<b>the centre of the town</b>. If it does not know the town, the column “Place” says “Not known”, and the facility is not imported before you choose its town:</p>
+<ol class="steps">
+  <li>Click the row of the facility.</li>
+  <li>Press <b>Choose the town...</b></li>
+  <li>Type the first letters of the name, and choose the town.</li>
+  <li>Press <b>OK</b>.</li>
+</ol>
+{{IMG:rais_town}}
+<ul>
+  <li>After the import, correct the location in the facility window (<kbd>Ctrl</kbd>+<kbd>E</kbd>): population and nearby sites depend on it. The dashboard
+      reminds you of approximate locations.</li>
+  <li>If the coordinates are written in the address in RAIS+, such as 32.7550, 12.7278, the program uses them.</li>
+</ul>
+
+<h3>I have this facility under another name. What do I do?</h3>
+<p>The program knows a facility by its RAIS+ number, then by its name. If the name is written differently, the facility appears under “New facilities”, and you
+may see beside it: “It may be the registered facility “…”.” So that it is not recorded twice:</p>
+<ol class="steps">
+  <li>Click its row.</li>
+  <li>Press <b>It is a registered facility...</b></li>
+  <li>Choose your facility from the list, then press <b>OK</b>. Your data stays as it is; only the RAIS+ number is noted.</li>
+</ol>
+
+<h3 id="rais_to">B. How do I bring my facilities and sources to RAIS+?</h3>
+<p>Facilities first, then sources. RAIS+ gives every new facility an identifier of its own, and the program needs that identifier to prepare the file of the sources.</p>
+<h4>First: the facilities</h4>
+<ol class="steps">
+  <li>On the RAIS+ page press <b>Save the facilities file...</b> and save the file. The program gives every facility a number such as <code>RRM-FAC/0001</code>.</li>
+  <li>In RAIS+ open the list <b>Facilities</b>. It is under <b>Inventory</b>.</li>
+  <li>Press the three dots, then <b>Import File</b>. Wait until the turning circle is gone; this can take half a minute.</li>
+  <li>Press <b>Upload File</b> and choose the file <code>RAIS_Facility.xlsx</code>.</li>
+  <li>Tick <b>File Contains Header ?</b> It appears below the name of the file, and is empty at first.</li>
+  <li>Press <b>Next</b>. <b>Map Columns</b> appears. Change nothing there: the columns have the names that RAIS+ knows.</li>
+  <li>Press <b>Finish</b>. The <b>Import Summary</b> has to say “Records Imported Successfully.” with the number of records, such as 12/12.</li>
+  <li>In RadRiskMap press <b>Facilities</b> to download the list again.</li>
+  <li>Press <b>Import from RAIS+...</b> and choose this file.</li>
+  <li>Press <b>Import</b>, even if it says “Nothing new to import...” From then on the program knows that your facilities are there.</li>
+</ol>
+<p><b>Choose the “practice” of medical and industrial facilities in RAIS+ yourself</b>, because there is more than one for each. For wells, storage and research the file has it.</p>
+<h4>Second: the sources</h4>
+<ol class="steps">
+  <li>On the RAIS+ page press <b>Save the sources file...</b> and save the file. The program gives every source a number such as <code>RRM-SS/0001</code>.</li>
+  <li>In RAIS+ open the list <b>Sealed Sources</b>. It is under <b>Inventory</b> too.</li>
+  <li>Press the three dots, then <b>Import File</b>.</li>
+  <li>Choose the file <code>RAIS_SealedSource.xlsx</code> and go on as with the facilities. It also holds the state and the place of every source.
+      Under <b>Map Columns</b> you see “Select” beside <code>SourceId</code>: leave it as it is.</li>
+  <li>Do <a href="#rais_from">task A</a> with the three lists. What has arrived in RAIS+ leaves “Not in RAIS+ yet”.</li>
+</ol>
+<div class="note"><b>An activity may have a smaller unit in RAIS+.</b> 3.7 GBq, for example, is written there as 3.7E+03 MBq. The sign E+03 means “times a thousand”, so this
+is 3700 MBq. The value is the same, and the program does not take it for a difference.</div>
+<div class="warn"><b>Import each file only once.</b> The import page of RAIS+ only adds new records; it does not change the ones that are there. When you see an error, look at the
+list first: if the records have arrived, do not import the file again.</div>
+
+<h3 id="rais_hand">C. What do I enter in RAIS+ by hand?</h3>
+<p>RAIS+ does not import changes. So the program collects everything that has to be entered by hand in one list:</p>
+{{IMG:rais_by_hand}}
+<table class="kv">
+  <tr><td>A value that you changed</td><td>Such as the name, the serial number or the activity. Change it in the record of the facility or the source in RAIS+.</td></tr>
+  <tr><td>A state or place that changed here</td><td>A source that was stored, moved, removed or lost. In RAIS+ add a new row to the history of that source (<a href="#rais_state">how?</a>).</td></tr>
+  <tr><td>A source that is not sealed</td><td>RAIS+ has another list for these. Enter it there, then write its number here in the facility window, in the column “No. in RAIS+”.</td></tr>
+  <tr><td>A radionuclide that RAIS+ does not have</td><td>Add the radionuclide to the list “Nuclides” in RAIS+, then enter the source.</td></tr>
+</table>
+<ol class="steps">
+  <li>On the RAIS+ page press <b>By hand</b>, beside “Not in RAIS+ yet”.</li>
+  <li>To print the list or give it to a colleague, press <b>Save this list...</b></li>
+  <li>Enter each row in RAIS+.</li>
+  <li>Do <a href="#rais_from">task A</a>. What you entered there leaves the list.</li>
+</ol>
+<h4>What are the fields called in RAIS+?</h4>
+<table class="whole">
+  <tr><th style="width:45%">In RadRiskMap</th><th>In RAIS+</th></tr>
+  <tr><td>Name of the facility</td><td>Facility Name</td></tr>
+  <tr><td>Operator</td><td>Legal Person</td></tr>
+  <tr><td>City</td><td>Address</td></tr>
+  <tr><td>Radionuclide</td><td>Nuclide</td></tr>
+  <tr><td>Activity</td><td>Activity</td></tr>
+  <tr><td>Serial number</td><td>Serial Number</td></tr>
+</table>
+<p>If RAIS+ does not accept the number of an activity, write it in this form: 3.7E+00 for 3.7, and 3.7E+03 for 3700.</p>
+<h4 id="rais_state">How do I give a source a new state or a new place in RAIS+?</h4>
+<ol class="steps">
+  <li>Open the list <b>Sealed Sources</b> and click the row of the source.</li>
+  <li>Press <b>Sealed Source History</b> at the side of the page.</li>
+  <li>Press <b>Add New</b>.</li>
+  <li>Under <b>Facility</b> choose the facility where the source is now.</li>
+  <li>Enter the <b>Status Date</b> and choose the <b>Sealed Source Status</b>.</li>
+  <li>Press <b>Save</b>.</li>
+</ol>
+<div class="warn"><b>Mind the date of a state:</b> the present state in RAIS+ is the one with <b>the latest date</b>. When you add a state there, give it a date that is not earlier
+than the last one of that source. Otherwise the old state stays.</div>
+
+<h3>How do I work with both programs every day?</h3>
+<p>Enter each facility and each source in either program, <b>only once</b>. Then make the registers equal regularly, for example once a week:</p>
+<ol class="steps">
+  <li>Do <b>task A</b>: what is new in RAIS+ comes into your register, and you see the differences.</li>
+  <li>Do <b>task B</b> if you have facilities or sources that are not in RAIS+.</li>
+  <li>Do <b>task C</b> if there is something in the list “By hand”.</li>
+  <li>Repeat task A. The registers are equal when you see “RAIS+ has everything that is in your register.”</li>
+</ol>
+<div class="tip"><b>Tip:</b> let one person make the registers equal, on a fixed day of the week.</div>
+
+<h3>The registers differ: which value is taken?</h3>
+<p>The program remembers what RAIS+ had at the last import, so it knows where the change was made:</p>
+<table class="kv">
+  <tr><td>Changed only in RAIS+</td><td>It is ticked, and the import takes it over.</td></tr>
+  <tr><td>Changed only in your register</td><td>Your value stays, and it appears in the tab “To be entered in RAIS+”.</td></tr>
+  <tr><td>Changed in both</td><td>It is not ticked, and says “Changed in both registers: choose the right one.” Tick it to take the value of RAIS+, or leave it to keep yours.</td></tr>
+  <tr><td>Different at the first import</td><td>“Nobody knows which one is newer: choose the right one.” The decision is yours.</td></tr>
+</table>
+{{IMG:rais_changes}}
+
+<h3 id="rais_fields">What moves, and what does not?</h3>
+<table class="kv">
+  <tr><td>Facility</td><td>The number, the name, the operator, the city (as the address) and the kind of work (“practice” in RAIS+).</td></tr>
+  <tr><td>Sealed source</td><td>The number, the radionuclide, the activity and its date, the serial number, the state and its date, and the facility.</td></tr>
+  <tr><td>Only in RadRiskMap</td><td>Coordinates, surroundings, security measures, threat level, inspections, actions and incidents.</td></tr>
+  <tr><td>Only in RAIS+</td><td>Authorizations, regulatory inspections, radiation generators, equipment and more.</td></tr>
+</table>
+<p>The state of a source in the two programs:</p>
+<table class="whole">
+  <tr><th style="width:38%">In RAIS+</th><th>In RadRiskMap</th></tr>
+  <tr><td>In Use</td><td>In use.</td></tr>
+  <tr><td>In Storage</td><td>Stored. A source that is <b>disused</b> here is sent with this state too, with the comment “Disused”.</td></tr>
+  <tr><td>Managed as Waste</td><td>Disused.</td></tr>
+  <tr><td>Lost / Theft</td><td>The status here does not change by itself: report the source in the Emergency menu. A source that is lost or stolen here is sent with this state.</td></tr>
+  <tr><td>Imported, In Transport, In-Process, Unknown</td><td>In use, with a remark that asks you to check it.</td></tr>
+  <tr><td>Transferred, Exported, Cleared, Returned</td><td>It left the facility.</td></tr>
+</table>
+<p>A neutron source such as Am-241/Be is sent under its radionuclide, Am-241, with the full name in the comment.</p>
+
+<h3>How do I send the districts of the facilities too? (optional)</h3>
+<p>“Districts” is a list of RAIS+ that every country fills in. Import it here once, and the program writes the district of each facility in the facilities file:</p>
+<ol class="steps">
+  <li>In RAIS+ open <b>Regulatory System Settings</b>, and under <b>Infrastructure Information</b> press <b>Districts</b>.</li>
+  <li>Press the three dots, then <b>Export</b>. The command is not there when the list is empty.</li>
+  <li>In RadRiskMap press <b>Import from RAIS+...</b> and choose the file. It says: “The lists of values were read: …”</li>
+</ol>
+<p>Do the same with the list “Nuclides” if you added a radionuclide to it. It is under <b>Regulatory System Settings</b> too.</p>
+
+<h3>How do I protect the data?</h3>
+<div class="warn"><b>The RAIS+ files are not encrypted</b>, and they hold the names of the facilities and their sources. When you have finished, delete them from the Downloads folder and
+from the recycle bin.</div>
+<ul>
+  <li>Importing and exporting need an analyst or administrator account, and both are written in the audit log.</li>
+  <li>If several computers share the database, install the same version on all of them (<a href="#security">why?</a>).</li>
+</ul>
+<p>If you see a message that you do not understand, look at <a href="#rais_faq">Questions about RAIS+</a>.</p>
+<div class="note"><b>Name and emblem:</b> the name RAIS and the emblem of the IAEA are in the program only to say which system it supports. RadRiskMap is not a product of the IAEA, and
+the IAEA has not endorsed it.</div>
+
+<h2 id="map">9. The map</h2>
 <h3>How do I move around the map?</h3>
 <ul>
   <li><b>Zoom</b>: mouse wheel, or the <b>+</b> and <b>−</b> buttons on the map. The wheel zooms in on the place under the mouse.</li>
@@ -433,7 +657,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <code>HotSpot_TEDE_SAMPLE_synthetic.kml</code> holds <b>synthetic</b> contours for practice only.</p>
 <div class="warn"><b>Warning:</b> the contours are only as good as the HotSpot calculation and its inputs. RadRiskMap does not recalculate doses.</div>
 
-<h2 id="details">9. Facility details and "Why this level?"</h2>
+<h2 id="details">10. Facility details and "Why this level?"</h2>
 <h3>How do I see all of a facility's data in one window?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
@@ -460,7 +684,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
   <li>Rounding to 0.01° means about ±1 km; it protects the exact location if the paper reaches the wrong hands.</li>
 </ul>
 
-<h2 id="inspect">10. Inspections and corrective actions</h2>
+<h2 id="inspect">11. Inspections and corrective actions</h2>
 <h3>How do I record an inspection visit?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
@@ -508,7 +732,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 </ol>
 {{IMG:history}}
 
-<h2 id="plan">11. Suggested inspection plan</h2>
+<h2 id="plan">12. Suggested inspection plan</h2>
 <h3>How do I know which facilities to inspect now?</h3>
 <ol class="steps">
   <li>Press <b>Plan</b> on the side bar (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>).</li>
@@ -547,7 +771,7 @@ the layer. Layers are kept inside the encrypted database and appear in the PDF r
 <div class="note"><b>Note:</b> these are proposed values, approved by the technical committee together with the weights.
 Changing the intervals clears the previous approval until a new one is recorded.</div>
 
-<h2 id="emergency">12. Emergency: a lost or stolen source</h2>
+<h2 id="emergency">13. Emergency: a lost or stolen source</h2>
 <div class="warn"><b>First:</b> the program does not replace calling the authorities. Inform the police and civil defence at once
 under your organisation's procedures, then record the incident in the program.</div>
 <h3>How do I report a lost or stolen source?</h3>
@@ -605,7 +829,7 @@ under your organisation's procedures, then record the incident in the program.</
 <p>When found, the source returns to the facility's assessment. When written off, it stays in the register as lost / stolen and
 no longer counts. When no incident is open, the red banner disappears.</p>
 
-<h2 id="followup">13. The dashboard: what needs my attention?</h2>
+<h2 id="followup">14. The dashboard: what needs my attention?</h2>
 <ol class="steps">
   <li>Press <b>Home</b> on the side bar.</li>
   <li>At the top read <b>Facilities by risk level</b>: a coloured bar with the number of facilities at each level below it.</li>
@@ -632,7 +856,7 @@ no longer counts. When no incident is open, the red banner disappears.</p>
 <p>It shows the number of facilities and of the sources held (without lost and stolen ones), the category 1–2, disused and mobile sources, and whether the weights are approved. It also shows facilities with approximate locations, facilities with assumed import values, facilities without a valid inspection
 in 12 months, and sources whose reference date is very old (over 20 half-lives). The lower these numbers, the more accurate the results.</p>
 
-<h2 id="whatif">14. What-if analysis and the Farmer curve</h2>
+<h2 id="whatif">15. What-if analysis and the Farmer curve</h2>
 <h3>How do I see the effect of better security before doing it?</h3>
 <ol class="steps">
   <li>Select the facility.</li>
@@ -649,7 +873,7 @@ removing disused sources), so you know where effort lowers the national risk mos
 areas are the risk levels. Clicking a point selects the facility. Where several facilities share a place, a <b>larger circle shows how many</b>: click it to see their names, then choose one.</p>
 {{IMG:farmer}}
 
-<h2 id="reports">15. Reports and export</h2>
+<h2 id="reports">16. Reports and export</h2>
 <h3>How do I save the national report as PDF?</h3>
 <ol class="steps">
   <li>Press <b>Report</b> on the side bar. The page shows a preview of the first sections and what the file holds.</li>
@@ -686,7 +910,7 @@ areas are the risk levels. Clicking a point selects the facility. Where several 
 <div class="warn"><b>Reminder:</b> exported files and reports are <b>not encrypted</b> and leave the program's protection. Store and
 share them under your organisation's information-security rules. Every export is recorded in the audit log.</div>
 
-<h2 id="review">16. The quarterly OODA review</h2>
+<h2 id="review">17. The quarterly OODA review</h2>
 <p>Every three months the committee meets to review what happened and decide what to do. The program prepares the figures in four
 steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its record.</p>
 <h3>How do I prepare the quarterly review?</h3>
@@ -711,7 +935,7 @@ steps (<b>OODA</b>: Observe, Orient, Decide, Act), and the committee writes its 
       before saving, it asks "Discard the unsaved changes to this review?"</li>
 </ul>
 
-<h2 id="notes">17. Notes and suggestions</h2>
+<h2 id="notes">18. Notes and suggestions</h2>
 <p>Your opinion improves the program. Every note is kept inside the database with your name (nothing is sent over the internet),
 and the administrator answers it.</p>
 <h3>How do I send a note or suggestion?</h3>
@@ -738,7 +962,7 @@ and the administrator answers it.</p>
 <div class="note"><b>Note:</b> in <b>read-only</b> mode notes cannot be saved:
 "The database is open read-only: notes cannot be saved now."</div>
 
-<h2 id="method">18. How is the risk score calculated?</h2>
+<h2 id="method">19. How is the risk score calculated?</h2>
 <p>The idea is simple: <b>risk = consequence + likelihood</b>. Consequence: how much harm if the source got out of control.
 Likelihood: how easily it could get out of control. Each is a score from 1 to 5.</p>
 <h3>Step 1: the source category (IAEA RS-G-1.9)</h3>
@@ -834,7 +1058,7 @@ This is what <a href="#whatif">What-if analysis</a> measures.</div>
   <li><b>Restore Proposed Defaults</b> brings back the values given in this guide.</li>
 </ul>
 
-<h2 id="admin">19. Administration (administrator)</h2>
+<h2 id="admin">20. Administration (administrator)</h2>
 <h3>How do I add a user?</h3>
 <ol class="steps">
   <li>Open <span class="menu">Administration › Users</span>.</li>
@@ -864,9 +1088,9 @@ backups and failed backups, incidents, notes and reviews.</p>
 <h3>What is in the settings?</h3>
 <table class="kv">
   <tr><td>Assessment Weights</td><td>Weights, thresholds and their approval (<a href="#weights">see above</a>).</td></tr>
-  <tr><td>Inspection Plan</td><td>Inspection intervals by level and the cases that shorten them (<a href="#plan">chapter 11</a>).</td></tr>
+  <tr><td>Inspection Plan</td><td>Inspection intervals by level and the cases that shorten them (<a href="#plan">chapter 12</a>).</td></tr>
   <tr><td>Security</td><td>Auto-lock time (15 minutes by default; 0 = never).</td></tr>
-  <tr><td>Emergency</td><td>The telephone numbers printed on the incident sheet (<a href="#calls">chapter 12</a>).</td></tr>
+  <tr><td>Emergency</td><td>The telephone numbers printed on the incident sheet (<a href="#calls">chapter 13</a>).</td></tr>
 </table>
 {{IMG:settings_security}}
 
@@ -890,12 +1114,12 @@ When the program cannot reach it, the window says: "The backup folder cannot be 
 </ol>
 <div class="note"><b>Note:</b> each backup opens with the passwords and recovery answers that were valid when it was made.</div>
 
-<h2 id="security">20. Security and shared use</h2>
+<h2 id="security">21. Security and shared use</h2>
 <ul>
   <li>The database is fully encrypted (AES-256-GCM); data is only ever written to disk encrypted.</li>
   <li>No password is stored; the data key is locked with each user's password, and with the answer to their recovery question if they set one. The answer is not stored either.</li>
   <li>Any manual change to the file makes it impossible to open.</li>
-  <li>The program never connects to the internet.</li>
+  <li>The program never connects to the internet. The buttons of the RAIS+ page only open your browser.</li>
   <li>Exported Excel and CSV files contain no executable formulas.</li>
 </ul>
 <h3>Several users on one database</h3>
@@ -921,13 +1145,13 @@ and press <b>Unlock</b>.</p>
   <li>Use the program on access-controlled computers, preferably not connected to the internet.</li>
 </ul>
 
-<h2 id="keys">21. Keyboard shortcuts</h2>
+<h2 id="keys">22. Keyboard shortcuts</h2>
 <table>
   <tr><th>Keys / mouse</th><th>Action</th></tr>
   {{SHORTCUTS}}
 </table>
 
-<h2 id="glossary">22. Glossary</h2>
+<h2 id="glossary">23. Glossary</h2>
 <table class="glossary">
   <tr><th>Term</th><th>Arabic</th><th>Plain meaning</th></tr>
   <tr><td>Radioactive source</td><td>مصدر مشع</td><td>Radioactive material used in industry or medicine, usually inside a metal capsule.</td></tr>
@@ -953,11 +1177,13 @@ and press <b>Unlock</b>.</p>
   <tr><td>Read-only</td><td>للعرض فقط</td><td>You open and see the data but cannot save any change.</td></tr>
   <tr><td>Encryption</td><td>التشفير</td><td>Turning data into a form that can only be read with the password.</td></tr>
   <tr><td>CSV / GeoJSON / KML</td><td>صيغ ملفات</td><td>File formats: a table for Excel, a layer for GIS programs, a layer for Google Earth.</td></tr>
-  <tr><td>RAIS+</td><td>RAIS+</td><td>The IAEA system for regulators' source registers.</td></tr>
+  <tr><td>RAIS+</td><td>RAIS+</td><td>Regulatory Authority Information System: the IAEA program for the registers of regulatory authorities. <a href="#rais">The program supports it</a>.</td></tr>
+  <tr><td>RAIS+ number</td><td>الرقم في RAIS+</td><td>A number of each facility and each source, such as <code>FAC/0001</code>. By it the two programs know that they mean the same thing.</td></tr>
+  <tr><td>Practice</td><td>الممارسة</td><td>The kind of work with radiation in RAIS+, such as radiotherapy or well logging.</td></tr>
   <tr><td>HotSpot</td><td>HotSpot</td><td>A program that calculates the atmospheric spread of radioactive material.</td></tr>
 </table>
 
-<h2 id="faq">23. FAQ and troubleshooting</h2>
+<h2 id="faq">24. FAQ and troubleshooting</h2>
 <h4>"Wrong user name or password (… attempts left)."</h4>
 <p>Check the keyboard language and Caps Lock, and use the eye button to see what you typed.</p>
 <h4>"Too many failed attempts. Try again in …."</h4>
@@ -1016,7 +1242,35 @@ the file again. Districts and basins (such as «النقاط الخمس» and "S
 <h4>"The user manual was not found: …"</h4>
 <p>The manual file is missing from the program folder. Reinstall with the <b>Full</b> type.</p>
 
-<h2 id="refs">24. References and data sources</h2>
+<h3 id="rais_faq">Questions about RAIS+</h3>
+<h4>I press “Facilities” and no file is downloaded.</h4>
+<p>Press <b>Open RAIS+</b>. If RAIS+ does not appear in the browser, it is not running or the address is wrong. If it appears, sign in, then press <b>Facilities</b> again.
+If the list in RAIS+ is empty, there is nothing to import from it: start with <a href="#rais_to">task B</a>.</p>
+<h4>"Write the address as in the browser, for example …"</h4>
+<p>Open RAIS+ in the browser, copy its address from the top of the browser, and paste it into <b>Address of RAIS+ in the browser</b>.</p>
+<h4>"Not a file of RAIS+, or no list that the program knows."</h4>
+<p>Choose the files that the three buttons downloaded. A table of another program is imported with <span class="menu">Import / Export › Import External Register (Excel / CSV)</span>.</p>
+<h4>"“…” is a file of RAIS+. The program opens the import made for RAIS+, …"</h4>
+<p>You chose a file of RAIS+ in another import. Press <b>OK</b>, and the program opens the right window.</p>
+<h4>"Nothing tells its facility: …. Add the file “Sealed Source History”." or "Without an activity: …. Add the file “Sealed Sources”."</h4>
+<p>One of the three files is missing. Press <b>Add files...</b> and choose it.</p>
+<h4>"It was left out before, or deleted from your register."</h4>
+<p>The facility or source is still in RAIS+ and not in your register. If you do not want it, leave it without a tick. If it really left, record that in RAIS+.</p>
+<h4>"The RAIS+ number … is used already, at “…”."</h4>
+<p>Every facility and every source has a number of its own. Look the number up in RAIS+ and type it correctly, or leave the field empty: an import fills it in.</p>
+<h4>In RAIS+: "Following records have failed to import:"</h4>
+<p>Below it stands a line for each record that was not taken, with its row in the file, such as Row 2. No name and no number can be in RAIS+ twice. Most likely these records are
+there already. Do <a href="#rais_from">task A</a>, so that the program knows what is there, then save the file again.</p>
+<h4>In RAIS+: "Database exception occured. …"</h4>
+<p>Most likely the memory of the computer is full, and RAIS+ took too long to answer. Close other programs, then close the import window and open it again. Before you repeat an
+import, look at the list: if the records have arrived, do not repeat it.</p>
+<h4>In RAIS+: "Column Attribute Mapping should be valid."</h4>
+<p>RAIS+ did not recognise the columns of the file. Start the import again: choose the facilities file for the list “Facilities”, and the sources file for the list “Sealed Sources”.
+Tick <b>File Contains Header ?</b>, and change nothing under <b>Map Columns</b>.</p>
+<h4>I entered the change in RAIS+ and it is still in the list “By hand”.</h4>
+<p>The program does not know what is in RAIS+ until you import its lists. Do <a href="#rais_from">task A</a>. If the row is still there, check the <a href="#rais_hand">date of the state</a> that you entered.</p>
+
+<h2 id="refs">25. References and data sources</h2>
 <ol>
   <li>IAEA RS-G-1.9 — Categorization of Radioactive Sources (2005).</li>
   <li>IAEA EPR-D-VALUES 2006 — Dangerous Quantities of Radioactive Material.</li>

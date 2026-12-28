@@ -7,14 +7,15 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QLabel, QSplashScreen,
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QSplashScreen,
                                QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from .. import __version__
 from . import theme
 from .forms import brand_head, form_card, form_layout
 from .i18n import is_rtl, tr
-from .pages import scaled
+from .pages import muted_label, scaled
+from .rais_badge import RaisBadge
 
 ASSETS = Path(__file__).with_name("assets")
 DESIGNER_NAME = "Edrees F. Hery"
@@ -80,6 +81,11 @@ class AboutDialog(QDialog):
         body.setWordWrap(True)
         body.setTextFormat(Qt.RichText)
         lay.addWidget(body)
+        row = QHBoxLayout()
+        row.addWidget(RaisBadge(52, tr("rais_supports"), clickable=False))
+        row.addStretch()
+        lay.addLayout(row)
+        lay.addWidget(muted_label(tr("about_rais")))
         lay.addStretch(1)
         tabs.addTab(about, tr("about_tab_about"))
 

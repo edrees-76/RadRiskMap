@@ -6,6 +6,7 @@ import json
 import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -34,7 +35,8 @@ CREATE TABLE IF NOT EXISTS facilities (
     security TEXT NOT NULL DEFAULT 'partial',
     threat TEXT NOT NULL DEFAULT 'low',
     incidents INTEGER NOT NULL DEFAULT 0,
-    notes TEXT NOT NULL DEFAULT ''
+    notes TEXT NOT NULL DEFAULT '',
+    rais_no TEXT NOT NULL DEFAULT ''  -- its number in RAIS+
 );
 CREATE TABLE IF NOT EXISTS sources (
     id INTEGER PRIMARY KEY,
@@ -46,7 +48,16 @@ CREATE TABLE IF NOT EXISTS sources (
     form TEXT NOT NULL DEFAULT 'sealed',
     mobile INTEGER NOT NULL DEFAULT 0,
     serial TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'in_use'
+    status TEXT NOT NULL DEFAULT 'in_use',
+    rais_no TEXT NOT NULL DEFAULT ''  -- its number in RAIS+
+);
+CREATE TABLE IF NOT EXISTS rais_records (
+    kind TEXT NOT NULL,             -- facility / source, or the name of a list of RAIS+
+    no TEXT NOT NULL,               -- number in RAIS+, or the name of the list value
+    rid TEXT NOT NULL DEFAULT '',   -- identifier in RAIS+, which its import page asks for
+    data TEXT NOT NULL DEFAULT '{}',  -- the values as RAIS+ last gave them
+    seen TEXT NOT NULL,             -- when they were read
+    PRIMARY KEY (kind, no)
 );
 CREATE TABLE IF NOT EXISTS source_events (
     id INTEGER PRIMARY KEY,
@@ -184,8 +195,30 @@ _FAC_COLS = (
     "threat",
     "incidents",
     "notes",
+    "rais_no",
 )
-_SRC_COLS = ("nuclide", "activity", "unit", "ref_date", "form", "mobile", "serial", "status")
+_SRC_COLS = (
+    "nuclide",
+    "activity",
+    "unit",
+    "ref_date",
+    "form",
+    "mobile",
+    "serial",
+    "status",
+    "rais_no",
+)
+
+
+@dataclass(frozen=True)
+class RaisRecord:
+    """One facility, source or list value as RAIS+ last gave it."""
+
+    kind: str
+    no: str
+    rid: str = ""
+    data: dict = field(default_factory=dict)
+    seen: str = ""
 
 
 def _status_change(action: dict | sqlite3.Row, status: str) -> dict:
@@ -348,6 +381,15 @@ class Database:
         """Serial identity across facilities, otherwise the persistent source row id."""
         return f"sn:{s.serial.strip().lower()}" if s.serial.strip() else f"id:{s.id}"
 
+    @classmethod
+    def _same_source(cls, old: Source, new: Source) -> bool:
+        """Another serial number in a row means another source, unless the row had none before or
+        its number in RAIS+ says that it is the same one."""
+        if cls.source_key(old) == cls.source_key(new):
+            return True
+        same_number = bool(old.rais_no) and old.rais_no == new.rais_no
+        return old.id == new.id and (not old.serial.strip() or same_number)
+
     def _event(
         self,
         event: str,
@@ -367,7 +409,7 @@ class Database:
                 datetime.now().isoformat(timespec="seconds"),
                 self.user,
                 event,
-                s.serial.strip(),
+                s.label,
                 s.nuclide,
                 fac_id,
                 fac_name,
@@ -398,7 +440,7 @@ class Database:
                 if id(s) in before:
                     continue
                 for o in gone:
-                    if self.source_key(o) == self.source_key(s) and (o.id == s.id or not same_row):
+                    if self._same_source(o, s) and (o.id == s.id or not same_row):
                         gone.remove(o)
                         before[id(s)] = o
                         break
@@ -408,10 +450,10 @@ class Database:
             was = before.get(id(s))
             if was is None:
                 prev = None
-                if s.serial.strip():
+                if s.label:
                     prev = self.con.execute(
                         "SELECT * FROM source_events WHERE lower(serial)=? ORDER BY id DESC LIMIT 1",
-                        (s.serial.strip().lower(),),
+                        (s.label.lower(),),
                     ).fetchone()
                 if (
                     prev is not None
@@ -426,15 +468,15 @@ class Database:
                 continue
             if was.status != s.status:
                 self._event("status", s, fac.id, fac.name, was.status, s.status)
-            if (was.activity, was.unit, was.ref_date) != (s.activity, s.unit, s.ref_date):
-                self._event(
-                    "activity",
-                    s,
-                    fac.id,
-                    fac.name,
-                    f"{was.activity:g} {was.unit} {was.ref_date}",
-                    f"{s.activity:g} {s.unit} {s.ref_date}",
+            if self.source_key(was) != self.source_key(s):
+                self._event("serial", s, fac.id, fac.name, was.serial.strip(), s.serial.strip())
+            other = was.nuclide != s.nuclide  # named only when it is another one
+            if other or (was.activity, was.unit, was.ref_date) != (s.activity, s.unit, s.ref_date):
+                old_text, new_text = (
+                    f"{x.nuclide + ' ' if other else ''}{x.activity:g} {x.unit} {x.ref_date}"
+                    for x in (was, s)
                 )
+                self._event("activity", s, fac.id, fac.name, old_text, new_text)
 
     def add_location(
         self, s: Source, fac: Facility, lat: float, lon: float, note: str = ""
@@ -604,7 +646,12 @@ class Database:
                 fac = self.con.execute(
                     "SELECT name FROM facilities WHERE id=?", (row["facility_id"],)
                 ).fetchone()
-                src = Source(nuclide=row["nuclide"], activity=row["activity"], serial=row["serial"])
+                src = Source(
+                    nuclide=row["nuclide"],
+                    activity=row["activity"],
+                    serial=row["serial"],
+                    rais_no=row["rais_no"],
+                )
                 self._event(
                     "status",
                     src,
@@ -951,7 +998,8 @@ class Database:
         # an import has one entry, whose target is the number of facilities it added
         imported = (
             "SELECT sum(CAST(target AS INTEGER)) FROM audit"
-            " WHERE action IN ('import_excel','import_register','demo_load') AND ts>=? AND ts<?"
+            " WHERE action IN ('import_excel','import_register','import_rais','demo_load')"
+            " AND ts>=? AND ts<?"
         )
         events = "SELECT count(*) FROM source_events WHERE event=? AND ts>=? AND ts<?"
         return {
@@ -1000,6 +1048,62 @@ class Database:
             ),
         }
 
+    # ------------------------------------------------------------------ RAIS+
+    def rais_records(self) -> dict[tuple[str, str], RaisRecord]:
+        """What RAIS+ last said about each facility, source and list value, by (kind, number or name)."""
+        rows = self.con.execute("SELECT kind, no, rid, data, seen FROM rais_records")
+        return {
+            (r["kind"], r["no"]): RaisRecord(
+                r["kind"], r["no"], r["rid"], json.loads(r["data"]), r["seen"]
+            )
+            for r in rows
+        }
+
+    def _keep_rais(self, records: Sequence[RaisRecord]) -> None:
+        """A file without identifiers (a printed report) does not remove a known one."""
+        self.con.executemany(
+            "INSERT INTO rais_records (kind, no, rid, data, seen) VALUES (?,?,?,?,?)"
+            " ON CONFLICT(kind, no) DO UPDATE SET data=excluded.data, seen=excluded.seen,"
+            " rid=CASE excluded.rid WHEN '' THEN rid ELSE excluded.rid END",
+            [
+                (
+                    r.kind,
+                    r.no,
+                    r.rid,
+                    json.dumps(r.data, ensure_ascii=False, sort_keys=True),
+                    r.seen,
+                )
+                for r in records
+            ],
+        )
+
+    def rais_holder(self, number: str, source: bool, but: int | None = None) -> str:
+        """Name of the facility that uses this RAIS+ number, for itself or for one of its sources,
+        other than the facility ``but``; empty when it is free."""
+        sql = (
+            "SELECT f.name FROM sources s JOIN facilities f ON f.id=s.facility_id"
+            " WHERE lower(s.rais_no)=? AND f.id IS NOT ?"
+            if source
+            else "SELECT name FROM facilities WHERE lower(rais_no)=? AND id IS NOT ?"
+        )
+        row = self.con.execute(sql, (number.strip().lower(), but)).fetchone()
+        return row[0] if row else ""
+
+    def found_sources(self) -> set[int]:
+        """Ids of the sources whose loss was reported and that were found."""
+        rows = self.con.execute("SELECT source_id FROM incidents WHERE state='found'")
+        return {r[0] for r in rows if r[0] is not None}
+
+    def last_status_dates(self) -> dict[tuple[str, str], str]:
+        """When each source (serial number or RAIS+ number, nuclide) last came, moved or changed its status."""
+        return {
+            (r[0], r[1]): r[2]
+            for r in self.con.execute(
+                "SELECT lower(serial), nuclide, MAX(ts) FROM source_events"
+                " WHERE event IN ('added','moved','status') AND serial != '' GROUP BY lower(serial), nuclide"
+            )
+        }
+
     def last_inspection_dates(self) -> dict[int, str]:
         return {
             r[0]: r[1]
@@ -1044,6 +1148,7 @@ class Database:
                     int(s.mobile),
                     s.serial,
                     s.status,
+                    s.rais_no,
                 )
                 if matched is not None:
                     s.id = matched.id
@@ -1083,11 +1188,13 @@ class Database:
         action: str,
         details: str = "",
         notes: Sequence[tuple[str, str, str]] = (),
+        records: Sequence[RaisRecord] = (),
     ) -> None:
         """Several facilities (an import) in one transaction and one encrypted write.
 
         One audit entry counts the new facilities; a registered one that gets sources has its own,
-        and ``notes`` are further entries (action, target, details)."""
+        ``notes`` are further entries (action, target, details), and ``records`` is what a file
+        from RAIS+ said."""
         hook, self.on_change = self.on_change, None
         identities = [(f, f.id, [(s, s.id, s.facility_id) for s in f.sources]) for f in facs]
         try:
@@ -1097,6 +1204,7 @@ class Database:
                 self.log(action, f"{sum(fid is None for _, fid, _ in identities)}", details)
                 for note in notes:
                     self.log(*note)
+                self._keep_rais(records)
         except BaseException:
             for f, fid, sources in identities:
                 f.id = fid

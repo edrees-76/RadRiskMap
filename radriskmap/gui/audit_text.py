@@ -78,7 +78,7 @@ _T = {
 
 _FACILITIES = ("report_pdf", "export_xlsx", "export_csv", "export_geojson", "export_kml")
 _ROWS = ("history_export", "whatif_export")
-_ADDED = ("import_excel", "import_register", "demo_load")
+_ADDED = ("import_excel", "import_register", "import_rais", "demo_load")
 
 
 def t(key: str, **kw) -> str:
@@ -113,6 +113,8 @@ def target_text(action: str, target: str) -> str:
         return counted(int(target), "facility")
     if action == "settings_change":
         return t(target)
+    if action == "rais_numbers":
+        return ""  # counts new facilities, and there are none: the file is in the details
     if action in ("backup_auto", "backup_settings") and target:
         name = tr(f"freq_{target}")
         return target if name == f"freq_{target}" else name
@@ -155,6 +157,8 @@ def _words(action: str, target: str, data) -> list[str] | None:
             months |= {tr(f"plan_cap_{k}"): v for k, v in data["max_months"].items()}
             return [f"{k}: {counted(v, 'month')}" for k, v in months.items()]
         return None
+    if action == "rais_changes" and isinstance(data, list):
+        return [_rais_change(c) for c in data]
     text = str(data)
     if action in _FACILITIES and text.isdigit():
         return [counted(int(text), "facility")]
@@ -184,6 +188,19 @@ def _coordinates(d: dict) -> str:
     if d["coordinates"] == "exact":
         return t("exact")
     return t("rounded", n=counted(d["decimal_places"], "place"))
+
+
+def _rais_change(c: dict) -> str:
+    """One change that was taken over from RAIS+: "SS/0004 Status: from “In use” to “Stored”"."""
+    from .rais_dialog import t as rais
+
+    old, new = (enum(c[k]) if c["what"] == "status" else isolated(c[k]) or t("nothing") for k in ("from", "to"))
+    return f"\u2066{c['no']}\u2069 " + t("changed", what=rais(f"what_{c['what']}"), a=old, b=new)
+
+
+def _rais_export(d: dict) -> list[str]:
+    noun = {"facilities": "facility", "sources": "source"}.get(d["kind"], "row")
+    return [counted(d["rows"], noun)]
 
 
 def _incident(d: dict) -> list[str]:
@@ -268,6 +285,7 @@ _DICTS = {
     "actions_pdf": _actions_list,
     "feedback_print": _notes_list,
     "feedback_pdf": _notes_list,
+    "export_rais": _rais_export,
     "plan_print": _plan_list,
     "plan_pdf": _plan_list,
 }

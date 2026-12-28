@@ -39,3 +39,6 @@ risk_config.json
 # IAEA reference PDFs: bundled by the installer from a local folder, never committed
 References/
 build_exe/references/
+
+# emblem of the IAEA: third-party material, only in the builds (the program works without it)
+radriskmap/gui/assets/iaea_emblem.png

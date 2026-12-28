@@ -73,6 +73,14 @@ CAPTIONS = {
     "register_import": ("Importing an external register: column matching and preview",
                         "استيراد سجل خارجي: مطابقة الأعمدة والمعاينة"),
     "import_review": ("Checking a file before anything is imported", "مراجعة الملف قبل استيراد أي شيء"),
+    "rais_page": ("The RAIS+ page: from RAIS+ to your register, and from your register to RAIS+",
+                  "صفحة RAIS+: من RAIS+ إلى سجلك، ومن سجلك إلى RAIS+"),
+    "rais_import": ("Import from RAIS+: the third facility waits for its town (fictional data)",
+                    "الاستيراد من RAIS+: المنشأة الثالثة تنتظر اختيار مدينتها (بيانات وهمية)"),
+    "rais_town": ("Choosing the town of a facility", "اختيار مدينة المنشأة"),
+    "rais_changes": ("An import some weeks later: changes in RAIS+, one of them also here (fictional data)",
+                     "استيراد بعد عدة أسابيع: تغييرات في RAIS+، أحدها تغيّر عندك أيضاً (بيانات وهمية)"),
+    "rais_by_hand": ("“Not in RAIS+ yet”: what is entered by hand", "«ليس في RAIS+ بعد»: ما يُدخَل باليد"),
     "backup": ("Backup settings and backups in the folder", "إعدادات النسخ الاحتياطي والنسخ الموجودة"),
     "users": ("User management", "إدارة المستخدمين"),
     "main_dark": ("Dark mode", "الوضع الداكن"),
@@ -111,7 +119,7 @@ CAPTIONS = {
     "incidents": ("Incidents register", "سجل الحوادث"),
     "dashboard_v3": ("Dashboard with an emergency and follow-up alerts", "لوحة المتابعة مع حالة طوارئ وتنبيهات المتابعة"),
 }
-SMALL = {"create_admin", "login", "users", "note_send", "palette"}
+SMALL = {"create_admin", "login", "users", "note_send", "palette", "rais_town"}
 TINY = {"export_options", "report_options"}
 
 SHORTCUTS = [
@@ -124,7 +132,8 @@ SHORTCUTS = [
     ("Ctrl + Shift + F", "Zoom the map to the selected facility", "تقريب الخريطة إلى المنشأة المختارة"),
     ("Ctrl + 0", "Show all of Libya on the map", "عرض ليبيا كاملة على الخريطة"),
     ("Ctrl + I", "Import from Excel", "استيراد من Excel"),
-    ("Ctrl + R", "Import an external register (RAIS+ / Excel / CSV)", "استيراد سجل خارجي (RAIS+ / Excel / CSV)"),
+    ("Ctrl + R", "Import an external register (Excel / CSV)", "استيراد سجل خارجي (Excel / CSV)"),
+    ("Ctrl + Shift + R", "Import from RAIS+", "استيراد من RAIS+"),
     ("Ctrl + H", "Import a layer (HotSpot / KML / GeoJSON)", "استيراد طبقة (HotSpot / KML / GeoJSON)"),
     ("Ctrl + Shift + H", "Imported layers", "الطبقات المستوردة"),
     ("Ctrl + J", "Inspections of the selected facility", "سجل التفتيش للمنشأة المختارة"),
@@ -167,6 +176,8 @@ def build_html(lang: str, pages: dict[str, int] | None = None) -> str:
     body = re.sub(r"\{\{IMG:(\w+)\}\}", lambda m: figure(lang, m.group(1)), body)
     body = body.replace("{{VERSION}}", __version__).replace("{{NUCLIDES}}", str(len(NUCLIDES)))
     body = body.replace("{{SHORTCUTS}}", shortcuts(lang))
+    if lang == "ar":  # the plus sign stays behind the name inside an Arabic text
+        body = body.replace("RAIS+", "<bdi>RAIS+</bdi>")
     # numeric cells (≥ 1000, 5 – 6, 30 m ...) read left to right even in the Arabic manual
     # (cells with Arabic words, like "6 months", keep the direction of the page)
     body = re.sub(r'<td class="c">(?=[^<\u0600-\u06FF]*<)', '<td class="c" dir="ltr">', body)

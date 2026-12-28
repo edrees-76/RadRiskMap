@@ -18,7 +18,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from .core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURCE_STATUS,
                          THREAT_LEVELS, Facility, Source)
-from .core.nuclides import NUCLIDES, UNITS
+from .core.nuclides import NUCLIDES, UNITS, unit_code
 from .core.validate import ValidationError, validate_facility
 from .gui.i18n import ENUMS, language, tr
 from .typed import plain_decimal, read_moment, unclear_number
@@ -47,17 +47,20 @@ COLUMNS = [
     ("serial", "Serial No.", "الرقم التسلسلي", None),
     ("status", "Status", "الحالة", SOURCE_STATUS),
     ("notes", "Notes", "ملاحظات", None),
+    # the mark keeps the plus sign on the right of RAIS+ in an Arabic sheet
+    ("rais_facility", "Facility No. in RAIS+", "رقم المنشأة في RAIS+\u200e", None),
+    ("rais_source", "Source No. in RAIS+", "رقم المصدر في RAIS+\u200e", None),
 ]
 REQUIRED = ("name", "lat", "lon", "nuclide", "activity")
 # the columns about the source of the row; the others describe its facility
-SOURCE_FIELDS = ("nuclide", "activity", "unit", "ref_date", "form", "mobile", "serial", "status")
+SOURCE_FIELDS = ("nuclide", "activity", "unit", "ref_date", "form", "mobile", "serial", "status", "rais_source")
 _YES_NO = {"yes": ("Yes", "نعم"), "no": ("No", "لا")}
 _TRUE = {"yes", "y", "true", "1", "نعم", "x", "✓"}
 _FALSE = {"no", "n", "false", "0", "لا", ""}
 
 
 def _norm(s) -> str:
-    s = str(s or "").strip().lower()
+    s = re.sub("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", str(s or "")).strip().lower()
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
     return re.sub(r"\s+", " ", s)
 
@@ -162,13 +165,15 @@ _ELEMENTS = {
 }
 
 
+_BY_NAME = {_norm(n): n for n in NUCLIDES}
+
+
 def nuclide_code(raw) -> str | None:
     """Library name for spellings such as 'Cs-137', 'Cs137', '137Cs', 'Cesium 137', 'Am-Be', 'Am-241/Be'."""
-    from .core.nuclides import NUCLIDES
     text = str(raw or "").strip()
     if not text:
         return None
-    direct = _enum(text, tuple(NUCLIDES))
+    direct = _BY_NAME.get(_norm(text))
     if direct:
         return direct
     t = text.lower().replace("ـ", "")
@@ -194,8 +199,34 @@ def nuclide_code(raw) -> str | None:
     return name if name in NUCLIDES else None
 
 
+def nuclides_in(raw) -> tuple[list[str], list[str]]:
+    """The radionuclides of a cell, and the names that are not in the library.
+
+    Commas separate the radionuclides of one source; "Cs-137/Ba-137m" is one with its daughter."""
+    found: list[str] = []
+    unknown: list[str] = []
+    for part in re.split(r"[,;،؛\n+&]", str(raw or "")):
+        code = nuclide_code(part)
+        if code is not None and code not in found:
+            found.append(code)
+        elif code is None and part.strip():
+            unknown.append(part.strip())
+    return found, unknown
+
+
+def most_dangerous(nuclides: list[str]) -> str:
+    """The radionuclide with the smallest D-value: a source with several is assessed as if it were all this one."""
+    return min(nuclides, key=lambda n: NUCLIDES[n].d_value_tbq)
+
+
 _STATUS_ALIASES = {"in storage": "stored", "storage": "stored", "spent": "disused", "waste": "disused",
-                   "in service": "in_use", "active": "in_use", "used": "in_use"}
+                   "managed as waste": "disused", "in service": "in_use", "active": "in_use", "used": "in_use"}
+
+
+def _type_code(raw) -> str | None:
+    """The facility type of a practice, as registers name it (Radiotherapy, Well Logging ...)."""
+    from .rais.lists import facility_type
+    return facility_type(re.split(r"[,;،؛\n]", str(raw)))
 
 
 def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportResult:
@@ -239,7 +270,9 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             raw = rec.get(k)
             if _missing(raw):
                 continue
-            code = _enum(raw, opts)
+            code = unit_code(raw) if k == "unit" else _enum(raw, opts)
+            if code is None and k == "type":
+                code = _type_code(raw)
             if code is None and k == "status":
                 code = _STATUS_ALIASES.get(_norm(raw))
             if code is None and k == "form" and _is_sealed(raw):
@@ -247,7 +280,8 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             if code is None:
                 errs.append(f"value:{k}={raw}")
             vals[k] = code
-        nuc = nuclide_code(rec.get("nuclide"))
+        nuclides, _ = nuclides_in(rec.get("nuclide"))
+        nuc = most_dangerous(nuclides) if nuclides else None
         if nuc is None and not bare:
             errs.append("nuclide")
         ref = _date(rec.get("ref_date")) if not _missing(rec.get("ref_date")) else date.today()
@@ -262,7 +296,8 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
             threat=vals.get("threat") or "low", sources=[] if bare else [Source(
                 nuclide=nuc, activity=act, unit=vals.get("unit") or default_unit, ref_date=ref,
                 form=vals.get("form") or "sealed", mobile=vals.get("mobile") == "yes",
-                serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use")])
+                serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use",
+                rais_no=str(rec.get("rais_source") or "").strip())])
         try:
             res.warnings.extend((r, warning) for warning in validate_facility(candidate))
         except ValidationError as e:
@@ -277,6 +312,8 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         assumed = {k: v for k, v in defaults.items() if _missing(rec.get(k))}
         if approx:
             assumed.update(lat=str(lat), lon=str(lon))
+        if len(nuclides) > 1:
+            assumed["nuclide"] = f"{nuc} ({', '.join(nuclides)})"
         if assumed:
             res.assumptions.append((r, assumed))
         key = (_norm(name), round(lat, 4), round(lon, 4))
@@ -291,7 +328,8 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
                 operator=str(rec.get("operator") or "").strip(),
                 city=str(rec.get("city") or "").strip(), setting=vals.get("setting") or "urban",
                 security=vals.get("security") or "partial", threat=vals.get("threat") or "low",
-                incidents=vals.get("incidents") == "yes", notes=notes)
+                incidents=vals.get("incidents") == "yes", notes=notes,
+                rais_no=str(rec.get("rais_facility") or "").strip())
             groups[key] = fac
         for k in ("type", "setting", "security", "threat"):
             if k in assumed:
@@ -348,17 +386,17 @@ def _rows(fac: Facility, lang: str):
         "city": fac.city, "lat": fac.lat, "lon": fac.lon,
         "setting": _label(fac.setting, lang), "security": _label(fac.security, lang),
         "threat": _label(fac.threat, lang), "incidents": _label("yes" if fac.incidents else "no", lang),
-        "notes": fac.notes,
+        "notes": fac.notes, "rais_facility": fac.rais_no,
     }
     if not fac.sources:  # a facility with no sources yet is still part of the register
         yield {**base, "nuclide": None, "activity": None, "unit": None, "ref_date": None,
-               "form": None, "mobile": None, "serial": None, "status": None}
+               "form": None, "mobile": None, "serial": None, "status": None, "rais_source": None}
     for s in fac.sources:
         yield {
             **base,
             "nuclide": s.nuclide, "activity": s.activity, "unit": s.unit, "ref_date": s.ref_date,
             "form": _label(s.form, lang), "mobile": _label("yes" if s.mobile else "no", lang),
-            "serial": s.serial, "status": _label(s.status, lang),
+            "serial": s.serial, "status": _label(s.status, lang), "rais_source": s.rais_no,
         }
 
 

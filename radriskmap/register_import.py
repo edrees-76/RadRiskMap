@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from .core.nuclides import UNITS
+from .core.nuclides import unit_code
 from .excel_io import COLUMNS, ImportResult, _norm, build_facilities
 from .geo import Place, places
 
@@ -26,14 +26,16 @@ SYNONYMS = {
              "authorisation holder", "organization", "organisation", "owner", "user", "holder",
              "المنشأة", "اسم المنشأة", "الجهة", "المرخص له", "الجهة المرخص لها", "المستخدم", "الموقع"],
     "operator": ["operator", "licensee", "company", "الجهة المشغلة", "الشركة", "المشغل"],
-    "type": ["facility type", "practice", "application", "sector", "نوع المنشأة", "الممارسة", "الاستخدام", "القطاع"],
-    "city": ["city", "town", "municipality", "address city", "location", "region", "المدينة", "البلدية", "المنطقة"],
+    "type": ["facility type", "practice", "practices", "application", "sector", "نوع المنشأة", "الممارسة", "الممارسات",
+             "الاستخدام", "القطاع"],
+    "city": ["city", "town", "municipality", "address city", "location", "district", "address", "region", "المدينة",
+             "البلدية", "الحي", "العنوان", "المنطقة"],
     "lat": ["latitude", "lat", "y", "gps latitude", "خط العرض"],
     "lon": ["longitude", "lon", "long", "lng", "x", "gps longitude", "خط الطول"],
     "nuclide": ["radionuclide", "nuclide", "isotope", "radioisotope", "radionuclide name", "النظير",
                 "النويدة", "النظير المشع"],
-    "activity": ["activity", "current activity", "initial activity", "original activity", "reference activity",
-                 "النشاط", "النشاط الاشعاعي"],
+    "activity": ["activity", "initial activity", "original activity", "reference activity", "current activity",
+                 "النشاط", "النشاط الاشعاعي", "النشاط الحالي"],
     "unit": ["unit", "activity unit", "units", "الوحدة", "وحدة النشاط"],
     "ref_date": ["reference date", "activity date", "calibration date", "date of activity", "manufacture date",
                  "manufacturing date", "تاريخ المرجع", "تاريخ النشاط", "تاريخ المعايرة", "تاريخ الصنع"],
@@ -46,10 +48,18 @@ SYNONYMS = {
     "security": ["security", "security measures", "إجراءات الأمن"],
     "threat": ["threat", "threat level", "مستوى التهديد"],
     "notes": ["notes", "remarks", "comments", "ملاحظات"],
+    "rais_facility": ["facility no in rais+", "facility no. in rais+", "regulatory authority number",
+                      "رقم المنشأة في rais+", "رقم هيئة التنظيم"],
+    "rais_source": ["source no in rais+", "source no. in rais+", "regulatory authority source no",
+                    "رقم المصدر في rais+", "هيئة التنظيم المصدر رقم"],
 }
 FIELDS = [k for k, *_ in COLUMNS if k in SYNONYMS]
 REQUIRED = ("name", "nuclide", "activity")
-_UNIT_IN_HEADER = re.compile(r"[(\[]\s*(tbq|gbq|mbq|ci|mci)\s*[)\]]", re.I)
+_UNIT_IN_HEADER = re.compile(r"[(\[]\s*([tgmk]?bq|[km\u00b5\u03bcu]?ci)\s*[)\]]", re.I)
+# "Facility Status" says nothing about the source, whose status the column would be taken for
+_NOT_OF_A_SOURCE = re.compile(r"facility|licen[sc]|authori[sz]ation|permit|منشاه|ترخيص|رخصه")
+# an activity worked out by the other program for the day of its list, not for the date in the row
+_CURRENT = re.compile(r"\bcurrent\b|\bpresent\b|\btoday\b|الحالي")
 
 
 @dataclass
@@ -65,23 +75,28 @@ class Mapping:
     unit_from_header: str | None = None
 
 
+def csv_rows(path: Path) -> list[list]:
+    """The rows of a .csv in UTF-8 or Windows-1256, whatever separates its columns."""
+    raw = path.read_bytes()
+    for enc in ("utf-8-sig", "cp1256", "latin-1"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    return [list(r) for r in csv.reader(io.StringIO(text), dialect)]
+
+
 def read_table(path: Path) -> Table:
-    """First sheet of an .xlsx / .xlsm, or a .csv (UTF-8 or Windows-1256); the header row is the
-    first row with at least two non-empty cells."""
+    """First sheet of an .xlsx / .xlsm, or a .csv; the header row is the first row with at least two
+    non-empty cells."""
     path = Path(path)
     if path.suffix.lower() == ".csv":
-        raw = path.read_bytes()
-        for enc in ("utf-8-sig", "cp1256", "latin-1"):
-            try:
-                text = raw.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        try:
-            dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
-        except csv.Error:
-            dialect = csv.excel
-        rows = [list(r) for r in csv.reader(io.StringIO(text), dialect)]
+        rows = csv_rows(path)
     else:
         from openpyxl import load_workbook
         wb = load_workbook(path, data_only=True, read_only=True)
@@ -100,7 +115,12 @@ def read_table(path: Path) -> Table:
 def unit_in_header(header: str) -> str | None:
     """The unit in a header such as "Activity (GBq)"."""
     u = _UNIT_IN_HEADER.search(header)
-    return next(k for k in UNITS if k.lower() == u.group(1).lower()) if u else None
+    return unit_code(u.group(1)) if u else None
+
+
+def is_current(header: str) -> bool:
+    """Whether the column holds the activity of the day of the list, not of the certificate."""
+    return bool(_CURRENT.search(_norm(header)))
 
 
 def guess_mapping(headers: list[str]) -> Mapping:
@@ -115,7 +135,8 @@ def guess_mapping(headers: list[str]) -> Mapping:
             for syn in SYNONYMS[f]:
                 s = _norm(syn)
                 hit = next((i for i, h in enumerate(norm) if i not in used and h and
-                            (h == s if exact else (len(s) > 3 and s in h))), None)
+                            (h == s if exact else (len(s) > 3 and s in h))
+                            and not (f == "status" and _NOT_OF_A_SOURCE.search(h))), None)
                 if hit is not None:
                     m.columns[f] = hit
                     used.add(hit)
@@ -123,6 +144,8 @@ def guess_mapping(headers: list[str]) -> Mapping:
     act = m.columns.get("activity")
     if act is not None:
         m.unit_from_header = unit_in_header(headers[act])
+        if is_current(headers[act]):  # with an older date it would be decayed a second time
+            m.columns["ref_date"] = None
     return m
 
 

@@ -79,6 +79,10 @@ class WindowActions:
         m.addAction(act("act_incidents_map", self.show_incidents_on_map, perm="view"))
 
         m = mb.addMenu(tr("menu_io"))
+        self.a_rais = act("act_rais_page", self.show_rais, perm="view")
+        m.addAction(self.a_rais)
+        m.addAction(act("act_import_rais", lambda: self.import_rais(), "Ctrl+Shift+R", "import"))
+        m.addSeparator()
         m.addAction(act("act_import_xlsx", self.import_excel, "Ctrl+I", "import"))
         m.addAction(act("act_import_register", self.import_register, "Ctrl+R", "import"))
         m.addAction(act("act_import_overlay", self.import_overlay_and_show, "Ctrl+H", "import"))
@@ -241,6 +245,7 @@ class WindowActions:
         self.rail.add_action("emergency", tr("nav_emergency"), self.a_incidents)
         self.rail.add_action("review", tr("nav_review"), self.a_review)
         self.rail.add_action("report", tr("nav_report"), self.a_report_page)
+        self.rail.add_action("rais", tr("nav_rais"), self.a_rais)
         self.rail.add_menu("admin", tr("nav_admin"), self.admin_menu)
         self.rail.add_menu("help", tr("nav_help"), self.help_menu)
         self._shell_layout.insertWidget(0, self.rail)

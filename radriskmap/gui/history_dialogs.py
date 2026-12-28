@@ -33,7 +33,7 @@ class LocationDialog(ResizableDialog):
         lay = form_layout(self, self.windowTitle().rstrip("."))
         self.source = QComboBox()
         for i, s in enumerate(fac.sources):
-            self.source.addItem(f"{s.nuclide} — {s.serial or '—'}" + (f" ({tr('s_mobile')})" if s.mobile else ""), i)
+            self.source.addItem(f"{s.nuclide} — {s.label or '—'}" + (f" ({tr('s_mobile')})" if s.mobile else ""), i)
         mobiles = [i for i, s in enumerate(fac.sources) if s.mobile]
         if mobiles:
             self.source.setCurrentIndex(mobiles[0])

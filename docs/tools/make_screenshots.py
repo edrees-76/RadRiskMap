@@ -1,7 +1,9 @@
 """Generate the user-manual screenshots (docs/images/{ar,en}/) offscreen from the demo data.
 
     python docs/tools/make_screenshots.py [ar|en ...]            # the pictures
-    python docs/tools/make_screenshots.py --samples [ar|en ...]  # docs/samples: the reports and Excel templates
+    python docs/tools/make_screenshots.py --rais [ar|en ...]     # only those of the chapter about RAIS+
+    python docs/tools/make_screenshots.py --samples [ar|en ...]  # docs/samples: the reports, the Excel templates
+                                                                 # and the training files in the form of RAIS+
 
 Everything runs on a throw-away encrypted database and throw-away settings in a temporary
 folder: the user's real databases, backups and settings are never touched.
@@ -11,6 +13,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
@@ -18,7 +21,7 @@ os.environ["RADRISKMAP_NO_SPLASH"] = "1"
 os.environ["RADRISKMAP_NO_AUTOBACKUP"] = "1"  # never write into the user's backup folder
 os.environ["RADRISKMAP_NO_EXIT_CONFIRM"] = "1"  # windows are closed without asking
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 TMP = Path(tempfile.mkdtemp(prefix="rrm_manual_"))
 
 from PySide6.QtCore import QPointF, QSettings, Qt  # noqa: E402
@@ -26,6 +29,7 @@ from PySide6.QtCore import QPointF, QSettings, Qt  # noqa: E402
 QSettings.setDefaultFormat(QSettings.IniFormat)
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(TMP / "settings"))
 
+import rais_files  # noqa: E402  (of the tests: files as RAIS+ exports them)
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 from radriskmap import secure  # noqa: E402
@@ -47,9 +51,11 @@ IMG = ROOT / "docs" / "images"
 
 
 def show_quietly(widget, show=QWidget.show) -> None:
-    """No window takes the keyboard from the person at the computer, and no picture shows a focus frame."""
+    """No window takes the keyboard or the mouse from the person at the computer, and no picture shows a focus
+    frame or the frame of a card that happens to be under the mouse."""
     if widget.isWindow() and not widget.isVisible():
         widget.setWindowFlag(Qt.WindowDoesNotAcceptFocus)
+        widget.setWindowFlag(Qt.WindowTransparentForInput)
         widget.setAttribute(Qt.WA_ShowWithoutActivating)
     show(widget)
 
@@ -70,7 +76,7 @@ def save(widget, lang: str, name: str) -> None:
     print("  ", out.relative_to(ROOT))
 
 
-def demo_session(lang: str) -> tuple[Session, QSettings, Path]:
+def demo_session(lang: str, name: str = "") -> tuple[Session, QSettings, Path]:
     """A new database with an administrator, an analyst and a viewer, in ``lang``."""
     from radriskmap.gui import theme
     theme.set_choice("light")
@@ -79,7 +85,7 @@ def demo_session(lang: str) -> tuple[Session, QSettings, Path]:
     qt_ar.install(lang)
     app.setLayoutDirection(Qt.RightToLeft if lang == "ar" else Qt.LeftToRight)
     tr = i18n.tr
-    folder = TMP / lang
+    folder = TMP / f"{lang}{name}"
     path = folder / "radriskmap.rrm"
     store, con, admin = secure.SecureStore.create(path, "admin", tr("manual_admin_name"), "admin pass 1")
     db = Database(con=con, on_change=store.save, user="admin", label=path)
@@ -104,8 +110,56 @@ def demo_window(session: Session, settings: QSettings, lang: str) -> MainWindow:
     return w
 
 
+def training_lists(folder: Path, lang: str, later: bool = False) -> list[Path]:
+    """Three fictional lists as RAIS+ exports them, to practise the import; ``later``: the same lists after
+    some weeks of work in RAIS+."""
+    ar = lang == "ar"
+
+    def say(arabic: str, english: str) -> str:
+        return arabic if ar else english
+
+    hospital = say("مستشفى الأمل (عيّنة)", "Hope Hospital (SAMPLE)")
+    company = say("شركة الساحل للتصوير الصناعي (عيّنة)", "Coast Radiography Company (SAMPLE)")
+    plant = say("مصنع النور للإسمنت (عيّنة)", "Al Noor Cement Plant (SAMPLE)")
+    lab = say("مختبر البيئة (عيّنة)", "Environment Laboratory (SAMPLE)")
+    head = say("إدارة المستشفى", "Hospital management")
+    number = iter(range(1, 99))
+
+    def facility(name: str, practice: str, **more) -> dict:
+        n = next(number)
+        return {"RAN": f"FAC/{n:04d}", "Name": name, "FacilityStatus": "In Operation", "Practices": practice,
+                "Id": rais_files.rid(n), **more}
+
+    facilities = [
+        facility(hospital, "Radiotherapy", District=say("بنغازي", "Benghazi"),
+                 LegalPerson=say("قسم الفيزياء الطبية", "Medical Physics Department") if later else head),
+        facility(company, "Industrial Radiography", District=say("مصراتة", "Misrata")),
+        facility(plant, "Fixed Nuclear Gauges", District=say("المنطقة الصناعية", "Industrial Zone")),
+        facility(lab, "Research & Teaching", Address="32.7550, 12.7278")]
+    rows = (  # nuclide, activity, its date, serial number, the states: (facility, state, day)
+        ("Co-60", "2.2E+02 TBq", "15/03/2021", "CO-7701", (hospital, "In Use", "20/03/2021")),
+        ("Cs-137", "3.7E+00 GBq", "20/06/2016", "CS-0412", (hospital, "In Use", "21/06/2016"),
+         (hospital, "Managed as Waste", "30/11/2026")),
+        ("Ir-192", "3E+00 TBq", "28/09/2026", "IR-5520", (company, "In Use", "30/09/2026")),
+        ("Cs-137", "1.85E+00 GBq", "14/05/2016", "LG-14", (plant, "In Use", "16/05/2016")),
+        ("Am-241", "3.7E-01 GBq", "17/07/2020", "AM-205", (lab, "In Storage", "18/07/2020"),
+         (plant, "In Use", "25/11/2026")))
+    sources, history = [], []
+    for n, (nuclide, activity, day, serial, *states) in enumerate(rows, start=1):
+        sources.append({"RAN": f"SS/{n:04d}", "Nuclide": nuclide, "Activity": activity, "ActivityDate": day,
+                        "SerialNumber": serial, "Id": rais_files.rid(100 + n)})
+        history += [{"SealedSource": f"SS/{n:04d}", "Facility": home, "SourceStatus": status, "StatusDate": since,
+                     "Id": rais_files.rid(1000 + 10 * n + i)}
+                    for i, (home, status, since) in enumerate(states if later else states[:1])]
+    folder.mkdir(parents=True, exist_ok=True)
+    return [rais_files.facilities(folder / f"RAIS_SAMPLE_1_facilities_{lang}.xlsx", *facilities),
+            rais_files.sources(folder / f"RAIS_SAMPLE_2_sources_{lang}.xlsx", *sources),
+            rais_files.history(folder / f"RAIS_SAMPLE_3_history_{lang}.xlsx", *history)]
+
+
 def make_samples(lang: str) -> None:
-    """The full report of the demo facilities and an empty Excel template: the installer's Samples folder."""
+    """The full report of the demo facilities, an empty Excel template and the training files for RAIS+: the
+    installer's Samples folder."""
     from radriskmap.excel_io import write_workbook
     from radriskmap.gui.report import Report, save_pdf
     session, settings, _ = demo_session(lang)
@@ -113,6 +167,7 @@ def make_samples(lang: str) -> None:
     folder = ROOT / "docs" / "samples"
     save_pdf(folder / f"report_{lang}.pdf", Report.of(w, full=True, decimals=2))
     write_workbook(folder / f"template_{lang}.xlsx", [], lang, template=True)
+    training_lists(folder, lang)
     print("   docs/samples:", lang)
     w._closing_for = "rebuild"
     w.close()
@@ -287,6 +342,8 @@ def shoot(lang: str) -> None:
 
     # facility dialog
     fac = next(f for f, _ in w.items if len(f.sources) >= 2)
+    fac = replace(fac, rais_no="FAC/0012",
+                  sources=[replace(s, rais_no=f"SS/{n:04d}") for n, s in enumerate(fac.sources, start=31)])
     fd = FacilityDialog(fac, w.cfg, w)
     fd.show()
     save(fd, lang, "facility_dialog")
@@ -304,7 +361,7 @@ def shoot(lang: str) -> None:
         d.close()
     from radriskmap.gui.register_dialog import RegisterImportDialog
     rd = RegisterImportDialog(w)
-    rd.load(ROOT / "docs" / "samples" / "RAIS_export_SAMPLE.csv")
+    rd.load(ROOT / "docs" / "samples" / "Register_SAMPLE.csv")
     rd.show()
     save(rd, lang, "register_import")
     rd.close()
@@ -486,12 +543,84 @@ def shoot_new(w, lang: str, first, mob) -> None:
     w.tabs.setCurrentWidget(w.map)
 
 
-def main(langs, make=shoot) -> None:
+def shoot_rais(lang: str) -> None:
+    """The page «RAIS+» and its import window: the first import, and one after changes on both sides."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from radriskmap.gui.rais_dialog import ChoiceDialog, RaisImportDialog
+    QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)  # nobody is there to close it
+    session, settings, _ = demo_session(lang, "_rais")
+    w = demo_window(session, settings, lang)
+    steps = []
+
+    def run(dialog) -> bool:
+        """In place of exec(): the next step of the list, then "Import"."""
+        dialog.show()
+        pump()
+        steps.pop(0)(dialog)
+        dialog.close()
+        return True
+
+    RaisImportDialog.exec = ChoiceDialog.exec = run
+
+    def all_rows(window, table) -> None:
+        """The window as high as the rows of the table need."""
+        pump()
+        hidden = table.verticalHeader().length() + 8 - table.viewport().height()
+        window.resize(window.width(), window.height() + hidden)
+        pump()
+
+    def town(d) -> None:
+        d.box.setCurrentIndex(d.box.findText("الخمس" if lang == "ar" else "Al Khums"))
+        save(d, lang, "rais_town")
+
+    def first_import(d) -> None:
+        d.resize(1080, 640)
+        all_rows(d, d.facilities.table)
+        d.facilities.table.setCurrentCell(next(i for i, n in enumerate(d.plan.facilities) if not n.how), 1)
+        save(d, lang, "rais_import")
+        steps.insert(0, town)
+        d.b_town.click()
+
+    def second_import(d) -> None:
+        d.resize(1080, 600)
+        d.tabs.setCurrentWidget(d.changes)
+        all_rows(d, d.changes.table)
+        save(d, lang, "rais_changes")
+
+    steps.append(first_import)
+    w.import_rais(training_lists(TMP / f"{lang}_lists", lang))
+    w.show_rais()
+    save(w, lang, "rais_page")
+    known = {f.rais_no: f for f, _ in w.items if f.rais_no}
+    known["FAC/0001"].operator = "إدارة الخدمات الطبية" if lang == "ar" else "Medical Services Office"
+    known["FAC/0002"].sources[0].serial = "IR-5521"
+    for no in ("FAC/0001", "FAC/0002"):
+        w.db.save(known[no])
+    w.refresh()
+    steps.append(second_import)
+    w.import_rais(training_lists(TMP / f"{lang}_later", lang, later=True))
+    page = w.pages["rais"]
+    page.which.setCurrentIndex(2)
+    w.resize(1500, 760)
+    all_rows(w, page.table)
+    save(page.table.parentWidget(), lang, "rais_by_hand")
+    w._closing_for = "rebuild"
+    w.close()
+
+
+def main(langs, *jobs) -> None:
     for lang in langs:
         print(lang)
-        make(lang)
+        for make in jobs:
+            make(lang)
 
 
 if __name__ == "__main__":
-    main([a for a in sys.argv[1:] if a in ("ar", "en")] or ["ar", "en"],
-         make_samples if "--samples" in sys.argv else shoot)
+    chosen = [a for a in sys.argv[1:] if a in ("ar", "en")] or ["ar", "en"]
+    if "--samples" in sys.argv:
+        main(chosen, make_samples)
+    elif "--rais" in sys.argv:
+        main(chosen, shoot_rais)
+    else:
+        main(chosen, shoot, shoot_rais)

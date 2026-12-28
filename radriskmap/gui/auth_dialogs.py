@@ -25,6 +25,7 @@ from .forms import (ErrorLabel, Field, WideButtonBox, brand_head, close_button, 
                     form_layout)
 from .i18n import counted, ltr_dates, shown_path, tr
 from .pages import muted_label, plain_table, scaled, strong
+from .rais_badge import RaisBadge
 from .widgets import PasswordEdit, ResizableDialog, bulk_fill, cover_rect
 
 MAX_ATTEMPTS = 5
@@ -251,6 +252,13 @@ class LoginDialog(QDialog):
         file_name.setAlignment(Qt.AlignCenter)
         file_name.setToolTip(str(store.path))
         lay.addWidget(file_name)
+        supports = muted_label(tr("rais_supports"))
+        supports.setAlignment(Qt.AlignCenter)
+        rais = QVBoxLayout()
+        rais.setSpacing(4)
+        rais.addWidget(supports)
+        rais.addWidget(RaisBadge(58, clickable=False))
+        lay.addLayout(rais)
         self._apply_window_state()
         (self.password if self.remember.isChecked() else self.username).setFocus()
 

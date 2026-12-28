@@ -20,7 +20,7 @@ from . import theme
 from .forms import Field, field_grid, form_card
 from .i18n import is_rtl, language, rtl_html
 from .pages import muted_label
-from .widgets import DateField, DoubleSpinBox, searchable
+from .widgets import ActivitySpinBox, DateField, searchable
 
 CI_TBQ = UNITS["Ci"]
 # lower A/D bound of categories 1-4 (RS-G-1.9); category 5 is below 0.01
@@ -267,10 +267,8 @@ class CategoryCalculator(QWidget):
         self.nuclide.setInsertPolicy(QComboBox.NoInsert)
         self.nuclide.completer().setCompletionMode(QCompleter.PopupCompletion)
         self.nuclide.completer().setFilterMode(Qt.MatchContains)
-        self.activity = DoubleSpinBox()
+        self.activity = ActivitySpinBox()
         self.activity.setLayoutDirection(Qt.LeftToRight)
-        self.activity.setDecimals(6)
-        self.activity.setRange(0, 1e9)
         self.activity.setValue(100)
         self.unit = QComboBox()
         self.unit.addItems(list(UNITS))
