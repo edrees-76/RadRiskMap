@@ -1,5 +1,32 @@
-RadRiskMap 0.5.0 - Release Notes
+RadRiskMap 0.5.1 - Release Notes
 ================================
+
+New in 0.5.1
+------------
+- Important fix: a date typed with dashes (2026-03-08) could be saved as another date, and a decimal
+  typed with a comma (3,5) was saved as 35, both without a message. The fault was there since 0.2.0.
+  This version does not correct values saved earlier: compare dates and decimals that were typed by
+  hand with the certificates.
+- Install 0.5.1 on every computer that shares a database. A computer left on 0.5.0 keeps this fault.
+- Numbers and dates: when the program cannot read what you typed, or a number can mean two things,
+  such as 1,250, it tells you and does not save it.
+- Excel import shows what it will do before anything is saved, with repeated rows and rows that have
+  errors. Sources can be added to a facility already in the register.
+- National report: a summary for the leadership without coordinates or serial numbers, or the full
+  report. Every page has its number, and saving shows its progress and can be cancelled.
+- Permissions: a viewer, and anyone in read-only mode, reads the national report but cannot save it.
+  Only an administrator marks an action as verified.
+- Reporting a lost source: you choose the source and what happened before the red button works. The
+  only source of a facility is chosen for you.
+- Lost and stolen sources are not counted as held, neither on the pages nor in the files.
+- The program asks before a corrective action is removed and before an unsaved inspection is closed.
+  The audit log is written in words.
+- The text size you choose reaches tables, lists and menus from the start. After each start they stayed
+  small, so their text is now a little larger.
+- The main window opens inside the screen: its bottom line no longer hides under the task bar.
+- Responders: places that are not hospitals, fire or police stations were removed, so the nearest one
+  may change for some facilities. This is still not an official list.
+- No change to the risk calculation or the database: files from 0.5.0 open as before.
 
 New in 0.5.0
 ------------

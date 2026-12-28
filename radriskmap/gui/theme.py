@@ -336,7 +336,7 @@ QLabel {{ color: {text}; background: transparent; }}
 #EmergencyButton {{ background: {danger}; color: {on_danger}; border: none; border-radius: 8px;
                     padding: 7px 16px; font-weight: 600; }}
 #EmergencyButton:hover {{ background: {danger_hover}; }}
-#EmergencyButton:focus {{ border: 2px solid {text}; }}
+#EmergencyButton:focus {{ border: 2px solid {text}; padding: 5px 14px; }}
 #EmergencyButton:disabled {{ background: {surface2}; color: {text2}; }}
 #TopIcon, #UserChip {{ background: transparent; color: {text}; border: 1px solid transparent; border-radius: 8px;
                        padding: 5px 10px; }}
@@ -384,3 +384,4 @@ def apply(app) -> None:
     app.setFont(font)
     app.setPalette(palette())
     app.setStyleSheet(style_sheet())
+    app.setFont(font)  # again: the first style sheet brings back the small Windows fonts of tables, menus and tips

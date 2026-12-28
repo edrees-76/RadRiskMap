@@ -1,13 +1,17 @@
+import os
+import subprocess
+import sys
 from datetime import date
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton, QStyle, QStyleOptionButton
 
 from radriskmap import secure
 from radriskmap.core.model import Source
 from radriskmap.db import Database
-from radriskmap.gui import app, auth_dialogs
+from radriskmap.gui import app, auth_dialogs, theme
 from radriskmap.gui.auth_dialogs import Session
 from radriskmap.lock import FileLock
 from radriskmap.secure import SecureStore
@@ -888,6 +892,41 @@ def test_text_size_scales_the_font_and_style_sheet():
         assert theme.scale() == 100 and "15.0pt" in theme.style_sheet()
     finally:
         theme.set_scale(100)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the small fonts come from Windows")
+def test_text_size_reaches_tables_and_menus_from_the_first_start():
+    """Found while 0.5.1 was prepared: Windows gave tables, menus and tips its own 9 pt font again, so the
+    text size of the settings did not reach them after a start. Only the real Windows platform does this,
+    hence a process of its own (it shows no window)."""
+    code = ("from PySide6.QtWidgets import QApplication\n"
+            "from radriskmap.gui import theme\n"
+            "app = QApplication([])\n"
+            "theme.set_scale(130)\n"
+            "theme.apply(app)\n"
+            "print(*(QApplication.font(k).pointSizeF() for k in\n"
+            "        ('QAbstractItemView', 'QMenu', 'QTipLabel', 'QLabel')), flush=True)\n")
+    result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
+                            env={**os.environ, "QT_QPA_PLATFORM": "windows"}, capture_output=True, text=True, timeout=60)
+    assert result.stdout.split() == ["13.0"] * 4, result.stdout + result.stderr
+
+
+def test_main_window_opens_inside_the_screen(window):
+    """Found while the built 0.5.1 was tried: on a laptop at 125 % the status line lay under the task bar."""
+    assert window.height() <= window.screen().availableSize().height()  # the test screen is too narrow to ask for the width
+
+
+def test_red_button_keeps_the_room_of_its_text_with_the_focus(window):
+    """Found while the built 0.5.1 was tried: the frame of the focus cut the lower edge of the text."""
+    button = window.top_bar.emergency
+    button.setStyleSheet(theme.style_sheet())
+    opt = QStyleOptionButton()
+    button.initStyleOption(opt)
+    rooms = []
+    for state in (opt.state & ~QStyle.State_HasFocus, opt.state | QStyle.State_HasFocus):
+        opt.state = state
+        rooms.append(button.style().subElementRect(QStyle.SE_PushButtonContents, opt, button))
+    assert rooms[0] == rooms[1]
 
 
 def test_logout_from_the_lock_screen_leaves_the_auto_lock_stopped(window, monkeypatch):

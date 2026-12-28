@@ -45,7 +45,7 @@ class ResponseDialog(ResizableDialog):
         self.fac = facility
         self.setWindowTitle(tr("resp_title", name=facility.name))
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.resize(scaled(980), scaled(760))
+        self.resize(scaled(980), scaled(770))
         outer = form_layout(self, self.windowTitle())
         body = QWidget()
         lay = QVBoxLayout(body)
