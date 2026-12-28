@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Corrections after the ten simulation scenarios
+## v0.5.1 — Corrections after the ten simulation scenarios (2026-12-28)
 
 ### English
 
@@ -11,13 +11,15 @@
 - National report: a summary for the leadership (no coordinates, no serial numbers) or the full report with a choice of coordinate precision. Every page has its number and “For official use only”. The weights are a table, lost and stolen sources are not counted as held (nor on the home page, in the facility panel or in the exports), and the Farmer chart shows how many facilities share a point.
 - A viewer, and anyone in read-only mode, reads the report page but can no longer save the report. Only an administrator marks an action as verified.
 - The false message “Another user has taken over the editing lock…” no longer appears after logging out.
-- Reporting a lost or stolen source: the facility, the source and what happened start empty, and the window steps aside while you pick the place on the map. A place you typed or picked stays when you choose another source or facility.
+- Reporting a lost or stolen source: the source and what happened start empty, and so does the facility unless one is selected in the list (the only source of a facility is chosen for you); the window steps aside while you pick the place on the map. A place you typed or picked stays when you choose another source or facility.
 - Inspections: a new one starts with the name of the current user, and closing the window asks before typed text is lost.
 - Quarterly review: facilities imported from Excel are counted, a quarter that has not begun is not offered, saving an empty record asks first, and each decision has a responsible person and a due date.
 - Incident sheet: a small map, telephone numbers (Administration › Settings › Emergency) and room for signatures.
 - Hospitals, fire and police stations from OpenStreetMap were checked by name. Checkpoints, military sites, prisons and armed groups are no longer shown as police stations, nor pharmacies as hospitals; a place without a name is shown apart as “unnamed (check it first)”. The nearest responder of a facility may therefore differ from earlier reports. This is still not an official list.
 - Saving the report and long exports show their progress and can be cancelled; the window no longer freezes.
 - The two filter lists change the map as well as the list, with a strip that says so and a “Show All” button. Changing the look, the language or the text size keeps the selected facility, the filters and the map view. “Show on Map” in the plan zooms to the facilities listed. The cordon list names the cordon that is drawn, with its distance.
+- The size chosen in View › Text size reaches tables, lists and menus from the start. After each start they were shown at 9 points, smaller than the rest, whatever size was chosen; their text is therefore a little larger than in 0.5.0. With large text the serial number of a source keeps a readable width.
+- The main window opens inside the screen. On a laptop with an enlarged display (1920 × 1080 at 125 %) its status line lay under the task bar until the window was maximized. The red “Report a lost source” button no longer cuts the lower edge of its text while it has the focus.
 - Printed tables repeat their headings on every page, and a row is no longer split between two pages. A message follows every saved PDF.
 - Disabled buttons say why. A number outside the limits is explained. An empty password is not counted as a failed attempt.
 - A new facility no longer starts in Tripoli: it needs its own coordinates, and saving it without a city asks first.
@@ -33,20 +35,22 @@
 - التقرير الوطني: ملخص للقيادة (بلا إحداثيات ولا أرقام تسلسلية) أو تقرير كامل مع اختيار دقة الإحداثيات. على كل صفحة رقمها وعبارة «للاستخدام الرسمي فقط». الأوزان في جدول، والمصادر المفقودة والمسروقة لا تُعدّ ضمن الموجود (ولا في الصفحة الرئيسية ولوحة المنشأة والتصدير)، ومنحنى Farmer يبيّن عدد المنشآت عند كل نقطة.
 - المشاهد، ومن فتح القاعدة للقراءة فقط، يقرأ صفحة التقرير ولم يعد يستطيع حفظه. والمدير وحده يسجّل أن الإجراء تُحقّق منه.
 - لم تعد الرسالة الكاذبة «تولّى مستخدم آخر قفل التعديل…» تظهر بعد تسجيل الخروج.
-- الإبلاغ عن مصدر مفقود أو مسروق: تبدأ خانات المنشأة والمصدر وما حدث فارغة، وتختفي النافذة أثناء اختيار المكان من الخريطة. والمكان الذي كتبته أو اخترته يبقى إذا غيّرت المصدر أو المنشأة.
+- الإبلاغ عن مصدر مفقود أو مسروق: تبدأ خانتا المصدر وما حدث فارغتين، وكذلك المنشأة إن لم تكن محددة في القائمة (وإن كان في المنشأة مصدر واحد اختير وحده)، وتختفي النافذة أثناء اختيار المكان من الخريطة. والمكان الذي كتبته أو اخترته يبقى إذا غيّرت المصدر أو المنشأة.
 - التفتيش: يبدأ التفتيش الجديد باسم المستخدم الحالي، ويسأل البرنامج عند إغلاق النافذة قبل أن يضيع ما كُتب.
 - المراجعة الربعية: تُحسب المنشآت المستوردة من Excel، ولا يُعرض ربع لم يبدأ، ويسأل البرنامج قبل حفظ محضر فارغ، ولكل قرار مسؤول وموعد.
 - ورقة الحادث: خريطة صغيرة، وأرقام اتصال (الإدارة ← الإعدادات ← الطوارئ)، ومكان للتوقيعات.
 - فُحصت أسماء المستشفيات ومراكز الإطفاء والشرطة المأخوذة من OpenStreetMap. لم تعد البوابات والمواقع العسكرية والسجون والمجموعات المسلحة تظهر مراكز شرطة، ولا الصيدليات مستشفيات؛ والمكان الذي لا اسم له يُذكر وحده بعبارة «بدون اسم (تحقّق منه أولاً)». لذلك قد تختلف أقرب جهة استجابة لمنشأة عمّا في التقارير السابقة. وهذه ليست قائمة رسمية بعد.
 - حفظ التقرير والتصدير الطويل يعرضان التقدّم ويمكن إلغاؤهما، ولم تعد النافذة تتجمّد.
 - قائمتا التصفية تغيّران الخريطة مع القائمة، ويظهر شريط يذكّر بذلك وفيه زر «عرض الكل». وتغيير المظهر أو اللغة أو حجم الخط يُبقي المنشأة المختارة والتصفية وموضع الخريطة. وزر «عرض على الخريطة» في الخطة يقرّب الخريطة إلى منشآت القائمة. وقائمة الطوق تذكر الطوق المرسوم ومسافته.
+- الحجم المختار من «عرض ← حجم الخط» يصل إلى الجداول والقوائم من أول التشغيل. كانت كتابتها بعد كل تشغيل 9 نقاط، أصغر من غيرها، مهما كان الحجم المختار، فتظهر الآن أكبر قليلاً مما كانت في 0.5.0. ومع الخط الكبير يبقى الرقم التسلسلي للمصدر مقروءاً.
+- النافذة الرئيسية تُفتح داخل حدود الشاشة. كان سطر الحالة في أسفلها يقع تحت شريط المهام على حاسوب محمول مكبَّر العرض (1920 × 1080 بتكبير 125 %) إلى أن تُكبَّر النافذة. ونص الزر الأحمر «إبلاغ عن مصدر مفقود» لم يعد يُقصّ من أسفله حين يكون التركيز عليه.
 - الجداول المطبوعة تعيد عناوين الأعمدة في كل صفحة، ولا ينقسم صف بين صفحتين. وتظهر رسالة بعد حفظ كل ملف PDF.
 - الأزرار المعطّلة تقول السبب. والرقم الخارج عن الحدود تظهر معه رسالة. وكلمة المرور الفارغة لا تُحسب محاولة فاشلة.
 - المنشأة الجديدة لم تعد تبدأ بموقع طرابلس: يجب كتابة إحداثياتها، ويسأل البرنامج قبل حفظها بلا مدينة.
 - صياغة الأعداد بالعربية صحيحة (مثل «حادثتان» و«3 ثوانٍ»). والاسم المكتوب بحروف لغة أخرى لم يعد يقلب السطر.
 - جُدّد الدليل والنماذج. لا تغيير في حساب الخطر ولا في قاعدة البيانات: تبقى بالإصدار 5.
 
-## v0.5.0 — New look for the whole program (unreleased)
+## v0.5.0 — New look for the whole program (2026-12-26)
 
 ### English
 

@@ -124,7 +124,8 @@ class FacilityDialog(ResizableDialog):
         self.table = entry_table([tr(c) for c in COLS], stretch=6)
         names = [enum(v) for v in ALL_SOURCE_STATUS]
         fit_columns(self.table, {0: ["Am-241m"], 1: ["1000.0000"], 2: list(UNITS), 3: ["2026-12-30"],
-                                 4: [enum(v) for v in FORMS], 5: [], 7: names, 8: ["10,000"]}, (0, 2, 3, 4, 7))
+                                 4: [enum(v) for v in FORMS], 5: [], 6: ["SN-000000"], 7: names, 8: ["10,000"]},
+                    (0, 2, 3, 4, 7))
         self.table.setMinimumHeight(scaled(118))  # the heading and at least two sources stay in view
         box.addWidget(self.table)
         main.addWidget(card, 1)

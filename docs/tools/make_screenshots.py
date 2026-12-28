@@ -26,7 +26,7 @@ from PySide6.QtCore import QPointF, QSettings, Qt  # noqa: E402
 QSettings.setDefaultFormat(QSettings.IniFormat)
 QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(TMP / "settings"))
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 from radriskmap import secure  # noqa: E402
 from radriskmap.backup import BackupPolicy, make_backup  # noqa: E402
@@ -44,6 +44,17 @@ from radriskmap.gui.facility_dialog import FacilityDialog  # noqa: E402
 from radriskmap.gui.map_view import project  # noqa: E402
 
 IMG = ROOT / "docs" / "images"
+
+
+def show_quietly(widget, show=QWidget.show) -> None:
+    """No window takes the keyboard from the person at the computer, and no picture shows a focus frame."""
+    if widget.isWindow() and not widget.isVisible():
+        widget.setWindowFlag(Qt.WindowDoesNotAcceptFocus)
+        widget.setAttribute(Qt.WA_ShowWithoutActivating)
+    show(widget)
+
+
+QWidget.show = show_quietly
 
 
 def pump(n: int = 4) -> None:

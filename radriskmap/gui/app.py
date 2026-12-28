@@ -31,7 +31,7 @@ from .i18n import (POP_RADII, counted, enum, fmt_ad, fmt_pop, is_rtl, isolated, 
 from .map_view import RiskMapView
 from .pages import Page
 from .shell import plain
-from .widgets import allow, bulk_fill
+from .widgets import allow, bulk_fill, keep_on_screen
 
 from .window_actions import WindowActions
 from .session_commands import SessionCommands
@@ -66,6 +66,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self._closing_for = None  # "logout" / "rebuild": skip the logout entry on close
         self.setWindowTitle(f"{tr('app_name')} — {tr('app_subtitle')}")
         self.resize(1400, 860)
+        keep_on_screen(self)  # else the task bar of a laptop hides the status line
         self._build_ui()
         self._build_actions()
         self.idle = IdleLock(self)

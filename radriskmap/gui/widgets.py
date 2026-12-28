@@ -501,6 +501,12 @@ class PasswordEdit(QLineEdit):
         super().hideEvent(ev)
 
 
+def keep_on_screen(window: QWidget) -> None:
+    """A window about to open is not larger than the free part of the screen, title bar included."""
+    frame = QSize(16, 40)  # borders and title bar
+    window.resize(window.size().boundedTo(window.screen().availableSize() - frame))
+
+
 class ResizableDialog(QDialog):
     """Dialog with a maximize button in its title bar (tables, maps and long forms), never larger
     than the screen: its buttons stay in reach on a small laptop with large text."""
@@ -513,8 +519,7 @@ class ResizableDialog(QDialog):
 
     def setVisible(self, on: bool) -> None:  # noqa: N802
         if on and not self.isVisible() and not self.isMaximized():
-            frame = QSize(16, 40)  # borders and title bar
-            self.resize(self.size().boundedTo(self.screen().availableSize() - frame))
+            keep_on_screen(self)
         super().setVisible(on)
 
 

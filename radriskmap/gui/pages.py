@@ -63,12 +63,26 @@ class PlainTable(QTableWidget):
     """Asks for its smallest height and takes what is left; Qt asks for 192 pixels for any table,
     which makes long forms scroll for nothing."""
 
+    least: tuple[int, int] | None = None  # (column, width) kept by the column that takes the spare width
+
     def sizeHint(self) -> QSize:  # noqa: N802
         size = super().sizeHint()
         return QSize(size.width(), self.minimumHeight() or size.height())
 
+    def resizeEvent(self, ev) -> None:  # noqa: N802
+        super().resizeEvent(ev)
+        if self.least is None:
+            return
+        column, width = self.least
+        header = self.horizontalHeader()
+        if self.viewport().width() - header.length() + header.sectionSize(column) >= width:
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        else:
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
+            header.resizeSection(column, width)
 
-def plain_table(titles: Sequence[str], stretch: int) -> QTableWidget:
+
+def plain_table(titles: Sequence[str], stretch: int) -> PlainTable:
     """Read-only table without grid lines; column ``stretch`` takes the spare width."""
     table = PlainTable(0, len(titles))
     table.setObjectName("Plain")

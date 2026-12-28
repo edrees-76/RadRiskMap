@@ -22,14 +22,13 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from . import theme
 from .i18n import is_rtl, tr
-from .pages import muted_label, plain_table, scaled
+from .pages import PlainTable, muted_label, plain_table, scaled
 
 MARGIN = 20
 
@@ -120,7 +119,7 @@ class FormScroll(QScrollArea):
         self.setWidget(content)
 
 
-def entry_table(titles: Sequence[str], stretch: int) -> QTableWidget:
+def entry_table(titles: Sequence[str], stretch: int) -> PlainTable:
     """A table whose cells are inputs (combo boxes, dates, ...): their frames show only in use."""
     table = plain_table(titles, stretch)
     table.setObjectName("EntryTable")
@@ -130,14 +129,20 @@ def entry_table(titles: Sequence[str], stretch: int) -> QTableWidget:
     return table
 
 
-def fit_columns(table: QTableWidget, texts: dict[int, Sequence[str]], arrow: Sequence[int]) -> None:
-    """Widths that show the header and each of ``texts`` whole; ``arrow``: columns with a drop-down."""
+def fit_columns(table: PlainTable, texts: dict[int, Sequence[str]], arrow: Sequence[int]) -> None:
+    """Widths that show the header and each of ``texts`` whole; ``arrow``: columns with a drop-down.
+    The column that takes the spare width keeps at least this much: then the table scrolls sideways."""
     fm = table.fontMetrics()
+    header = table.horizontalHeader()
     for c, words in texts.items():
         head = table.horizontalHeaderItem(c)
         widest = max(fm.horizontalAdvance(w) for w in (*words, head.text() if head else ""))
-        table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeMode.Fixed)
-        table.setColumnWidth(c, widest + scaled(58 if c in arrow else 26))
+        width = widest + scaled(58 if c in arrow else 26)
+        if header.sectionResizeMode(c) == QHeaderView.ResizeMode.Stretch:
+            table.least = (c, width)
+        else:
+            header.setSectionResizeMode(c, QHeaderView.ResizeMode.Fixed)
+            table.setColumnWidth(c, width)
 
 
 def plain_number(spin: QAbstractSpinBox) -> None:

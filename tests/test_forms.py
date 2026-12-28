@@ -109,6 +109,23 @@ def test_a_radionuclide_typed_after_a_click_replaces_the_one_there(window, facil
     assert first.text() not in ("—", was)
 
 
+def test_the_serial_number_stays_readable_with_little_room(lang, window, facility, qtbot):  # noqa: F811
+    """Found while 0.5.1 was prepared: with large text the other columns left it a few pixels."""
+    from radriskmap.gui.facility_dialog import COLS, FacilityDialog
+    dlg = FacilityDialog(facility, window.cfg, window)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    header, bar = dlg.table.horizontalHeader(), dlg.table.horizontalScrollBar()
+    title = dlg.table.fontMetrics().horizontalAdvance(i18n.tr(COLS[6]))
+    dlg.resize(dlg.minimumWidth(), dlg.height())
+    qtbot.waitUntil(lambda: bar.maximum() > 0)  # what has no room is reached by scrolling
+    narrow = header.sectionSize(6)
+    assert narrow > title
+    dlg.resize(dlg.minimumWidth() + 700, dlg.height())
+    qtbot.waitUntil(lambda: bar.maximum() == 0)
+    assert header.sectionSize(6) > narrow and header.length() == dlg.table.viewport().width()
+
+
 def test_settings_keep_their_values_and_scroll_only_the_long_tab(lang, window, qtbot):  # noqa: F811
     from radriskmap.gui.settings_dialog import SettingsDialog
     dlg = SettingsDialog(window)

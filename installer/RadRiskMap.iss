@@ -1,11 +1,11 @@
-﻿; RadRiskMap 0.5.0 - Windows installer (Inno Setup 6.6+)
+﻿; RadRiskMap 0.5.1 - Windows installer (Inno Setup 6.6+)
 ; Designer / publisher: Edrees F. Hery
 ;
 ; Build:  bash build_exe/build_installer.sh          (PyInstaller one-folder build + this script)
 ;         "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\RadRiskMap.iss
 ;                                                    (only the installer, from an existing build)
 ; Input:  build_exe\dist_onedir\RadRiskMap\  (RadRiskMap.exe + _internal\)  -> {app}
-; Output: installer\Output\RadRiskMap_Setup_0.5.0.exe
+; Output: installer\Output\RadRiskMap_Setup_0.5.1.exe
 ;
 ; IAEA references: build_installer.sh copies the six PDFs from a local folder into
 ; build_exe\references\ and passes /DWithReferences; they are never kept in the repository.
@@ -16,7 +16,7 @@
 ; This file is UTF-8 with BOM (Arabic custom messages).
 
 #define AppName      "RadRiskMap"
-#define AppVersion   "0.5.0"
+#define AppVersion   "0.5.1"
 #define AppPublisher "Edrees F. Hery"
 #define AppExe       "RadRiskMap.exe"
 #define ProgID       "RadRiskMap.Database"
