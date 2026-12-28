@@ -227,7 +227,8 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         if not name:
             errs.append("name")
         if lat is None or lon is None:
-            errs.append("coords")
+            city = str(rec.get("city") or "").strip()
+            errs.append(f"city:{city}" if locate and any(map(str.isalpha, city)) else "coords")
         if isinstance(rec.get("activity"), str) and unclear_number(rec["activity"]):
             act = None
             errs.append(f"activity_ambiguous:{str(rec.get('activity')).strip()}")

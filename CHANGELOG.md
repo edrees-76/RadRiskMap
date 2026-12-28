@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — Town names in the register import, and the backup window
+
+### English
+
+- **Register import: a row without coordinates finds its town by the usual spellings.** Sebha, Khoms, Misurata, El Beida, Zawia, Surt and about 240 others are known, in English and Arabic, alone or with other words (“Benghazi Medical Centre”). Before, most spellings other than the program's own were refused.
+- 17 towns were missing, among them Al Marj and Zuwara. They are now on the map, in the city list of the facility window and in the import. A place picked on the map in Al Marj used to be named Toukra, and in Zuwara Aljmail.
+- **A row is no longer placed in a town that it does not name.** “NA” (not available) was placed in Derna, the district of Zuwara (An Nuqat al Khams, in Arabic) in Al Khums, 207 km away, and “Tripoli Street Misrata” in Tripoli. Such a row now goes to its own town, or is refused with the name that was not understood. Check the facilities imported earlier without coordinates: their notes say “Approximate location”, and the home page counts them.
+- Arrhaibat and Alharaba were shown about 12 km from the town. Facilities already saved there keep their coordinates.
+- **Two files opened one after the other in the import window:** when the second did not name its unit of activity, it took the unit of the first without a message. It now takes the unit chosen in the window.
+- The import window says why when no row of the file can be taken.
+- **The audit log records only backups that were made.** When the backup disk was not connected, every attempt, also the automatic one at each log-in and every hour, left the entry of a backup that did not exist. A copy or a restore that fails after it began is recorded as “Backup or restore failed”.
+- Backup window: it says when the folder cannot be reached (before: no backups), opens also when the network is away, asks for the full path of the folder, and “Open Folder” gives a message when it cannot open it. A failed copy leaves no piece behind, and an old copy in use no longer makes the new one fail.
+- A disk that is not connected, a full disk, a file open in another program and a damaged file are told in words, in Arabic too: in the import, the exports, the PDF files, the backups and when saving.
+- No change to the risk calculation or to the database, which stays at version 5.
+
+### العربية
+
+- **استيراد السجل الخارجي: الصف الذي بلا إحداثيات تُعرف مدينته بكتاباتها الشائعة.** مثل Sebha وKhoms وMisurata وEl Beida وZawia وSurt، ونحو 240 كتابة أخرى بالعربية والإنجليزية، وحدها أو مع كلمات أخرى («مدينة سرت»، «Benghazi Medical Centre»). كان معظم ما يخالف كتابة البرنامج يُرفض.
+- كانت 17 بلدة ناقصة، منها المرج وزوارة. وهي الآن على الخريطة، وفي قائمة المدن بنافذة المنشأة، وفي الاستيراد. وكان الموقع الذي تختاره من الخريطة في المرج يُسمّى توكرة، وفي زوارة يُسمّى الجميل.
+- **لا يوضع صف في مدينة لم يذكرها.** كانت كلمة NA (أي غير متوفر) توضع في درنة، ومنطقة «النقاط الخمس» في مدينة الخمس على بُعد 207 كم من مركزها زوارة، و«شارع طرابلس مصراتة» في طرابلس. الآن يوضع الصف في مدينته، أو يُرفض برسالة تذكر الاسم الذي لم يُفهم. راجع المنشآت التي استوردتها من قبل بلا إحداثيات: في ملاحظاتها عبارة «Approximate location»، وتذكر الصفحة الرئيسية عددها.
+- كانت الرحيبات والحرابة تظهران على بُعد نحو 12 كم من البلدة. والمنشآت المحفوظة هناك تبقى بإحداثياتها.
+- **ملفان يُفتحان واحداً بعد الآخر في نافذة الاستيراد:** إذا لم يذكر الثاني وحدة النشاط كان يأخذ وحدة الأول دون رسالة. الآن يأخذ الوحدة المختارة في النافذة.
+- نافذة الاستيراد تذكر السبب إذا لم يُقبل أي صف من الملف.
+- **سجل التدقيق لا يذكر إلا النسخ الاحتياطية التي أُنشئت فعلاً.** عندما كان قرص النسخ غير موصول، كانت كل محاولة تترك في السجل نسخة لا وجود لها، ومنها المحاولة التلقائية عند كل دخول وكل ساعة. والنسخ أو الاستعادة إذا فشلت بعد أن بدأت تُسجَّل «فشل النسخ الاحتياطي أو الاستعادة».
+- نافذة النسخ الاحتياطي: تنبّه إذا تعذّر الوصول إلى المجلد (كانت تقول إنه لا توجد نسخ)، وتُفتح ولو كانت الشبكة مقطوعة، وتطلب المسار الكامل للمجلد، وزر «فتح المجلد» يعطي رسالة إذا تعذّر فتحه. والنسخة التي فشلت لا تترك جزءاً منها، والنسخة القديمة المستعملة في برنامج آخر لم تعد تُفشل النسخة الجديدة.
+- القرص غير الموصول، والقرص الممتلئ، والملف المفتوح في برنامج آخر، والملف التالف: يذكرها البرنامج بكلمات واضحة وبالعربية أيضاً، في الاستيراد والتصدير وملفات PDF والنسخ الاحتياطي وعند الحفظ.
+- لا تغيير في حساب الخطر ولا في قاعدة البيانات: تبقى بالإصدار 5.
+
 ## v0.5.1 — Corrections after the ten simulation scenarios (2026-12-28)
 
 ### English

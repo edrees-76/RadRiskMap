@@ -8,6 +8,7 @@ folder, so no extra state is kept anywhere.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -21,6 +22,10 @@ from .lock import replace_retrying
 FREQUENCIES = ("off", "daily", "weekly", "monthly")
 _INTERVAL = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "monthly": timedelta(days=30)}
 _STAMP = "%Y-%m-%d_%H%M%S"
+
+
+class CopyDiffersError(OSError):
+    """The copy is not the same as the file it was made from."""
 
 
 @dataclass
@@ -91,23 +96,29 @@ def make_backup(db_path: Path, folder: Path, now: datetime | None = None, tag: s
     stamp = (now or datetime.now()).strftime(_STAMP)
     target = folder / f"{db_path.stem}_{stamp}{'_' + tag if tag else ''}.rrm"
     tmp = target.with_suffix(".part")
-    shutil.copyfile(db_path, tmp)
-    if _sha256(tmp) != _sha256(db_path):
-        tmp.unlink()
-        raise OSError("backup verification failed")
-    replace_retrying(tmp, target)
+    try:
+        shutil.copyfile(db_path, tmp)
+        if _sha256(tmp) != _sha256(db_path):
+            raise CopyDiffersError("backup verification failed")
+        replace_retrying(tmp, target)
+    finally:  # no piece of a copy stays behind when the disk is full
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
     return target
 
 
 def prune(folder: Path, stem: str, keep: int) -> list[Path]:
     """Delete all but the ``keep`` newest scheduled backups; returns the removed files.
 
-    Copies tagged ``_prerestore`` are kept: they are the way back from a restore.
+    Copies tagged ``_prerestore`` are kept: they are the way back from a restore.  A file in use
+    (being synchronised, for example) is left for the next time.
     """
     files = [b for b in list_backups(folder, stem) if not b.path.stem.endswith("_prerestore")]
-    removed = [b.path for b in files[max(keep, 1) :]]
-    for p in removed:
-        p.unlink()
+    removed = []
+    for b in files[max(keep, 1) :]:
+        with contextlib.suppress(OSError):
+            b.path.unlink()
+            removed.append(b.path)
     return removed
 
 

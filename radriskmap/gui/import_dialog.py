@@ -24,7 +24,7 @@ from ..core.model import Facility, Source
 from ..excel_io import assumption_text
 from ..import_plan import ImportPlan, Known, Repeat
 from .forms import form_card, form_layout
-from .i18n import fmt_km, is_rtl, language, ltr_dates, tr
+from .i18n import fmt_km, is_rtl, isolated, language, ltr_dates, tr
 from .pages import muted_label, plain_table, scaled
 from .widgets import ResizableDialog, allow, bulk_fill
 
@@ -132,7 +132,7 @@ def _t(key: str, **kw) -> str:
 def error_text(error: str) -> str:
     """The message for one error of :class:`ImportResult`."""
     key, _, detail = error.partition(":")
-    return tr(f"xlsx_err_{key}", detail=detail)
+    return tr(f"xlsx_err_{key}", detail=isolated(detail))
 
 
 def source_text(s: Source) -> str:

@@ -3,7 +3,8 @@
 Data (``data/``):
   libya_admin0.geojson  national boundary, OCHA COD-AB Libya (CC BY-IGO)
   libya_places.json     main cities, plus the populated places of OCHA COD-AB
-                        Libya (CC BY-IGO), ordered by importance (rank 1 first)
+                        Libya (CC BY-IGO), ordered by importance (rank 1 first),
+                        with their other usual spellings
 
 Libya's former districts (sha'biyat) are no longer an administrative level, so
 the map uses cities rather than internal boundaries.
@@ -26,6 +27,8 @@ class Place(NamedTuple):
     lat: float
     lon: float
     rank: int  # 1 = main city, 2 = town
+    aka: tuple[str, ...] = ()  # other usual spellings: Sebha, Khoms
+    alone: bool = False  # the name also means something else (الشرقية), so it counts only when it stands alone
 
     def name(self, lang: str) -> str:
         return self.ar if lang == "ar" else self.en
@@ -34,7 +37,8 @@ class Place(NamedTuple):
 @lru_cache(maxsize=1)
 def places() -> list[Place]:
     data = json.loads((DATA / "libya_places.json").read_text(encoding="utf-8"))
-    return [Place(p["en"], p["ar"], p["lat"], p["lon"], p["rank"]) for p in data["places"]]
+    return [Place(p["en"], p["ar"], p["lat"], p["lon"], p["rank"], tuple(p.get("aka", ())), p.get("alone", False))
+            for p in data["places"]]
 
 
 @lru_cache(maxsize=1)

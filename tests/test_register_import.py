@@ -1,8 +1,11 @@
 from datetime import date
 
+import pytest
 from openpyxl import Workbook
 
+from radriskmap import geo
 from radriskmap import register_import as ri
+from radriskmap.geo.population import PopulationGrid
 
 
 def _rais_like_csv(tmp_path):
@@ -43,6 +46,7 @@ def test_convert_with_city_locations(tmp_path):
     assert res.approximate == 2
     bad_rows = {r for r, _ in res.errors}
     assert bad_rows == {6, 7}            # unknown city (no coordinates), unknown nuclide
+    assert (6, "city:Nowhere") in res.errors  # the message can say which name it did not know
     assert [r for r, _ in res.assumptions] == [3, 4, 5]
     assert res.assumptions[0][1]["unit"] == "GBq"
     assert "lat" in res.assumptions[0][1]
@@ -64,7 +68,70 @@ def test_arabic_xlsx_with_coordinates(tmp_path):
     assert f.lat == 32.1 and res.approximate == 0 and not res.errors
 
 
-def test_locate_city():
-    assert ri.locate_city("طرابلس") == ri.locate_city("Tripoli")
-    assert ri.locate_city("Benghazi city") is not None
-    assert ri.locate_city("Atlantis") is None
+def test_without_the_city_box_a_missing_position_is_only_that(tmp_path):
+    t = ri.read_table(_rais_like_csv(tmp_path))
+    res = ri.convert(t, ri.guess_mapping(t.headers), use_city=False)
+    assert not res.facilities and {e for _, e in res.errors} == {"coords", "nuclide"}
+
+
+# ---------------------------------------------------------------- names of cities
+def centre(en):
+    [p] = [p for p in geo.places() if p.en == en]
+    return p.lat, p.lon
+
+
+@pytest.mark.parametrize("written, city", [
+    ("طرابلس", "Tripoli"), ("Benghazi city", "Benghazi"),
+    # the spellings of registers, maps and road signs
+    ("Sebha", "Sabha"), ("Khoms", "Al Khums"), ("AL-KHOMS", "Al Khums"), ("Misurata", "Misrata"),
+    ("Misratah", "Misrata"), ("Surt", "Sirte"), ("Sirt", "Sirte"), ("Tubruq", "Tobruk"), ("Darnah", "Derna"),
+    ("El Beida", "Al Bayda"), ("Az-Zawiyah", "Zawiya"), ("Zawia", "Zawiya"), ("Houn", "Hun"),
+    ("Gharian", "Gharyan"), ("Ghadamès", "Ghadames"), ("Awbari", "Ubari"), ("Murzuk", "Murzuq"),
+    ("Sabrata", "Sabratha"), ("Ajdabiyah", "Ajdabiya"), ("Marsa Brega", "Brega"), ("Al Kufrah", "Kufra"),
+    ("Bani Walid", "Bani Waleed"), ("Beni Walid", "Bani Waleed"), ("Al Qubbah", "Alqubba"),
+    ("Qasr bin Ghashir", "Qasr Bin Ghasheer"), ("Tajura", "Tajoura"), ("Janzur", "Janzour"),
+    ("Shahat", "Shahhat"), ("Awjila", "Aujala"), ("Es Sider", "Khaleej Assidra"),
+    ("البيضا", "Al Bayda"), ("تاجورا", "Tajoura"), ("أبو سليم", "Abusliem"), ("القربولي", "Garabolli"),
+    ("قصر خيار", "Qasr Akhyar"), ("بئر الأشهب", "Bir Alashhab"), ("السدرة", "Khaleej Assidra"),
+    # towns the list did not have
+    ("المرج", "Al Marj"), ("El Marj", "Al Marj"), ("زوارة", "Zuwara"), ("Zwara", "Zuwara"),
+    ("Az Zuwaytinah", "Zueitina"), ("براك الشاطئ", "Brak"), ("Waddan", "Waddan"), ("Mizdah", "Mizda"),
+    # the name with other words
+    ("مدينة سرت", "Sirte"), ("بلدية غات", "Ghat"), ("Sebha, Libya", "Sabha"), ("مدينة الجميل", "Aljmail"),
+    ("Benghazi Medical Centre", "Benghazi"), ("مستشفى المرج", "Al Marj"), ("Tripoli - Janzour", "Tripoli"),
+    ("Zawia Oil Refinery", "Zawiya"), ("Ras Lanuf oil terminal", "Ras Lanuf"), ("ميناء الزويتينة النفطي", "Zueitina"),
+    ("شارع طرابلس، مصراتة", "Misrata"),
+    # another town in the name of a street or a company
+    ("شارع طرابلس مصراتة", "Misrata"), ("مصراتة شارع طرابلس", "Misrata"), ("Tripoli Street Misrata", "Misrata"),
+    ("Airport Road, Tripoli", "Tripoli"), ("طريق المطار طرابلس", "Tripoli"), ("شركة سرت للنفط البريقة", "Brega"),
+    ("Sirte Oil Company Brega", "Brega"), ("Gulf of Sidra", "Khaleej Assidra"), ("مرسى سوسة", "Susa"),
+])
+def test_a_city_is_found_by_its_usual_names(written, city):
+    assert ri.locate_city(written) == centre(city)
+
+
+@pytest.mark.parametrize("text", [
+    "", "NA", "N/A", "n.a.", "A", "Al", "-", "?", "101", "Atlantis", "Unknown", "Libya", "ليبيا", "مدينة", "City",
+    "بن", "وادي", "قصر", "سوق", "Qasr", "المنطقة الشرقية", "Eastern region", "الساحل الغربي", "حقل زلطن",
+    "شركة التميمي", "سوسة، تونس",
+    "النقاط الخمس", "حوض سرت", "Sirte Basin", "حوض مرزق", "خليج سرت", "Gulf of Sirte", "شارع طرابلس", "Tripoli St.",
+])
+def test_words_that_name_no_city_place_nothing(text):
+    """NA ("not available") used to be found inside "Derna", the eastern region in a southern town, and the district
+    of Zuwara (النقاط الخمس) in Al Khums, 200 km from it."""
+    assert ri.locate_city(text) is None
+
+
+@pytest.mark.parametrize("en, hospital", [("Arrhaibat", (31.8782, 11.8977)), ("Alharaba", (31.8753, 11.5907))])
+def test_the_town_stands_where_its_hospital_is(en, hospital):
+    """The source had them 12 km to the south, where almost nobody lives."""
+    assert geo.haversine_m(*centre(en), *hospital) < 1500
+
+
+def test_every_name_leads_to_its_own_place_and_people_live_there():
+    grid, owner = PopulationGrid(), {}
+    for p in geo.places():
+        for name in (p.en, p.ar, *p.aka):
+            assert owner.setdefault("".join(ri._words(name)), p.en) == p.en, name
+            assert ri.locate_city(name) == (p.lat, p.lon), name
+        assert grid.within(p.lat, p.lon, 10_000) > 500, p.en

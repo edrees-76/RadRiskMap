@@ -46,6 +46,20 @@ def close_test_connections(monkeypatch):
         con.close()
 
 
+@pytest.fixture
+def told(monkeypatch):
+    """What the message boxes said, as (kind, text); a question asked with a warning is answered with No."""
+    from PySide6.QtWidgets import QMessageBox
+    said = []
+
+    def box(kind):
+        return lambda parent, title, text, *a: said.append((kind, text)) or QMessageBox.No
+
+    for kind in ("critical", "warning", "information"):
+        monkeypatch.setattr(QMessageBox, kind, box(kind))
+    return said
+
+
 @pytest.fixture(autouse=True)
 def isolated_login_state(tmp_path, monkeypatch):
     from radriskmap import login_state

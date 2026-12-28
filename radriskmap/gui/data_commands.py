@@ -12,6 +12,7 @@ from .. import excel_io, export
 from ..demo import demo_facilities
 from .i18n import counted, language, shown_path, tr
 from .progress import Cancelled, Step, progress
+from .reasons import reason
 
 
 class DataCommands:
@@ -77,7 +78,7 @@ class DataCommands:
             QMessageBox.information(self, title, tr("export_cancelled"))
             return None
         except OSError as e:
-            QMessageBox.critical(self, title, tr("export_failed", err=e))
+            QMessageBox.critical(self, title, tr("export_failed", err=reason(e)))
             return None
         return path
 
@@ -142,7 +143,7 @@ class DataCommands:
         try:
             res = excel_io.read_workbook(p)
         except Exception as e:  # unreadable / not an Excel file
-            QMessageBox.critical(self, title, tr("xlsx_unreadable", err=e))
+            QMessageBox.critical(self, title, tr("xlsx_unreadable", err=reason(e)))
             return
         self._confirm_import(res, title, "import_excel", p.name)
 

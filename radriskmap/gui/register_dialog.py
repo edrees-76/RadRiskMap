@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem)
 
@@ -12,10 +13,13 @@ from ..excel_io import COLUMNS
 from . import theme
 from .forms import entry_table, form_card, form_layout
 from .i18n import counted, isolated, language, tr
+from .import_dialog import error_text
 from .pages import muted_label, scaled
+from .reasons import reason
 from .widgets import ResizableDialog, allow
 
 _LABELS = {k: (en, ar) for k, en, ar, _ in COLUMNS}
+SHOWN_ERRORS = 3
 
 
 class RegisterImportDialog(ResizableDialog):
@@ -58,7 +62,8 @@ class RegisterImportDialog(ResizableDialog):
         box.addWidget(self.map_table, 1)
         self.unit = QComboBox()
         self.unit.addItems(list(UNITS))
-        self.unit.currentIndexChanged.connect(self._refresh)
+        self.own_unit = self.unit.currentText()  # for files that do not say theirs
+        self.unit.currentTextChanged.connect(self._unit_chosen)
         self.unit_note = muted_label()
         urow = QHBoxLayout()
         name = QLabel(tr("reg_default_unit"))
@@ -96,7 +101,7 @@ class RegisterImportDialog(ResizableDialog):
         try:
             t = ri.read_table(path)
         except Exception as e:  # not a readable spreadsheet
-            QMessageBox.critical(self, self.windowTitle(), tr("xlsx_unreadable", err=e))
+            QMessageBox.critical(self, self.windowTitle(), tr("xlsx_unreadable", err=reason(e)))
             return False
         if not t.headers:
             QMessageBox.warning(self, self.windowTitle(), tr("xlsx_err_empty"))
@@ -113,9 +118,6 @@ class RegisterImportDialog(ResizableDialog):
             idx = m.columns.get(f)
             cb.setCurrentIndex(0 if idx is None else idx + 1)
             cb.blockSignals(False)
-        if m.unit_from_header:
-            self.unit.setCurrentText(m.unit_from_header)
-        self._unit_hint = m.unit_from_header
         self._refresh()
         return True
 
@@ -124,9 +126,12 @@ class RegisterImportDialog(ResizableDialog):
         m = ri.Mapping({f: cb.currentData() for f, cb in self.combos.items()})
         act = m.columns.get("activity")
         if act is not None and self.table_data:
-            hint = ri.guess_mapping([self.table_data.headers[act]])
-            m.unit_from_header = None if hint.columns.get("activity") is None else hint.unit_from_header
+            m.unit_from_header = ri.unit_in_header(self.table_data.headers[act])
         return m
+
+    def _unit_chosen(self, unit: str) -> None:
+        self.own_unit = unit
+        self._refresh()
 
     def _refresh(self, *_) -> None:
         t = self.table_data
@@ -138,22 +143,27 @@ class RegisterImportDialog(ResizableDialog):
             sample = "" if i is None or i >= len(first) or first[i] is None else str(first[i])
             self.map_table.item(r, 2).setText(sample)
         m = self.mapping()
+        with QSignalBlocker(self.unit):  # the unit of one file is not kept for the next
+            self.unit.setCurrentText(m.unit_from_header or self.own_unit)
         self.unit.setEnabled(m.unit_from_header is None)
         self.unit_note.setText(tr("reg_unit_from_header", unit=m.unit_from_header) if m.unit_from_header else "")
         missing = [f for f in ri.REQUIRED if m.columns.get(f) is None]
-        ok = not missing
+        why_not: list[str] = []
         if missing:
             names = [(_LABELS[f][1] if language() == "ar" else _LABELS[f][0]) for f in missing]
-            self.preview.setText(tr("reg_missing", fields="، ".join(names) if language() == "ar" else ", ".join(names)))
+            text = tr("reg_missing", fields="، ".join(names) if language() == "ar" else ", ".join(names))
+            why_not = [text]
             self.result = None
         else:
-            self.result = ri.convert(t, m, self.unit.currentText(), self.use_city.isChecked())
-            res = self.result
-            self.preview.setText(tr("reg_preview", rows=res.rows, facs=len(res.facilities),
-                                    srcs=res.n_sources, approx=res.approximate,
-                                    errors=len({r for r, _ in res.errors})))  # the next window shows them
-            ok = bool(res.facilities)
-        allow(self.bb.button(QDialogButtonBox.Ok), "" if ok else self.preview.text().split("\n")[0])
+            self.result = res = ri.convert(t, m, self.own_unit, self.use_city.isChecked())
+            text = tr("reg_preview", rows=res.rows, facs=len(res.facilities), srcs=res.n_sources,
+                      approx=res.approximate, errors=len({r for r, _ in res.errors}))
+            if not res.facilities:  # the next window, which lists the errors, cannot be opened
+                why_not = [tr("reg_row_why", row=r, why=error_text(e)) for r, e in res.errors[:SHOWN_ERRORS]]
+                text = "\n".join([text, *why_not])
+                why_not = why_not or [tr("xlsx_nothing")]
+        self.preview.setText(text)
+        allow(self.bb.button(QDialogButtonBox.Ok), why_not[0] if why_not else "")
 
     def _accept(self) -> None:
         if self.result is not None:
