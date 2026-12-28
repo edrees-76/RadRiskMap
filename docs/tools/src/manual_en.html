@@ -344,6 +344,10 @@ Choose <b>Discard changes</b> to leave without saving, or <b>Cancel</b> to go ba
   <li>Nuclide names are read in many forms: <code>Cs-137</code>, <code>Cs137</code>, <code>137Cs</code>, <code>Cesium 137</code> and «سيزيوم 137».</li>
   <li>Many registers have no coordinates. With the option on, the facility is placed at <b>its city centre</b> and its notes say the
       location is approximate. Correct these locations later: population and nearby sites depend on them. The dashboard reminds you.</li>
+  <li>The program knows the cities and towns of Libya by their usual spellings, such as <code>Sabha</code>, <code>Sebha</code> and «سبها».
+      A row whose city it does not know is not imported, and the reason stands in the tab “Rows with errors” (<a href="#city">What do I do?</a>).</li>
+  <li>If no row of the file can be taken, the <b>Continue</b> button does not work. The reasons for the first three rows stand at the
+      bottom of the window. Correct the file, then choose it again.</li>
   <li>The samples folder has a training file <code>RAIS_export_SAMPLE.csv</code> (fictional data).</li>
 </ul>
 
@@ -855,7 +859,7 @@ password (old accounts not logged in since the upgrade), set one with <b>Reset P
 </ol>
 {{IMG:audit}}
 <p>Recorded: log-in and log-out, failed attempts, additions, edits and deletions, imports, exports and printing, user management,
-backups, incidents, notes and reviews.</p>
+backups and failed backups, incidents, notes and reviews.</p>
 
 <h3>What is in the settings?</h3>
 <table class="kv">
@@ -875,6 +879,8 @@ backups, incidents, notes and reviews.</p>
   <li>Press <b>Back Up Now</b> to make a first backup.</li>
 </ol>
 {{IMG:backup}}
+<div class="note"><b>Note:</b> if the folder is on an external drive or on the network, leave it connected so that automatic backups work.
+When the program cannot reach it, the window says: "The backup folder cannot be reached now. …". No backup is made until you connect it.</div>
 <h3>How do I restore a backup?</h3>
 <ol class="steps">
   <li>In the backup window press <b>Restore...</b>.</li>
@@ -976,6 +982,13 @@ the reservation ends after two minutes.</p>
 <p>Your last change was not saved, so as not to overwrite someone else's work. Log out, open the database again, and repeat the change.</p>
 <h4>"The database could not be saved: …"</h4>
 <p>Check the connection to the network folder or the free disk space, then repeat the change.</p>
+<h4 id="city">"the program does not know the city «…», and the row has no coordinates"</h4>
+<p>Write the coordinates of the facility in the file. Or write the city as you see it in the <b>City</b> list of the facility window. Then import
+the file again. Districts and basins (such as «النقاط الخمس» and "Sirte Basin") are not cities, so the program gives them no location.</p>
+<h4>"Backup failed: the folder or file cannot be reached (…). …"</h4>
+<p>The drive with the backup folder is not connected, or the network is down. Connect it, then open <span class="menu">Administration › Backups</span> and press <b>Back Up Now</b>.</p>
+<h4>A message with: "Windows refused it (…). The file may be open in another program, …"</h4>
+<p>Close the file in Excel or in the PDF reader, then try again. If the message comes back, save in another folder, such as Documents.</p>
 <h4>"Printing, saving and exporting need an analyst or administrator account."</h4>
 <p>The "viewer" role does not allow this. Ask the administrator to change your role if your work needs it.</p>
 <h4>"The program cannot read the date “…”. Write it like this: …"</h4>
@@ -1011,7 +1024,7 @@ the reservation ends after two minutes.</p>
   <li>IAEA NSS No. 11-G (Rev.1) — Security of Radioactive Material in Use and Storage.</li>
   <li>IAEA EPR-First Responders (2006) — Manual for First Responders to a Radiological Emergency.</li>
   <li>Farmer, F.R. (1967) — Reactor Safety and Siting: A Proposed Risk Criterion.</li>
-  <li>OCHA COD-AB Libya — country, city and town boundaries (CC BY-IGO).</li>
+  <li>OCHA COD-AB Libya — the country's boundary and most cities and towns (CC BY-IGO), with additions and corrections.</li>
   <li>WorldPop 2025 (Global2 R2025A) — population distribution at 100 m (CC BY 4.0).</li>
   <li>OpenStreetMap — hospitals, schools, police and fire stations, and main roads, © OpenStreetMap contributors (ODbL).</li>
   <li>SandiaDecay (Sandia National Laboratories) — half-lives (LGPL-2.1).</li>

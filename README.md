@@ -27,7 +27,7 @@ Methodology and roadmap: [`docs/DESIGN_ar.md`](docs/DESIGN_ar.md).
 - Dashboard with follow-up alerts; inspection log; source history with field locations of mobile sources.
 - Main roads (OpenStreetMap), road distance to the nearest hospital / fire / police station, and a
   response plan with candidate staging points outside the cordon (wind-aware).
-- Offline vector map of Libya (national outline, 97 cities and towns) with risk-coloured
+- Offline vector map of Libya (national outline, 114 cities and towns) with risk-coloured
   facilities, a legend, a scale bar, a latitude/longitude grid and a cursor read-out
   (coordinates and nearest city).
 - Cordon circles from IAEA EPR-First Responders: 30 / 100 / 300 / 400 m.
@@ -75,7 +75,7 @@ bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
 python docs/tools/make_screenshots.py --samples  # docs/samples: report_{ar,en}.pdf, template_{ar,en}.xlsx
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.5.1.exe
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.5.2.exe
 ```
 
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
@@ -101,7 +101,8 @@ reported without imposing a new arbitrary failure threshold.
 
 ## Data and credits
 
-- Base map: national boundary and populated places from OCHA COD-AB Libya (CC BY-IGO).
+- Base map: national boundary and most populated places from OCHA COD-AB Libya (CC BY-IGO), with 17
+  more towns, other spellings and two corrected positions.
   Libya's former districts (sha'biyat) are no longer an administrative level, so the map shows
   cities instead; official municipality (baladiya) boundaries can be added once available.
 - Hospitals, clinics, schools, universities, police and fire stations: © OpenStreetMap

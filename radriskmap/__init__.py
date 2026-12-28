@@ -1,2 +1,2 @@
 """RadRiskMap — national radiological risk map (Libya)."""
-__version__ = "0.5.1"
+__version__ = "0.5.2"

@@ -49,6 +49,7 @@ National boundary and populated places of Libya
   OCHA Common Operational Dataset - Administrative Boundaries (COD-AB), Libya
   https://data.humdata.org/dataset/cod-ab-lby
   License: Creative Commons Attribution for Intergovernmental Organisations (CC BY-IGO 3.0)
+  Changed by RadRiskMap: 17 more towns, other spellings of the names, the positions of Arrhaibat and Alharaba.
 
 Population (2025, 100 m, constrained; WorldPop Global2 release R2025A)
   WorldPop (www.worldpop.org - School of Geography and Environmental Science, University of
