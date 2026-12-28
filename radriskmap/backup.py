@@ -22,6 +22,7 @@ from .lock import replace_retrying
 FREQUENCIES = ("off", "daily", "weekly", "monthly")
 _INTERVAL = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "monthly": timedelta(days=30)}
 _STAMP = "%Y-%m-%d_%H%M%S"
+_WAYS_BACK = ("_prerestore", "_preupgrade")
 
 
 class CopyDiffersError(OSError):
@@ -110,10 +111,11 @@ def make_backup(db_path: Path, folder: Path, now: datetime | None = None, tag: s
 def prune(folder: Path, stem: str, keep: int) -> list[Path]:
     """Delete all but the ``keep`` newest scheduled backups; returns the removed files.
 
-    Copies tagged ``_prerestore`` are kept: they are the way back from a restore.  A file in use
-    (being synchronised, for example) is left for the next time.
+    Copies tagged ``_prerestore`` and ``_preupgrade`` are kept: they are the way back from a restore
+    and from a new version of the program.  A file in use (being synchronised, for example) is left
+    for the next time.
     """
-    files = [b for b in list_backups(folder, stem) if not b.path.stem.endswith("_prerestore")]
+    files = [b for b in list_backups(folder, stem) if not b.path.stem.endswith(_WAYS_BACK)]
     removed = []
     for b in files[max(keep, 1) :]:
         with contextlib.suppress(OSError):
@@ -128,6 +130,11 @@ def run_if_due(policy: BackupPolicy, db_path: Path, now: datetime | None = None)
     path = make_backup(db_path, Path(policy.folder), now)
     prune(Path(policy.folder), db_path.stem, policy.keep)
     return path
+
+
+def before_upgrade(db_path: Path) -> Path:
+    """Keep the file of an older version next to the database, before this version changes it."""
+    return make_backup(db_path, db_path.parent, tag="preupgrade")
 
 
 def restore(backup: Path, db_path: Path, folder: Path) -> Path:

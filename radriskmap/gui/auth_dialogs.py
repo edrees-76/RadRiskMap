@@ -14,11 +14,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout)
 
 from .. import secure
+from ..backup import before_upgrade
 from ..db import Database
 from ..lock import FileLock
 from ..secure import ROLES, AuthError, FileFormatError, SecureStore
 from ..login_state import flush_login_failures
-from ..migrations import SchemaVersionError
+from ..migrations import SchemaVersionError, outdated
 from . import login_background, theme
 from .audit_text import action_name, details_text, local_time, target_text, without_marks
 from .forms import (ErrorLabel, Field, WideButtonBox, brand_head, close_button, field_grid, form_card,
@@ -26,9 +27,11 @@ from .forms import (ErrorLabel, Field, WideButtonBox, brand_head, close_button, 
 from .i18n import counted, ltr_dates, shown_path, tr
 from .pages import muted_label, plain_table, scaled, strong
 from .rais_badge import RaisBadge
+from .reasons import reason
 from .widgets import PasswordEdit, ResizableDialog, bulk_fill, cover_rect
 
 MAX_ATTEMPTS = 5
+READ_FIRST_MS = 1200
 
 
 def ask_password(parent, title: str, label: str, hint: str = "") -> tuple[str, bool]:
@@ -364,6 +367,23 @@ def _create(path: Path, parent, intro_key: str, con=None) -> Session | None:
     return Session(store, db, user, lk)
 
 
+def _tell_first(parent, title: str, text: str) -> None:
+    """A message that cannot be closed unread by a key that was meant for something else.
+
+    A message takes the keyboard as soon as it comes: its button works only after a moment.
+    """
+    box = QMessageBox(QMessageBox.Information, title, text, QMessageBox.Ok, parent)
+    ok = box.button(QMessageBox.Ok)
+    ok.setEnabled(False)
+
+    def ready() -> None:
+        ok.setEnabled(True)
+        ok.setFocus()
+
+    QTimer.singleShot(READ_FIRST_MS, box, ready)
+    box.exec()
+
+
 def open_session(path: Path, parent=None) -> Session | None:
     """Log in to ``path``; create it, or convert an old unencrypted database, as needed."""
     kind = secure.kind(path)
@@ -401,9 +421,16 @@ def open_session(path: Path, parent=None) -> Session | None:
         store.defer_login_upgrade()
         user = store.user(user.username)
     # read-only: changes stay in memory and are never written over the other user's file
+    kept, copying = None, False
     try:
+        if not read_only and outdated(con):  # there is no way back once this version has saved the file
+            copying = True
+            kept = before_upgrade(path)
+            copying = False
         db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path)
         if not read_only:
+            if kept:
+                db.log("db_upgrade", kept.name)
             flush_login_failures(store, db)
             if dlg.new_password:
                 store.set_password(user.username, dlg.new_password, keep_recovery=True)
@@ -414,9 +441,16 @@ def open_session(path: Path, parent=None) -> Session | None:
         if lk:
             lk.release()
         con.close()
-        QMessageBox.warning(parent, tr("login_title"),
-                            tr("err_schema_version") if isinstance(e, SchemaVersionError) else tr("err_login_state", err=e))
+        if isinstance(e, SchemaVersionError):
+            text = tr("err_schema_version")
+        elif copying:
+            text = tr("err_upgrade_copy", err=reason(e))
+        else:
+            text = tr("err_login_state", err=e)
+        QMessageBox.warning(parent, tr("login_title"), text)
         return None
+    if kept:
+        _tell_first(parent, tr("login_title"), tr("db_upgraded", path=shown_path(kept)))
     if dlg.new_password:
         QMessageBox.information(parent, tr("recover_title"),
                                 tr("recover_read_only" if read_only else "password_changed"))

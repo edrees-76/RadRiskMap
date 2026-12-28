@@ -396,6 +396,19 @@ def test_the_sign_never_makes_the_window_wider(window, qtbot):  # noqa: F811
     assert top.minimumSizeHint().width() == without
 
 
+def test_the_title_stands_over_the_subtitle(lang, window):  # noqa: F811
+    """"RAIS+" is Latin text, which Qt puts at the left of its place in an Arabic window too."""
+    window.setLayoutDirection(Qt.RightToLeft if lang == "ar" else Qt.LeftToRight)
+    window.show_rais()
+    title = window.top_bar.title
+    title.resize(300, title.height())
+    image = title.grab().toImage()
+    columns = [tuple(image.pixel(x, y) for y in range(image.height())) for x in range(image.width())]
+    inked = [x for x, column in enumerate(columns) if column != columns[image.width() // 2]]  # the middle is empty
+    left, right = inked[0], image.width() - 1 - inked[-1]
+    assert right < 20 < left if lang == "ar" else left < 20 < right
+
+
 def test_the_sign_is_on_the_sign_in_screen(qtbot, tmp_path, monkeypatch, lang):  # noqa: F811
     monkeypatch.setattr(secure, "SCRYPT_N", 1024)
     dialog = LoginDialog(SecureStore.create(tmp_path / "x.rrm", "admin", "", PW)[0])

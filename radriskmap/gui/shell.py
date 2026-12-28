@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QLine
 
 from ..core.model import is_ranked
 from . import theme
-from .i18n import level, tr
+from .i18n import is_rtl, level, tr
 from .rais_badge import RaisBadge
 from .widgets import allow
 
@@ -266,6 +266,8 @@ class TopBar(QWidget):
         titles.setSpacing(0)
         self.title = t = QLabel(tr("app_name"))
         t.setObjectName("AppTitle")
+        # "RAIS+" and "RadRiskMap" are Latin text: they would stand at the left in an Arabic window too
+        t.setAlignment((Qt.AlignRight if is_rtl() else Qt.AlignLeft) | Qt.AlignVCenter | Qt.AlignAbsolute)
         st = QLabel(tr("app_subtitle"))
         st.setObjectName("AppSubtitle")
         titles.addWidget(t)
