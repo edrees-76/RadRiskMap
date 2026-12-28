@@ -1,4 +1,5 @@
-"""Import an external source register (RAIS+ export or any Excel / CSV) with column mapping."""
+"""Import an external source register (any Excel / CSV) with column mapping.  Files of RAIS+ have their
+own import (rais_dialog.py)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDial
 from .. import register_import as ri
 from ..core.nuclides import UNITS
 from ..excel_io import COLUMNS
+from ..rais.reader import is_rais_file
 from . import theme
 from .forms import entry_table, form_card, form_layout
 from .i18n import counted, isolated, language, tr
@@ -30,6 +32,7 @@ class RegisterImportDialog(ResizableDialog):
         self.table_data: ri.Table | None = None
         self.result = None
         self.path: Path | None = None
+        self.rais_path: Path | None = None  # the chosen file is one of RAIS+: for the import made for it
         lay = form_layout(self, self.windowTitle(), tr("reg_intro"))
         card, box = form_card()
         row = QHBoxLayout()
@@ -98,6 +101,11 @@ class RegisterImportDialog(ResizableDialog):
             self.load(Path(p))
 
     def load(self, path: Path) -> bool:
+        if is_rais_file(path):
+            QMessageBox.information(self, self.windowTitle(), tr("reg_is_rais", name=isolated(path.name)))
+            self.rais_path = path
+            self.reject()
+            return False
         try:
             t = ri.read_table(path)
         except Exception as e:  # not a readable spreadsheet
@@ -158,6 +166,10 @@ class RegisterImportDialog(ResizableDialog):
             self.result = res = ri.convert(t, m, self.own_unit, self.use_city.isChecked())
             text = tr("reg_preview", rows=res.rows, facs=len(res.facilities), srcs=res.n_sources,
                       approx=res.approximate, errors=len({r for r, _ in res.errors}))
+            act = t.headers[m.columns["activity"]]
+            if ri.is_current(act) and m.columns.get("ref_date") is not None:
+                name = _LABELS["ref_date"][language() == "ar"]
+                text = "\n".join([text, tr("reg_current", column=isolated(act), date=name)])
             if not res.facilities:  # the next window, which lists the errors, cannot be opened
                 why_not = [tr("reg_row_why", row=r, why=error_text(e)) for r, e in res.errors[:SHOWN_ERRORS]]
                 text = "\n".join([text, *why_not])

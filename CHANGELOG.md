@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — Exchange with RAIS+
+
+### English
+
+- **RadRiskMap supports RAIS+**, the register program of the IAEA (Regulatory Authority Information System). Facilities and sealed sources can be entered in RAIS+, in RadRiskMap or in both, and a new page makes the two registers equal. The sign of RAIS is at the top of the window, on the sign-in screen and in About.
+- **From RAIS+:** the page opens the three lists to download (facilities, sealed sources, history of the sources). The import compares them with the register: new facilities and sources, changes, and the rows that were left out with the reason. Nothing is saved before you agree, and a facility whose town is not known waits until you choose it.
+- **To RAIS+:** the page saves the files that the import page of RAIS+ takes, first the facilities, then the sources with their state and place. A third list says what has to be entered there by hand: changed values, sources that are not sealed, and radionuclides that RAIS+ does not have.
+- The program remembers what RAIS+ said last, so it knows on which side a value was changed. When it was changed on both, you choose.
+- New fields for the number in RAIS+ of a facility and of a source, also in the Excel template. An import from RAIS+ fills them in.
+- A file of RAIS+ that is chosen in another import opens the right window. The import of an external register is for all other tables. It now also reads kBq, Bq, kCi and µCi, takes a source with several radionuclides as the most dangerous one (with a remark), and does not take the present activity for the one on the date of the certificate.
+- The tables of the import windows share their width among the columns, and long texts go on in a second line.
+- Both manuals have a new chapter 8, Working with RAIS+, and questions with the exact messages. The samples folder has three fictional files for practising.
+- **The database goes to version 6**, which version 0.5.2 and earlier cannot open: install the new version on all computers that share a database. The risk calculation is unchanged.
+- Tried with RAIS+ itself, in both directions, with fictional records.
+
+### العربية
+
+- **يدعم RadRiskMap منظومة RAIS+‎** من الوكالة الدولية للطاقة الذرية (منظومة معلومات الجهة الرقابية). يمكن إدخال المنشآت والمصادر المختومة في RAIS+‎ أو في RadRiskMap أو في البرنامجين معاً، وصفحة جديدة تجعل السجلين متطابقين. يظهر شعار RAIS أعلى النافذة، وفي شاشة الدخول، وفي «حول البرنامج».
+- **من RAIS+‎‏:** تفتح الصفحة القوائم الثلاث لتنزيلها (المرافق، والمصادر المختومة، وتاريخ المصدر المختوم). ثم يقارنها الاستيراد بالسجل: المنشآت والمصادر الجديدة، والتغييرات، والصفوف التي لم تُؤخذ مع السبب. لا يُحفظ شيء قبل موافقتك، والمنشأة التي لا تُعرف مدينتها تنتظر حتى تختارها.
+- **إلى RAIS+‎‏:** تحفظ الصفحة الملفات التي تقبلها صفحة الاستيراد في RAIS+‎، المنشآت أولاً ثم المصادر بحالاتها وأماكنها. وقائمة ثالثة تذكر ما يُدخَل هناك باليد: القيم التي تغيّرت، والمصادر غير المختومة، والنظائر التي ليست في RAIS+‎.
+- يتذكّر البرنامج ما كان في RAIS+‎ في آخر مرة، فيعرف في أي سجل تغيّرت القيمة. وإذا تغيّرت في السجلين فالاختيار لك.
+- خانتان جديدتان لرقم المنشأة ورقم المصدر في RAIS+‎، وهما في نموذج Excel أيضاً. يملؤهما الاستيراد من RAIS+‎.
+- إذا اخترت ملفاً من RAIS+‎ في استيراد آخر فُتحت النافذة الصحيحة. واستيراد السجل الخارجي لكل الجداول الأخرى، ويقرأ الآن kBq وBq وkCi وµCi أيضاً، ويأخذ المصدر الذي فيه أكثر من نظير على أنه أخطرها (مع ملاحظة)، ولا يعدّ النشاط الحالي نشاطاً في تاريخ الشهادة.
+- جداول نوافذ الاستيراد توزّع عرضها على الأعمدة، والنص الطويل يكمل في سطر ثانٍ.
+- في الدليلين فصل جديد، الفصل 8 «العمل مع منظومة RAIS+‎»، وأسئلة بنص الرسائل نفسها. وفي مجلد النماذج ثلاثة ملفات وهمية للتدريب.
+- **قاعدة البيانات تنتقل إلى الإصدار 6**، ولا يفتحها الإصدار 0.5.2 وما قبله: ثبّت الإصدار الجديد على كل الأجهزة التي تشترك في قاعدة بيانات واحدة. حساب الخطر لم يتغيّر.
+- جُرّب التبادل مع RAIS+‎ نفسها في الاتجاهين، بسجلات وهمية.
+
 ## v0.5.2 — Town names in the register import, and the backup window (2026-12-28)
 
 ### English

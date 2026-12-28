@@ -35,8 +35,12 @@ Methodology and roadmap: [`docs/DESIGN_ar.md`](docs/DESIGN_ar.md).
 - Export of the ranked list to CSV, GeoJSON (ArcGIS Pro / QGIS) and KML (Google Earth).
 - Excel import / export of the register, with a bilingual template and drop-down lists. Before anything is
   saved, the import lists new facilities, new sources of registered facilities and repeated rows.
-- Import of external registers (RAIS+ exports or any Excel / CSV) by automatic column matching, with
-  flexible radionuclide spellings and approximate city locations for rows without coordinates.
+- **Exchange with RAIS+**, the register program of the IAEA (Regulatory Authority Information System): facilities
+  and sealed sources can be entered in either program. The lists that RAIS+ exports are compared with the register
+  and imported after a check; files for the import page of RAIS+, and a list of what has to be entered there by
+  hand, go the other way.
+- Import of external registers (any Excel / CSV) by automatic column matching, with flexible radionuclide
+  spellings and approximate city locations for rows without coordinates.
 - PDF report (Arabic or English): a summary for the leadership without coordinates or serial numbers, or the
   full report with every facility and its sources; page numbers and marking on every page.
 - Population estimates within each cordon radius and 1 / 5 km (WorldPop 2025, 100 m), a
@@ -73,7 +77,7 @@ and development ranges in `requirements-dev.txt` match `pyproject.toml`.
 ```bash
 bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/RadRiskMap.exe
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
-python docs/tools/make_screenshots.py --samples  # docs/samples: report_{ar,en}.pdf, template_{ar,en}.xlsx
+python docs/tools/make_screenshots.py --samples  # docs/samples: reports, Excel templates, training files for RAIS+
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
 bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.5.2.exe
 ```

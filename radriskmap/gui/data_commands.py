@@ -10,7 +10,8 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from .. import excel_io, export
 from ..demo import demo_facilities
-from .i18n import counted, language, shown_path, tr
+from ..rais.reader import is_rais_file
+from .i18n import counted, isolated, language, shown_path, tr
 from .progress import Cancelled, Step, progress
 from .reasons import reason
 
@@ -140,6 +141,10 @@ class DataCommands:
         if not chosen:
             return
         p = Path(chosen)
+        if is_rais_file(p):
+            QMessageBox.information(self, title, tr("reg_is_rais", name=isolated(p.name)))
+            self.import_rais([p])
+            return
         try:
             res = excel_io.read_workbook(p)
         except Exception as e:  # unreadable / not an Excel file
@@ -148,12 +153,14 @@ class DataCommands:
         self._confirm_import(res, title, "import_excel", p.name)
 
     def import_register(self) -> None:
-        """External register (RAIS+ export, any Excel / CSV) through the column-mapping dialog."""
+        """External register (any Excel / CSV) through the column-mapping dialog."""
         from .register_dialog import RegisterImportDialog
 
         dlg = RegisterImportDialog(self, str(self.db.path.parent))
         if dlg.exec() and dlg.result is not None:
             self._confirm_import(dlg.result, dlg.windowTitle(), "import_register", dlg.path.name)
+        elif dlg.rais_path is not None:
+            self.import_rais([dlg.rais_path])
 
     def _confirm_import(self, res, title: str, action: str, filename: str) -> None:
         """What the file holds, the user's choices, then one audited save."""

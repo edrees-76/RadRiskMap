@@ -75,6 +75,13 @@ Radionuclide D-values and half-lives
   EPR-D-VALUES 2006 (International Atomic Energy Agency), quoted for reference.
   Half-lives: SandiaDecay (Sandia National Laboratories), GNU LGPL 2.1 - see
   SandiaDecay_data_LGPL-2.1.txt.
+
+RAIS / RAIS+ and the emblem of the IAEA
+  RAIS (Regulatory Authority Information System) is a program of the International Atomic Energy
+  Agency (IAEA). Its name and the emblem of the IAEA are shown only to say which program
+  RadRiskMap exchanges data with. They belong to the IAEA and are not part of RadRiskMap;
+  RadRiskMap is not a product of the IAEA, and the IAEA has not endorsed it. The use of the
+  emblem needs the permission of the IAEA: https://www.iaea.org/about/logo-usage-guidelines
 """
 
 

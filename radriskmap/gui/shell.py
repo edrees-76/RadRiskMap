@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QLine
 from ..core.model import is_ranked
 from . import theme
 from .i18n import level, tr
+from .rais_badge import RaisBadge
 from .widgets import allow
 
 ASSETS = Path(__file__).with_name("assets")
@@ -26,7 +27,8 @@ GLYPH = {"home": "\ue80f", "map": "\ue826", "farmer": "\ue9d2", "actions": "\ue8
          "emergency": "\ue7ba", "review": "\ue9f9", "report": "\ue8a5", "admin": "\ue7ef", "help": "\ue9ce",
          "search": "\ue721", "menu": "\ue712", "rail": "\ue700", "sun": "\ue706", "moon": "\ue708",
          "user": "\ue77b", "add": "\ue710", "pin": "\ue707", "edit": "\ue70f", "delete": "\ue74d",
-         "zoom": "\ue71e", "fit": "\ue9a6", "layers": "\ue81e", "panel": "\ue90d", "export": "\uede1"}
+         "zoom": "\ue71e", "fit": "\ue9a6", "layers": "\ue81e", "panel": "\ue90d", "export": "\uede1",
+         "rais": "\ue8ab"}
 RAIL_COLOURS = ("rail_text", "rail_on", "rail_on", "rail_off")
 
 
@@ -278,8 +280,11 @@ class TopBar(QWidget):
         self.search.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.search.setCursor(Qt.IBeamCursor)
         self.search.clicked.connect(lambda: open_palette(window))
-        lay.addWidget(self.search, 4)
-        lay.addStretch(1)
+        lay.addWidget(self.search, 1)  # up to its greatest width; then the empty place beside it grows
+        lay.addStretch()
+        self.rais = RaisBadge(38, tr("rais_supports"))
+        self.rais.clicked.connect(lambda: window.show_rais())
+        lay.addWidget(self.rais)
         self.emergency = QPushButton(tr("emergency_button"))
         self.emergency.setObjectName("EmergencyButton")
         self.emergency.setIcon(icon("emergency", "on_danger", 16))
@@ -329,9 +334,33 @@ class TopBar(QWidget):
 
     def set_page(self, name: str) -> None:
         self.title.setText(name or tr("app_name"))
+        self._fit_badge()
 
     def set_user(self, text: str) -> None:
         self.user.setText(text)
+        self._fit_badge()
+
+    # ---- the sign of RAIS takes the room that the rest leaves: it never makes the window wider
+    def _badge_width(self) -> int:
+        return 0 if self.rais.isHidden() else self.rais.minimumWidth()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        size = super().minimumSizeHint()
+        return QSize(size.width() - self._badge_width(), size.height())
+
+    def resizeEvent(self, ev) -> None:  # noqa: N802
+        super().resizeEvent(ev)
+        self._fit_badge()
+
+    def _fit_badge(self) -> None:
+        room = self.width() - self.minimumSizeHint().width()
+        short, *longer = self.rais.forms()
+        # the longer forms only while the text of the search box is not cut for them
+        spare = room - max(0, self.search.sizeHint().width() - self.search.minimumWidth())
+        width = max((w for w in longer if w <= spare), default=short if short <= room else 0)
+        self.rais.setVisible(width > 0)
+        if width:
+            self.rais.setFixedWidth(width)
 
 
 class CommandPalette(QDialog):

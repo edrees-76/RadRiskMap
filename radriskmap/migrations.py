@@ -47,9 +47,18 @@ def feedback_and_reviews(con: sqlite3.Connection) -> None:
     con.execute("SELECT id, year, quarter FROM reviews LIMIT 0")
 
 
+def rais_numbers(con: sqlite3.Connection) -> None:
+    """Version 6: facilities and sources carry their number in RAIS+, and what RAIS+ last said about each
+    record is kept (table created by the schema script), so that both registers can be compared."""
+    for table in ("facilities", "sources"):
+        if "rais_no" not in {row[1] for row in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN rais_no TEXT NOT NULL DEFAULT ''")
+    con.execute("SELECT kind, no, rid FROM rais_records LIMIT 0")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     source_identity_baseline, migrate_audit_chain, incident_register, inspection_actions,
-    feedback_and_reviews,
+    feedback_and_reviews, rais_numbers,
 )
 
 

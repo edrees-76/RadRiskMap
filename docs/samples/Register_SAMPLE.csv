@@ -1,4 +1,4 @@
-SAMPLE register in a RAIS-like export layout - fictional data for training
+SAMPLE table of another program - fictional data for training
 Licensee,City,Radionuclide,Activity (GBq),Activity Date,Source Serial Number,Source Status,Physical Form
 Oil Services Co (SAMPLE),Brega,Am-241/Be,740,15/03/2012,AB-1001,In Use,Sealed
 Oil Services Co (SAMPLE),Brega,Cs137,74,15/03/2012,CS-77,In Storage,Sealed source

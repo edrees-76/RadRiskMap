@@ -108,10 +108,10 @@ def follow_ups(window) -> list[FollowUp]:
                                 waiting[f.id]))
         for s in f.sources:
             if s.mobile and s.status == "in_use":
-                ts = last_loc.get((s.serial.strip(), s.nuclide))
+                ts = last_loc.get((s.label, s.nuclide)) or last_loc.get((s.serial.strip(), s.nuclide))
                 if ts is None or datetime.fromisoformat(ts).date() < today - timedelta(days=LOCATION_DUE_DAYS):
                     out.append(FollowUp("al_mobile", f.id, tr("al_mobile_src", name=f.name, nuc=s.nuclide,
-                                                              sn=s.serial or "—", d=(ts or "")[:10] or tr("al_none")),
+                                                              sn=s.label or "—", d=(ts or "")[:10] or tr("al_none")),
                                         f.name))
     from .settings_dialog import load_approval
     if not load_approval(db).get("ref"):

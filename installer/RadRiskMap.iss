@@ -158,6 +158,8 @@ Source: "..\build_exe\references\*.pdf"; DestDir: "{app}\References"; Components
 [InstallDelete]
 ; files of an older build that the new one no longer contains (keeps _internal consistent on upgrade)
 Type: filesandordirs; Name: "{app}\_internal"
+; its name said RAIS, but it is a table of any program: Register_SAMPLE.csv now
+Type: files; Name: "{app}\Samples\RAIS_export_SAMPLE.csv"
 
 [Icons]
 Name: "{group}\{#AppName}";        Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModel}"; Comment: "{cm:AppDescription}"

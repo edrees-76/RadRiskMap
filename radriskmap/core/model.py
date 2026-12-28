@@ -31,6 +31,12 @@ class Source:
     status: str = "in_use"
     id: int | None = None
     facility_id: int | None = None
+    rais_no: str = ""  # its number in RAIS+ (Regulatory Authority Source No)
+
+    @property
+    def label(self) -> str:
+        """What names the source in lists and in its history: the serial number, else its number in RAIS+."""
+        return self.serial.strip() or self.rais_no
 
 
 @dataclass
@@ -48,6 +54,7 @@ class Facility:
     notes: str = ""
     sources: list[Source] = field(default_factory=list)
     id: int | None = None
+    rais_no: str = ""  # its number in RAIS+ (Regulatory Authority Number)
 
 
 def held(sources: list[Source]) -> list[Source]:

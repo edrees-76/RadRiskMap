@@ -7,6 +7,7 @@ outside the tighter national bounding rectangle need review, not rejection.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from datetime import date
 
 from .model import (
@@ -71,6 +72,8 @@ def validate_facility(fac: Facility, today: date | None = None) -> list[str]:
             errors.append(f"value:{key}={getattr(fac, key)}")
     for src in fac.sources:
         errors.extend(source_errors(src, today))
+    numbers = Counter(s.rais_no.casefold() for s in fac.sources if s.rais_no)
+    errors.extend(f"rais_twice:{no.upper()}" for no, n in numbers.items() if n > 1)
     if errors:
         raise ValidationError(errors)
     return [] if 19.5 <= fac.lat <= 33.2 and 9.3 <= fac.lon <= 25.2 else ["coords_review"]

@@ -34,11 +34,11 @@ jobs:
       - name: Import the GUI (catches broken imports in modules the tests do not load)
         run: python -c "import radriskmap.gui.app"
       - name: Ruff lint (scoped modules)
-        run: python -m ruff check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+        run: python -m ruff check radriskmap/core radriskmap/rais radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
       - name: Undefined names (whole program)
         run: python -m ruff check radriskmap scripts docs/tools --select F821,F823
       - name: Ruff format check (scoped modules)
-        run: python -m ruff format --check radriskmap/core radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+        run: python -m ruff format --check radriskmap/core radriskmap/rais radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
       - name: Mypy (scoped modules)
         run: python -m mypy
       - name: Run tests

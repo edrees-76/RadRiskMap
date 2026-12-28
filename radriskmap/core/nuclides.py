@@ -41,9 +41,20 @@ UNITS: dict[str, float] = {
     "TBq": 1.0,
     "GBq": 1e-3,
     "MBq": 1e-6,
+    "kBq": 1e-9,
+    "Bq": 1e-12,
+    "kCi": 37.0,
     "Ci": 3.7e-2,
     "mCi": 3.7e-5,
+    "\u00b5Ci": 3.7e-8,
 }
+
+
+def unit_code(text: object) -> str | None:
+    """The unit as written in :data:`UNITS`: capitals, and the two micro signs or a "u", make no difference."""
+    t = str(text or "").strip().lower().replace("\u03bc", "\u00b5")
+    t = "\u00b5ci" if t in ("uci", "microci") else t
+    return next((u for u in UNITS if u.lower() == t), None)
 
 
 def get_nuclide(name: str) -> Nuclide:

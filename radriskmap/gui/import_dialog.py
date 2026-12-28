@@ -5,9 +5,9 @@ that are registered already, are imported only when the user ticks them."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
-from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialogButtonBox,
@@ -26,10 +26,9 @@ from ..import_plan import ImportPlan, Known, Repeat
 from .forms import form_card, form_layout
 from .i18n import fmt_km, is_rtl, isolated, language, ltr_dates, tr
 from .pages import muted_label, plain_table, scaled
+from .whole_texts import WholeTexts
 from .widgets import ResizableDialog, allow, bulk_fill
 
-LONG = 40  # characters of a cell that may need more than one line
-MOST_WRAPPED = 300  # with more long rows than this every row keeps one line (the tip has the text)
 FAR_M = 1000  # a registered facility is "somewhere else" in the file beyond this distance
 
 _T = {
@@ -161,11 +160,7 @@ class _List(QWidget):
         self.tickable = bool(all_text)
         self.table = plain_table([*([""] if all_text else []), *titles], stretch + self.tickable)
         lay.addWidget(self.table, 1)
-        self._long: list[int] = []
-        self._fit = QTimer(self)  # once after the columns got their width
-        self._fit.setSingleShot(True)
-        self._fit.timeout.connect(self._fit_rows)
-        self.table.horizontalHeader().sectionResized.connect(lambda *_: self._fit.start(0))
+        self._whole = WholeTexts(self.table, stretch + self.tickable, int(self.tickable))
         self.all = QCheckBox(all_text)
         self.all.setVisible(False)
         if all_text:
@@ -175,12 +170,15 @@ class _List(QWidget):
             self.table.currentCellChanged.connect(self._stay_on_box)
             lay.addWidget(self.all)
 
-    def fill(self, rows: Sequence[Sequence[str]], ticks: Sequence[str | None] = ()) -> None:
-        """``ticks``: what ticking the row does (its accessible name), None when it has no box."""
+    def fill(
+        self,
+        rows: Sequence[Sequence[str]],
+        ticks: Sequence[str | None] = (),
+        ticked: Collection[int] = (),
+    ) -> None:
+        """``ticks``: what ticking the row does (its accessible name), None when it has no box;
+        ``ticked``: the rows that are ticked already."""
         table = self.table
-        long = [r for r, texts in enumerate(rows) if any("\n" in x or len(x) > LONG for x in texts)]
-        self._long = long if len(long) <= MOST_WRAPPED else []
-        table.setWordWrap(bool(self._long))
         with QSignalBlocker(table), bulk_fill(table):
             table.setRowCount(len(rows))
             for r, texts in enumerate(rows):
@@ -194,19 +192,16 @@ class _List(QWidget):
                         box.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                     else:
                         box.setFlags(box.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                        box.setCheckState(Qt.CheckState.Unchecked)
+                        on = r in ticked
+                        box.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
                         box.setData(Qt.ItemDataRole.AccessibleTextRole, ticks[r])
                     table.setItem(r, 0, box)
         if self.tickable:
             table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
             table.setColumnWidth(0, scaled(38))
             self.all.setVisible(any(t is not None for t in ticks))
-        self._fit_rows()
-
-    def _fit_rows(self) -> None:
-        """Rows with a long text are as high as it needs."""
-        for r in self._long:
-            self.table.setRowHeight(r, max(scaled(40), self.table.sizeHintForRow(r)))
+            self._sync_all()
+        self._whole.measure()
 
     # ---- boxes
     def _boxes(self) -> list[tuple[int, QTableWidgetItem]]:
@@ -218,6 +213,20 @@ class _List(QWidget):
             return []
         return [r for r, i in self._boxes() if i.checkState() == Qt.CheckState.Checked]
 
+    def tick(self, rows: Collection[int], on: bool) -> None:
+        """Tick or untick rows for the user, without the signal."""
+        state = Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
+        with QSignalBlocker(self.table):
+            for r, item in self._boxes():
+                if r in rows:
+                    item.setCheckState(state)
+        self._sync_all()
+        self.table.viewport().update()
+
+    def _sync_all(self) -> None:
+        boxes = self._boxes()
+        self.all.setChecked(bool(boxes) and len(self.ticked()) == len(boxes))
+
     def _tick_all(self, on: bool) -> None:
         state = Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
         with QSignalBlocker(self.table):
@@ -227,7 +236,7 @@ class _List(QWidget):
         self.changed.emit()
 
     def _one_changed(self, *_) -> None:
-        self.all.setChecked(len(self.ticked()) == len(self._boxes()))
+        self._sync_all()
         self.changed.emit()
 
     def _row_clicked(self, row: int, column: int) -> None:
@@ -370,8 +379,6 @@ class ImportReviewDialog(ResizableDialog):
         page.fill(
             rows, [_t("tick_known", name=k.registered.name) if k.new else None for k in known]
         )
-        page.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        page.table.setColumnWidth(1, scaled(290))
         return page
 
     def _remarks(self) -> _List:

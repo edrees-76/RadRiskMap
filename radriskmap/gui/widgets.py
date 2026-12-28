@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from decimal import Decimal
 
 from PySide6.QtCore import (QDate, QDateTime, QEvent, QLocale, QObject, QPoint, QPointF, QRect, QRectF, QSize,
                             Qt, QTime, QTimer, Signal)
@@ -432,6 +433,20 @@ class DoubleSpinBox(_Ranged, QDoubleSpinBox):
 
     def valueFromText(self, text: str) -> float:  # noqa: N802
         return super().valueFromText(plain_decimal(text))
+
+
+class ActivitySpinBox(DoubleSpinBox):
+    """An activity with the digits it has, no less and no more: 0.000037 TBq is not cut to 0, and 220
+    is not shown as 220.0000."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setDecimals(30)  # kept to the last digit, whatever the unit
+        self.setRange(0, 1e15)
+
+    def textFromValue(self, value: float) -> str:  # noqa: N802
+        text = f"{Decimal(repr(value)):f}"
+        return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def align_text(edit) -> None:

@@ -36,6 +36,7 @@ from .widgets import allow, bulk_fill, keep_on_screen
 from .window_actions import WindowActions
 from .session_commands import SessionCommands
 from .data_commands import DataCommands
+from .rais_commands import RaisCommands
 
 ASSETS = Path(__file__).with_name("assets")
 
@@ -51,7 +52,7 @@ def default_db_path() -> Path:
     return d / "radriskmap.rrm"
 
 
-class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
+class MainWindow(WindowActions, SessionCommands, DataCommands, RaisCommands, QMainWindow):
     languageChanged = Signal(str)
     themeChanged = Signal(str)
     fontScaleChanged = Signal(int)
@@ -336,7 +337,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             form.continue_from(report)
             QTimer.singleShot(0, form.show)  # after this window
         openers = {"actions": self.show_actions, "plan": self.show_plan, "emergency": self.show_incidents,
-                   "review": self.show_review, "report": self.show_report}
+                   "review": self.show_review, "report": self.show_report, "rais": self.show_rais}
         for key, page in old.pages.items():
             draft = page.draft()
             if draft:
@@ -707,6 +708,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         esc = html.escape
         d = 5 if decimals is None else decimals
         info = [(tr("f_operator"), esc(f.operator) or "—"),
+                *([(tr("f_rais_no"), esc(isolated(f.rais_no)))] if f.rais_no else []),
                 (tr("card_coords"), f"⁦{f.lat:.{d}f}° N, {f.lon:.{d}f}° E⁩"),
                 (tr("f_setting"), enum(f.setting)),
                 (tr("f_security"), enum(f.security)),
@@ -721,12 +723,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         if f.sources:
             side = "right" if is_rtl() else "left"
             line = f"border-bottom:1px solid {theme.css('line')}"
+            numbered = ("s_rais",) if any(src.rais_no for src in f.sources) else ()
             head = "".join(f"<td align='{side}' style='{line}'>{facility_panel.muted(tr(k))}</td>" for k in (
-                "s_nuclide", "s_activity", "s_form", "s_status", "s_serial", "s_now"))
+                "s_nuclide", "s_activity", "s_form", "s_status", "s_serial", *numbered, "s_now"))
             body = "".join("<tr>" + "".join(f"<td align='{side}' style='{line}'>{v}</td>" for v in (
                 f"<b>{esc(src.nuclide)}</b>", f"⁦{src.activity:g} {esc(src.unit)}⁩",
                 enum(src.form) + (f" · {tr('s_mobile')}" if src.mobile else ""), enum(src.status),
-                esc(src.serial) or "—", fmt_ad(source_ad(src)))) + "</tr>" for src in f.sources)
+                esc(src.serial) or "—", *([esc(src.rais_no) or "—"] if numbered else []),
+                fmt_ad(source_ad(src)))) + "</tr>" for src in f.sources)
             main += (facility_panel.heading(tr("card_sources"))
                      + f"<table width='100%' cellspacing='0' cellpadding='4'><tr>{head}</tr>{body}</table>")
         main, around = rtl_html(main), rtl_html(self._surroundings_html(f))
@@ -882,7 +886,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     # ================================================================ editing
     def _edit(self, fac: Facility | None) -> None:
-        dlg = FacilityDialog(fac, self.cfg, self)
+        dlg = FacilityDialog(fac, self.cfg, self,
+                             lambda number, source: self.db.rais_holder(number, source, fac and fac.id))
         if dlg.exec():
             saved = self.db.save(dlg.result_facility)
             self.refresh(select_id=saved.id)

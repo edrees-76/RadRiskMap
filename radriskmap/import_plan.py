@@ -54,6 +54,8 @@ class ImportPlan:
         assumed = dict(self.result.assumptions)
         approved = [self.repeats[i] for i in repeats]
         refused = {id(r.source) for r in self.repeats} - {id(r.source) for r in approved}
+        # one number in RAIS+ belongs to one source: the one that had it first keeps it
+        again = {id(r.source): replace(r.source, rais_no="") for r in approved}
         out = []
         for f in self.new:
             taken = [s for s in f.sources if id(s) not in refused]
@@ -62,7 +64,7 @@ class ImportPlan:
             left_out = {rows[id(s)] for s in f.sources if id(s) in refused} & assumed.keys()
             lines = {assumption_note(row, assumed[row]) for row in left_out}
             notes = "\n".join(line for line in f.notes.split("\n") if line not in lines)
-            out.append(replace(f, sources=taken, notes=notes))
+            out.append(replace(f, sources=[again.get(id(s), s) for s in taken], notes=notes))
         for i, k in enumerate(self.known):
             taken = [s for _, s in k.new] if i in known else []
             taken += [r.source for r in approved if r.known is k]
@@ -74,12 +76,44 @@ class ImportPlan:
                 values = {key: v for key, v in values.items() if key in SOURCE_FIELDS}
                 if values:
                     notes.append(assumption_note(rows[id(s)], values))
+            taken = [again.get(id(s), s) for s in taken]
             out.append(
                 replace(
                     k.registered, sources=[*k.registered.sources, *taken], notes="\n".join(notes)
                 )
             )
         return out
+
+
+def rais_key(number: str) -> str:
+    """A number of RAIS+ for comparing: FAC/0001, fac/0001 and "FAC / 0001" are one."""
+    return re.sub(r"\s+", "", str(number or "").casefold())
+
+
+class _Met:
+    """Sources met so far.  Two numbers of RAIS+ tell two sources apart whatever else they have in
+    common; where one of the two has no number, ``name`` says whether they are the same."""
+
+    def __init__(self) -> None:
+        self.numbers: dict[str, object] = {}
+        self.names: dict[tuple, list[tuple[bool, object]]] = {}
+
+    def add(self, s: Source, name: tuple | None, where: object) -> None:
+        if s.rais_no:
+            self.numbers.setdefault(rais_key(s.rais_no), where)
+        if name is not None:
+            self.names.setdefault(name, []).append((bool(s.rais_no), where))
+
+    def find(self, s: Source, name: tuple | None) -> object:
+        if s.rais_no and rais_key(s.rais_no) in self.numbers:
+            return self.numbers[rais_key(s.rais_no)]
+        known = self.names.get(name, []) if name is not None else []
+        return next((where for numbered, where in known if not (numbered and s.rais_no)), None)
+
+
+def _two(a: Source, b: Source) -> bool:
+    """Whether their numbers in RAIS+ tell the two apart."""
+    return bool(a.rais_no and b.rais_no) and rais_key(a.rais_no) != rais_key(b.rais_no)
 
 
 def serial_of(s: Source) -> str:
@@ -121,19 +155,25 @@ def make_plan(result: ImportResult, registered: Iterable[Facility]) -> ImportPla
     """Compare the rows of ``result`` with each other and with the ``registered`` facilities."""
     plan = ImportPlan(result=result)
     by_name: dict[str, list[Facility]] = {}
-    holders: dict[tuple[str, str], Facility] = {}
+    by_number: dict[str, Facility] = {}
+    holders = _Met()
     for r in registered:
         by_name.setdefault(_norm(r.name), []).append(r)
+        if r.rais_no:
+            by_number[rais_key(r.rais_no)] = r
         for s in r.sources:
-            key = _national(s)
-            if key:
-                holders.setdefault(key, r)
+            holders.add(s, _national(s), r)
 
     known_of: dict[int, Known] = {}  # facility of the file -> its registered one
     of_registered: dict[int, Known] = {}
+    given: set[str] = set()
     for f in result.facilities:
-        there = by_name.get(_norm(f.name))
+        number = rais_key(f.rais_no)
+        there = [by_number[number]] if number in by_number else by_name.get(_norm(f.name))
         if there is None:
+            if number in given:  # two facilities of the file with one number: the first one has it
+                f.rais_no = ""
+            given.add(number)
             plan.new.append(f)
             continue
         distance, _, r = min(
@@ -144,40 +184,44 @@ def make_plan(result: ImportResult, registered: Iterable[Facility]) -> ImportPla
         known_of[id(f)] = k
     plan.known = list(of_registered.values())
 
-    # sources of the registered facilities found again in the file: serial numbers first, so that a
-    # row without one never takes the place of a row that names its source
+    # sources of the registered facilities found again in the file: numbers of RAIS+ first, then serial
+    # numbers, so that a row without one never takes the place of a row that names its source
     guessed_dates = {row for row, values in result.assumptions if "ref_date" in values}
     left = {id(k): list(k.registered.sources) for k in plan.known}
     found: set[int] = set()
-    for with_serial in (True, False):
+    for by in ("number", "serial", "amount"):
         for row, f, s in result.origin:
             k = known_of.get(id(f))
-            if k is None or bool(serial_of(s)) != with_serial:
+            if k is None or id(s) in found or (by == "amount" and serial_of(s)):
                 continue
-            here, dated = left[id(k)], row not in guessed_dates
-            if with_serial:
+            here = [o for o in left[id(k)] if not _two(o, s)]
+            dated = row not in guessed_dates
+            if by == "number":
+                same = [o for o in here if s.rais_no and rais_key(o.rais_no) == rais_key(s.rais_no)]
+            elif by == "serial":
                 name = (s.nuclide, serial_of(s))
-                same = [o for o in here if (o.nuclide, serial_of(o)) == name]
+                same = [o for o in here if serial_of(s) and (o.nuclide, serial_of(o)) == name]
             else:
                 same = [o for o in here if _same_amount(o, s, dated)]
                 same.sort(key=lambda o: bool(serial_of(o)))
             if not same:
                 continue
-            here.remove(same[0])
+            left[id(k)] = [o for o in left[id(k)] if o is not same[0]]
             found.add(id(s))
             if not _same_amount(same[0], s, dated):
                 k.changed.append(row)
 
-    first: dict[tuple, int] = {}
+    first = _Met()
     for row, f, s in result.origin:
-        earlier = first.setdefault(_identity(f, s), row)
+        name = _identity(f, s)
+        earlier = first.find(s, name)
+        first.add(s, name, row)
         if id(s) in found:
             continue
-        k, name = known_of.get(id(f)), _national(s)
-        holder = holders.get(name) if name else None
-        if earlier != row:
+        k, holder = known_of.get(id(f)), holders.find(s, _national(s))
+        if isinstance(earlier, int):
             plan.repeats.append(Repeat(row, f, s, first_row=earlier, known=k))
-        elif holder is not None:
+        elif isinstance(holder, Facility):
             plan.repeats.append(Repeat(row, f, s, holder=holder.name, known=k))
         elif k is not None:
             k.new.append((row, s))

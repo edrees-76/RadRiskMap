@@ -348,7 +348,7 @@ class ReportIncidentDialog(ResizableDialog):
         self.source.blockSignals(True)
         self.source.clear()
         for s in held(f.sources) if f else []:
-            self.source.addItem(f"{s.nuclide} · {s.serial or '—'} · {s.activity:g} {s.unit} ({s.ref_date}) · "
+            self.source.addItem(f"{s.nuclide} · {s.label or '—'} · {s.activity:g} {s.unit} ({s.ref_date}) · "
                                 f"{enum(s.status)}", s.id)
         self.source.setPlaceholderText(t("rep_choose_source" if f else "rep_choose_first"))
         self.source.setCurrentIndex(0 if self.source.count() == 1 else -1)  # the only one there is
@@ -377,7 +377,8 @@ class ReportIncidentDialog(ResizableDialog):
         self.where.clear()
         if f:
             self.where.addItem(t("loc_facility"), (f.lat, f.lon))
-            row = self.last_loc.get((s.serial.strip(), s.nuclide)) if s and s.mobile else None
+            keys = [(name, s.nuclide) for name in (s.label, s.serial.strip())] if s and s.mobile else []
+            row = next((self.last_loc[k] for k in keys if k in self.last_loc), None)
             if row is not None and row["lat"] is not None:
                 self.where.addItem(ltr_dates(t("loc_last", d=_when(row["ts"]))), (row["lat"], row["lon"]))
                 self.where.setCurrentIndex(1)  # a mobile source: where it was last used
