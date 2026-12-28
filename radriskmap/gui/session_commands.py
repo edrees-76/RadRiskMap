@@ -14,9 +14,10 @@ from .auth_dialogs import (
     open_session,
     role_name,
 )
-from .backup_dialog import BackupDialog, load_policy
+from .backup_dialog import BackupDialog, copy_and_log, load_policy
 from .idle_lock import UnlockDialog
 from .i18n import shown_path, tr
+from .reasons import reason
 from .shell import plain
 
 
@@ -91,7 +92,7 @@ class SessionCommands:
             self._go_read_only(tr("err_concurrent"))
             self._recover_save(False)
         except OSError as e:  # network folder unreachable, disk full ...
-            QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
+            QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=reason(e)))
             self._recover_save(True)
         self._update_title()
 
@@ -133,7 +134,7 @@ class SessionCommands:
             try:
                 self.session.store.save_copy(self.db.con, Path(p).with_suffix(".rrm"))
             except OSError as e:
-                QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=e))
+                QMessageBox.critical(self, tr("lock_title"), tr("err_save_failed", err=reason(e)))
         self._update_title()
 
     def _allow_leave(self, discard: bool = False) -> bool:
@@ -316,12 +317,10 @@ class SessionCommands:
         pol = load_policy(self.session.db)
         try:
             if backup.is_due(pol, self.session.path):
-                self.session.db.log("backup_auto", pol.frequency, pol.folder)
-                path = backup.make_backup(self.session.path, Path(pol.folder))
-                backup.prune(Path(pol.folder), self.session.path.stem, pol.keep)
+                path = copy_and_log(self.session, pol, "backup_auto", pol.frequency)
                 self.flash(tr("backup_auto_done"), 10000, tip=str(path))
         except OSError as e:
-            self.flash(tr("err_backup", err=e), 15000)
+            self.flash(tr("err_backup", err=reason(e)), 15000)
 
     def closeEvent(self, ev):  # noqa: N802
         # the window's X button or File > Exit: ask first (not when logging out or rebuilding),

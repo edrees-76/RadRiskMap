@@ -11,10 +11,11 @@ from PySide6.QtWidgets import (QComboBox, QDialogButtonBox, QFileDialog,
 
 from .. import backup
 from ..backup import FREQUENCIES, BackupPolicy
-from ..secure import FileFormatError
+from ..secure import FileFormatError, SecureStore
 from .forms import Field, field_grid, form_card, form_layout
-from .i18n import ltr_dates, shown_path, tr
+from .i18n import isolated, ltr_dates, shown_path, tr
 from .pages import muted_label, plain_table, scaled
+from .reasons import reason
 from .widgets import ResizableDialog, SpinBox, inputs_ok
 
 SETTING_KEY = "backup_policy"
@@ -30,6 +31,23 @@ def load_policy(db) -> BackupPolicy:
     if not pol.folder:
         pol.folder = default_folder()
     return pol
+
+
+def copy_and_log(session, policy: BackupPolicy, action: str, target: str = "") -> Path:
+    """One copy and its entry in the audit log, for this window and for the automatic copies.
+
+    The entry is written first, so the copy holds it too.  A folder that cannot be reached leaves no
+    entry, and a copy that fails after it is followed by an entry that says so."""
+    folder = Path(policy.folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    session.db.log(action, target, policy.folder)
+    try:
+        path = backup.make_backup(session.path, folder)
+    except OSError:
+        session.db.log("backup_failed", "", policy.folder)
+        raise
+    backup.prune(folder, session.path.stem, policy.keep)
+    return path
 
 
 def _fmt_size(n: int) -> str:
@@ -92,9 +110,21 @@ class BackupDialog(ResizableDialog):
     def _current(self) -> BackupPolicy:
         return BackupPolicy(self.freq.currentData(), self.folder.text().strip(), self.keep.value())
 
+    def _folder(self) -> Path | None:
+        """The folder in the box; None, with a message, when it is not a full path."""
+        folder = Path(self.folder.text().strip())
+        if folder.is_absolute():
+            return folder
+        QMessageBox.warning(self, self.windowTitle(), tr("err_backup_folder"))
+        return None
+
     def _fill(self) -> None:
-        pol = self._current()
-        files = backup.list_backups(Path(pol.folder), self.session.path.stem) if pol.folder else []
+        folder = Path(self.folder.text().strip())
+        try:
+            files = backup.list_backups(folder, self.session.path.stem) if folder.is_absolute() else []
+            away = bool(folder.anchor) and not Path(folder.anchor).exists()
+        except OSError:
+            files, away = [], True
         self.table.setRowCount(len(files))
         for r, f in enumerate(files):
             vals = (f.time.strftime("%Y-%m-%d %H:%M:%S"), f.path.name, _fmt_size(f.size))
@@ -103,7 +133,7 @@ class BackupDialog(ResizableDialog):
                 it.setData(Qt.UserRole, str(f.path))
                 self.table.setItem(r, c, it)
         last = files[0].time.strftime("%Y-%m-%d %H:%M") if files else tr("backup_never")
-        self.status.setText(ltr_dates(tr("backup_status", last=last, n=len(files))))
+        self.status.setText(tr("backup_away") if away else ltr_dates(tr("backup_status", last=last, n=len(files))))
 
     def _browse(self) -> None:
         d = QFileDialog.getExistingDirectory(self, tr("f_backup_folder"), self.folder.text())
@@ -114,28 +144,25 @@ class BackupDialog(ResizableDialog):
     def _save(self) -> None:
         if not inputs_ok(self):
             return
-        pol = self._current()
-        if not pol.folder:
-            QMessageBox.warning(self, self.windowTitle(), tr("err_backup_folder"))
+        folder = self._folder()
+        if folder is None:
             return
-        if Path(pol.folder).resolve() == self.session.path.parent.resolve():
+        pol = self._current()
+        if folder.resolve() == self.session.path.parent.resolve():
             QMessageBox.warning(self, self.windowTitle(), tr("warn_backup_same_folder"))
         self.session.db.set_setting("backup_policy", pol.to_json())
         self.session.db.log("backup_settings", pol.frequency, f"{pol.folder} · keep {pol.keep}")
         self.policy = pol
+        self._fill()
         QMessageBox.information(self, self.windowTitle(), tr("backup_saved"))
 
     def _backup_now(self) -> None:
-        pol = self._current()
-        if not pol.folder:
-            QMessageBox.warning(self, self.windowTitle(), tr("err_backup_folder"))
+        if not inputs_ok(self) or self._folder() is None:
             return
         try:
-            self.session.db.log("backup_manual", "", pol.folder)   # logged first: the copy includes it
-            path = backup.make_backup(self.session.path, Path(pol.folder))
-            backup.prune(Path(pol.folder), self.session.path.stem, pol.keep)
+            path = copy_and_log(self.session, self._current(), "backup_manual")
         except OSError as e:
-            QMessageBox.critical(self, self.windowTitle(), tr("err_backup", err=e))
+            QMessageBox.critical(self, self.windowTitle(), tr("err_backup", err=reason(e)))
             return
         self._fill()
         QMessageBox.information(self, self.windowTitle(), tr("backup_done", path=shown_path(path)))
@@ -149,24 +176,35 @@ class BackupDialog(ResizableDialog):
             if not p:
                 return
             src = Path(p)
-        if QMessageBox.warning(self, self.windowTitle(), tr("confirm_restore", name=src.name),
+        if QMessageBox.warning(self, self.windowTitle(), tr("confirm_restore", name=isolated(src.name)),
                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         folder = Path(self.folder.text().strip() or default_folder())
-        db = self.session.db
-        db.log("backup_restore", src.name)
-        saver, db.on_change = db.on_change, None  # from here on nothing may overwrite the restored file
+        db, saver, logged = self.session.db, self.session.db.on_change, False
         try:
+            SecureStore.read(src)  # what cannot be restored is refused before it is written in the log
+            folder.mkdir(parents=True, exist_ok=True)
+            db.log("backup_restore", src.name)
+            logged = True
+            db.on_change = None  # from here on nothing may overwrite the restored file
             safety = backup.restore(src, self.session.path, folder)
         except (OSError, FileFormatError) as e:
             db.on_change = saver
-            QMessageBox.critical(self, self.windowTitle(), tr("err_restore", err=e))
+            if logged:
+                db.log("backup_failed", src.name)
+            QMessageBox.critical(self, self.windowTitle(), tr("err_restore", err=reason(e)))
             return
         self.restored = True
-        QMessageBox.information(self, self.windowTitle(), tr("restore_done", safety=safety))
+        QMessageBox.information(self, self.windowTitle(), tr("restore_done", safety=shown_path(safety)))
         self.accept()
 
     def _open_folder(self) -> None:
-        folder = Path(self.folder.text().strip())
-        folder.mkdir(parents=True, exist_ok=True)
+        folder = self._folder()
+        if folder is None:
+            return
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            QMessageBox.critical(self, self.windowTitle(), tr("err_open_folder", err=reason(e)))
+            return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))

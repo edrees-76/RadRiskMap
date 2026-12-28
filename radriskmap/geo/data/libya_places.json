@@ -1,61 +1,95 @@
 {
-"source": "Main cities: RadRiskMap; other places: OCHA COD-AB Libya populated places (lby_populatedplaces, CC BY-IGO)",
+"source": "Main cities: RadRiskMap; other places: OCHA COD-AB Libya populated places (lby_populatedplaces, CC BY-IGO); 17 more towns (Al Marj, Zuwara, and from Zueitina on): RadRiskMap, checked with the OpenStreetMap sites and the WorldPop grid of this folder. Arrhaibat and Alharaba stand where their hospitals and police stations are (OCHA: 12 km to the south). aka: other usual spellings. alone: the name also means something else, so it counts only when it stands alone",
 "places": [
 {
 "en": "Tripoli",
 "ar": "طرابلس",
 "lat": 32.8872,
 "lon": 13.1913,
-"rank": 1
+"rank": 1,
+"aka": [
+"Tarabulus",
+"Tarablus"
+]
 },
 {
 "en": "Benghazi",
 "ar": "بنغازي",
 "lat": 32.1167,
 "lon": 20.0667,
-"rank": 1
+"rank": 1,
+"aka": [
+"Bengasi",
+"Banghazi",
+"بني غازي"
+]
 },
 {
 "en": "Misrata",
 "ar": "مصراتة",
 "lat": 32.3754,
 "lon": 15.0925,
-"rank": 1
+"rank": 1,
+"aka": [
+"Misurata",
+"Musrata"
+]
 },
 {
 "en": "Sabha",
 "ar": "سبها",
 "lat": 27.0377,
 "lon": 14.4283,
-"rank": 1
+"rank": 1,
+"aka": [
+"Sebha"
+]
 },
 {
 "en": "Sirte",
 "ar": "سرت",
 "lat": 31.2089,
 "lon": 16.5887,
-"rank": 1
+"rank": 1,
+"aka": [
+"Sirt",
+"Surt",
+"Serte"
+]
 },
 {
 "en": "Tobruk",
 "ar": "طبرق",
 "lat": 32.0836,
 "lon": 23.9764,
-"rank": 1
+"rank": 1,
+"aka": [
+"Tubruq",
+"Tobruq",
+"Tubruk"
+]
 },
 {
 "en": "Kufra",
 "ar": "الكفرة",
 "lat": 24.1814,
 "lon": 23.2856,
-"rank": 1
+"rank": 1,
+"aka": [
+"Cufra"
+]
 },
 {
 "en": "Ghadames",
 "ar": "غدامس",
 "lat": 30.1337,
 "lon": 9.5007,
-"rank": 1
+"rank": 1,
+"aka": [
+"Ghadamis",
+"Gadames",
+"Ghdames"
+]
 },
 {
 "en": "Ghat",
@@ -69,28 +103,48 @@
 "ar": "اجدابيا",
 "lat": 30.7554,
 "lon": 20.2263,
-"rank": 1
+"rank": 1,
+"aka": [
+"Ajdabia",
+"Agedabia",
+"Ejdabia",
+"Ijdabiya"
+]
 },
 {
 "en": "Zawiya",
 "ar": "الزاوية",
 "lat": 32.7522,
 "lon": 12.7278,
-"rank": 1
+"rank": 1,
+"aka": [
+"Zawia",
+"Zawya",
+"Zauia"
+]
 },
 {
 "en": "Al Bayda",
 "ar": "البيضاء",
 "lat": 32.7627,
 "lon": 21.7551,
-"rank": 1
+"rank": 1,
+"aka": [
+"Al Baida",
+"El Beida",
+"El Beyda",
+"Al Baydha"
+]
 },
 {
 "en": "Derna",
 "ar": "درنة",
 "lat": 32.767,
 "lon": 22.6367,
-"rank": 1
+"rank": 1,
+"aka": [
+"Darnah"
+]
 },
 {
 "en": "Hun",
@@ -104,28 +158,47 @@
 "ar": "أوباري",
 "lat": 26.5903,
 "lon": 12.7751,
-"rank": 1
+"rank": 1,
+"aka": [
+"Awbari",
+"Aubari",
+"Obari"
+]
 },
 {
 "en": "Murzuq",
 "ar": "مرزق",
 "lat": 25.9155,
 "lon": 13.9184,
-"rank": 1
+"rank": 1,
+"aka": [
+"Murzuk",
+"Marzuq",
+"Morzuq",
+"Murzug"
+]
 },
 {
 "en": "Brega",
 "ar": "البريقة",
 "lat": 30.4167,
 "lon": 19.5667,
-"rank": 1
+"rank": 1,
+"aka": [
+"Al Burayqah",
+"Al Buraiqa"
+]
 },
 {
 "en": "Ras Lanuf",
 "ar": "راس لانوف",
 "lat": 30.5,
 "lon": 18.55,
-"rank": 1
+"rank": 1,
+"aka": [
+"Ra's al Unuf",
+"رأس الأنوف"
+]
 },
 {
 "en": "Nalut",
@@ -139,378 +212,636 @@
 "ar": "الزنتان",
 "lat": 31.9312,
 "lon": 12.2529,
-"rank": 1
+"rank": 1,
+"aka": [
+"Zentan"
+]
 },
 {
 "en": "Gharyan",
 "ar": "غريان",
 "lat": 32.1722,
 "lon": 13.0203,
-"rank": 1
+"rank": 1,
+"aka": [
+"Gharian",
+"Garian",
+"Garyan",
+"Gheryan"
+]
 },
 {
 "en": "Al Khums",
 "ar": "الخمس",
 "lat": 32.6486,
 "lon": 14.2619,
-"rank": 1
+"rank": 1,
+"aka": [
+"Al Khoms",
+"Al Khomes"
+]
 },
 {
 "en": "Zliten",
 "ar": "زليتن",
 "lat": 32.4674,
 "lon": 14.5687,
-"rank": 1
+"rank": 1,
+"aka": [
+"Zlitan",
+"Zleiten",
+"Zlitin"
+]
 },
 {
 "en": "Sabratha",
 "ar": "صبراتة",
 "lat": 32.7933,
 "lon": 12.4885,
-"rank": 1
+"rank": 1,
+"aka": [
+"Sabrata"
+]
+},
+{
+"en": "Al Marj",
+"ar": "المرج",
+"lat": 32.4926,
+"lon": 20.8336,
+"rank": 2,
+"aka": [
+"El Merj",
+"Barce"
+]
+},
+{
+"en": "Zuwara",
+"ar": "زوارة",
+"lat": 32.9344,
+"lon": 12.079,
+"rank": 2,
+"aka": [
+"Zwara",
+"Zuara"
+]
 },
 {
 "en": "Abu Qurayn",
 "ar": "ابو قرين",
 "lat": 31.4461,
 "lon": 15.2542,
-"rank": 2
+"rank": 2,
+"aka": [
+"Abu Grein",
+"Abu Qrain",
+"Bu Grein",
+"بوقرين"
+]
 },
 {
 "en": "Abusliem",
 "ar": "ابوسليم",
 "lat": 32.8518,
 "lon": 13.1676,
-"rank": 2
+"rank": 2,
+"aka": [
+"Abu Salim",
+"Abu Slim",
+"Bu Slim",
+"بوسليم"
+]
 },
 {
 "en": "Ain Zara",
 "ar": "عين زارة",
 "lat": 32.8133,
 "lon": 13.2697,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ayn Zarah",
+"Ein Zara"
+]
 },
 {
 "en": "Al Ajaylat",
 "ar": "العجيلات",
 "lat": 32.758,
 "lon": 12.3775,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Ajailat",
+"Al Ujaylat",
+"Ajelat"
+]
 },
 {
 "en": "Al Maya",
 "ar": "الماية",
 "lat": 32.7919,
 "lon": 12.8853,
-"rank": 2
+"rank": 2,
+"alone": true
 },
 {
 "en": "Al Qalaa",
 "ar": "القلعة",
 "lat": 32.0483,
 "lon": 12.561,
-"rank": 2
+"rank": 2,
+"alone": true
 },
 {
 "en": "Alabyar",
 "ar": "الأبيار",
 "lat": 32.1896,
 "lon": 20.5945,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Abyar",
+"El Abiar"
+]
 },
 {
 "en": "Alasabaa",
 "ar": "الأصابعة",
 "lat": 32.0333,
 "lon": 12.8667,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Asabaa",
+"Al Asabiah"
+]
 },
 {
 "en": "Albawanees",
 "ar": "البوانيس",
 "lat": 27.267,
 "lon": 14.9036,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Bawanis"
+]
 },
 {
 "en": "Algatroun",
 "ar": "القطرون",
 "lat": 24.8889,
 "lon": 14.5315,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Qatrun",
+"Al Gatrun"
+]
 },
 {
 "en": "Alghrayfa",
 "ar": "الغريفة",
 "lat": 26.5259,
 "lon": 13.0099,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Ghurayfah",
+"Al Ghrayfa",
+"Al Ghraifa"
+],
+"alone": true
 },
 {
 "en": "Algurdha Ashshati",
 "ar": "القرضة الشاطئ",
 "lat": 27.4831,
 "lon": 13.9697,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Qurdah ash Shati",
+"Gurda Shati"
+]
 },
 {
 "en": "Alharaba",
 "ar": "الحرابة",
-"lat": 31.7739,
-"lon": 11.5436,
-"rank": 2
+"lat": 31.8765,
+"lon": 11.583,
+"rank": 2,
+"aka": [
+"Al Harabah"
+]
 },
 {
 "en": "Alhawamid",
 "ar": "الحوامد",
 "lat": 31.9755,
 "lon": 11.1622,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Hawamid"
+]
 },
 {
 "en": "Aljmail",
 "ar": "الجميل",
 "lat": 32.8534,
 "lon": 12.0596,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Jamil",
+"Al Jmail",
+"Al Jumayl"
+],
+"alone": true
 },
 {
 "en": "Alqayqab",
 "ar": "القيقب",
 "lat": 32.7247,
 "lon": 22.0238,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Qayqab",
+"Al Gaygab"
+]
 },
 {
 "en": "Alqubba",
 "ar": "القبة",
 "lat": 32.7631,
 "lon": 22.2418,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Qubbah",
+"Al Gubbah"
+],
+"alone": true
 },
 {
 "en": "Alsharguiya",
 "ar": "الشرقية",
 "lat": 26.1428,
 "lon": 14.9036,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ash Sharqiyah",
+"Al Sharqiya"
+],
+"alone": true
 },
 {
 "en": "Arrajban",
 "ar": "الرجبان",
 "lat": 31.9403,
 "lon": 12.0914,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ar Rajban",
+"Ar Rujban",
+"Rogeban"
+]
 },
 {
 "en": "Arrayayna",
 "ar": "الرياينة",
 "lat": 31.9952,
 "lon": 12.3456,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ar Rayayna",
+"Ar Riyaynah"
+]
 },
 {
 "en": "Arrhaibat",
 "ar": "الرحيبات",
-"lat": 31.7625,
-"lon": 11.8896,
-"rank": 2
+"lat": 31.878,
+"lon": 11.897,
+"rank": 2,
+"aka": [
+"Ar Rhaibat",
+"Ar Ruhaybat"
+]
 },
 {
 "en": "Ashshgega",
 "ar": "الشقيقة",
 "lat": 31.65,
 "lon": 12.817,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ash Shaqiqah",
+"Al Shgega"
+]
 },
 {
 "en": "Ashshwayrif",
 "ar": "الشويريف",
 "lat": 29.9787,
 "lon": 14.2599,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ash Shuwayrif",
+"Ash Shwayrif",
+"Shwerif"
+]
 },
 {
 "en": "Assahel",
 "ar": "الساحل",
 "lat": 32.5619,
 "lon": 21.2528,
-"rank": 2
+"rank": 2,
+"aka": [
+"As Sahel",
+"As Sahil"
+],
+"alone": true
 },
 {
 "en": "Aujala",
 "ar": "أوجلة",
 "lat": 29.1403,
 "lon": 21.2975,
-"rank": 2
+"rank": 2,
+"aka": [
+"Awjila",
+"Awjala",
+"Augila"
+]
 },
 {
 "en": "Azzahra",
 "ar": "الزهراء",
 "lat": 32.6779,
 "lon": 12.8725,
-"rank": 2
+"rank": 2,
+"aka": [
+"Az Zahra"
+],
+"alone": true
 },
 {
 "en": "Bani Waleed",
 "ar": "بني وليد",
 "lat": 31.757,
 "lon": 13.9951,
-"rank": 2
+"rank": 2,
+"aka": [
+"Beni Walid",
+"Beni Ulid"
+]
 },
 {
 "en": "Baten Aljabal",
 "ar": "باطن الجبل",
 "lat": 32.0174,
 "lon": 11.5367,
-"rank": 2
+"rank": 2,
+"aka": [
+"Batn al Jabal"
+]
 },
 {
 "en": "Bint Bayya",
 "ar": "بنت بية",
 "lat": 26.6438,
 "lon": 13.6532,
-"rank": 2
+"rank": 2,
+"aka": [
+"Bent Bayya"
+]
 },
 {
 "en": "Bir Alashhab",
 "ar": "بير الأشهب",
 "lat": 31.8867,
 "lon": 24.664,
-"rank": 2
+"rank": 2,
+"aka": [
+"Bir al Ashhab"
+]
 },
 {
 "en": "Daraj",
 "ar": "درج",
 "lat": 30.1639,
 "lon": 10.4587,
-"rank": 2
+"rank": 2,
+"aka": [
+"Derj",
+"Dirj"
+],
+"alone": true
 },
 {
 "en": "Edri",
 "ar": "إدري الشاطئ",
 "lat": 27.4437,
 "lon": 13.0508,
-"rank": 2
+"rank": 2,
+"aka": [
+"Idri",
+"Adri",
+"Idri ash Shati",
+"إدري"
+]
 },
 {
 "en": "Ejkherra",
 "ar": "إجخرة",
 "lat": 29.2963,
 "lon": 21.6499,
-"rank": 2
+"rank": 2,
+"aka": [
+"Jikharra",
+"Jakharrah",
+"Jakhira",
+"جخرة"
+]
 },
 {
 "en": "Emsaed",
 "ar": "امساعد",
 "lat": 31.6135,
 "lon": 25.0485,
-"rank": 2
+"rank": 2,
+"aka": [
+"Musaid",
+"Imsaad",
+"Umsaad"
+]
 },
 {
 "en": "Espeaa",
 "ar": "السبيعة",
 "lat": 32.537,
 "lon": 13.1768,
-"rank": 2
+"rank": 2,
+"aka": [
+"As Subayah",
+"Al Sbea"
+]
 },
 {
 "en": "Garabolli",
 "ar": "القره بولي",
 "lat": 32.7427,
 "lon": 13.7128,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Qarabulli",
+"Garabulli",
+"Castelverde",
+"القربولي",
+"القربوللي",
+"القره بوللي"
+]
 },
 {
 "en": "Gemienis",
 "ar": "قمينس",
 "lat": 31.6567,
 "lon": 20.0158,
-"rank": 2
+"rank": 2,
+"aka": [
+"Qaminis",
+"Qminis",
+"Gminis",
+"Ghemines"
+]
 },
 {
 "en": "Gharb Azzawya",
 "ar": "غرب الزاوية",
 "lat": 32.7672,
 "lon": 12.6262,
-"rank": 2
+"rank": 2,
+"aka": [
+"Gharb az Zawiyah",
+"Zawiya West",
+"الزاوية الغرب"
+]
 },
 {
 "en": "Hai Alandalus",
 "ar": "حي الأندلس",
 "lat": 32.8751,
 "lon": 13.1283,
-"rank": 2
+"rank": 2,
+"aka": [
+"Hay al Andalus",
+"Hai al Andalus"
+]
 },
 {
 "en": "Hrawa",
 "ar": "هراوة",
 "lat": 31.0542,
 "lon": 17.2801,
-"rank": 2
+"rank": 2,
+"aka": [
+"Harawa",
+"Harawah"
+]
 },
 {
 "en": "Jadu",
 "ar": "جادو",
 "lat": 31.953,
 "lon": 12.0261,
-"rank": 2
+"rank": 2,
+"aka": [
+"Jado",
+"Giado"
+]
 },
 {
 "en": "Jalu",
 "ar": "جالو",
 "lat": 29.0331,
 "lon": 21.5482,
-"rank": 2
+"rank": 2,
+"aka": [
+"Jalo",
+"Gialo"
+]
 },
 {
 "en": "Janoub Azzawya",
 "ar": "الزاوية جنوب",
 "lat": 32.3125,
 "lon": 12.5697,
-"rank": 2
+"rank": 2,
+"aka": [
+"Janub az Zawiyah",
+"Zawiya South",
+"جنوب الزاوية"
+]
 },
 {
 "en": "Janzour",
 "ar": "جنزور",
 "lat": 32.8256,
 "lon": 13.0261,
-"rank": 2
+"rank": 2,
+"aka": [
+"Ganzour"
+]
 },
 {
 "en": "Jardas Alabeed",
 "ar": "جردس العبيد",
 "lat": 32.3027,
 "lon": 20.9869,
-"rank": 2
+"rank": 2,
+"aka": [
+"Jardas al Abid",
+"Gerdes el Abid"
+]
 },
 {
 "en": "Kabaw",
 "ar": "كاباو",
 "lat": 31.8463,
 "lon": 11.3406,
-"rank": 2
+"rank": 2,
+"aka": [
+"Kabao",
+"Cabao"
+]
 },
 {
 "en": "Khaleej Assidra",
 "ar": "خليج السدرة",
 "lat": 30.632,
 "lon": 18.3493,
-"rank": 2
+"rank": 2,
+"aka": [
+"Es Sider",
+"As Sidrah",
+"السدرة",
+"السدر",
+"Gulf of Sidra"
+]
 },
 {
 "en": "Kikkla",
 "ar": "ككلة",
 "lat": 32.0693,
 "lon": 12.6942,
-"rank": 2
+"rank": 2,
+"aka": [
+"Kekla"
+]
 },
 {
 "en": "Labriq",
 "ar": "الأبرق",
 "lat": 32.7865,
 "lon": 21.9978,
-"rank": 2
+"rank": 2,
+"aka": [
+"Al Abraq",
+"Labraq",
+"El Abrag"
+]
 },
 {
 "en": "Marada",
@@ -524,63 +855,108 @@
 "ar": "مسلاتة",
 "lat": 32.5799,
 "lon": 14.0417,
-"rank": 2
+"rank": 2,
+"aka": [
+"Mesallata",
+"Masallata",
+"Musallata"
+]
 },
 {
 "en": "Nesma",
 "ar": "نسمة",
 "lat": 31.3919,
 "lon": 13.3284,
-"rank": 2
+"rank": 2,
+"aka": [
+"Nasmah",
+"Nisma"
+],
+"alone": true
 },
 {
 "en": "Qasr Akhyar",
 "ar": "قصر الأخيار",
 "lat": 32.6967,
 "lon": 13.8461,
-"rank": 2
+"rank": 2,
+"aka": [
+"Qasr Khiar",
+"Gasr Khiar",
+"Gasr al Akhyar",
+"قصر خيار"
+]
 },
 {
 "en": "Qasr Bin Ghasheer",
 "ar": "قصر بن غشير",
 "lat": 32.6818,
 "lon": 13.1828,
-"rank": 2
+"rank": 2,
+"aka": [
+"Qasr Ben Ghashir",
+"Gasr Ben Gashir",
+"Bin Ghashir",
+"Ben Gashir",
+"بن غشير"
+]
 },
 {
 "en": "Rigdaleen",
 "ar": "رقدالين",
 "lat": 32.8871,
 "lon": 11.9867,
-"rank": 2
+"rank": 2,
+"aka": [
+"Riqdalin",
+"Regdalin",
+"Raqdalin"
+]
 },
 {
 "en": "Shahhat",
 "ar": "شحات",
 "lat": 32.8082,
 "lon": 21.8697,
-"rank": 2
+"rank": 2,
+"aka": [
+"Cyrene"
+]
 },
 {
 "en": "Sidi Assayeh",
 "ar": "سيدي السايح",
 "lat": 32.5611,
 "lon": 13.2536,
-"rank": 2
+"rank": 2,
+"aka": [
+"Sidi as Sayeh",
+"Sidi as Sayih"
+]
 },
 {
 "en": "Suloug",
 "ar": "سلوق",
 "lat": 31.6675,
 "lon": 20.2504,
-"rank": 2
+"rank": 2,
+"aka": [
+"Suluq",
+"Soluq",
+"Soluk"
+]
 },
 {
 "en": "Suq Aljumaa",
 "ar": "سوق الجمعة",
 "lat": 32.875,
 "lon": 13.2552,
-"rank": 2
+"rank": 2,
+"aka": [
+"Suq al Jumaa",
+"Souk al Jumaa",
+"Soug al Jumaa"
+]
 },
 {
 "en": "Suq Alkhamees",
@@ -594,91 +970,303 @@
 "ar": "صرمان",
 "lat": 32.7576,
 "lon": 12.5726,
-"rank": 2
+"rank": 2,
+"aka": [
+"Sorman"
+]
 },
 {
 "en": "Swani Bin Adam",
 "ar": "سواني بن آدم",
 "lat": 32.7125,
 "lon": 13.0673,
-"rank": 2
+"rank": 2,
+"aka": [
+"Sawani Bin Adam",
+"As Sawani",
+"السواني"
+]
 },
 {
 "en": "Tajoura",
 "ar": "تاجوراء",
 "lat": 32.8834,
 "lon": 13.3525,
-"rank": 2
+"rank": 2,
+"aka": [
+"Tagiura",
+"Tajora"
+]
 },
 {
 "en": "Taraghin",
 "ar": "تراغن",
 "lat": 25.9371,
 "lon": 14.4309,
-"rank": 2
+"rank": 2,
+"aka": [
+"Traghan",
+"Taraghan",
+"Traghen"
+]
 },
 {
 "en": "Tarhuna",
 "ar": "ترهونة",
 "lat": 32.434,
 "lon": 13.6331,
-"rank": 2
+"rank": 2,
+"aka": [
+"Tarhona",
+"Terhuna"
+]
 },
 {
 "en": "Tazirbu",
 "ar": "تازربو",
 "lat": 25.6799,
 "lon": 21.0625,
-"rank": 2
+"rank": 2,
+"aka": [
+"Tazerbo",
+"Tazirbo"
+]
 },
 {
 "en": "Thaher Aljabal",
 "ar": "ظاهر الجبل",
 "lat": 32.0127,
 "lon": 12.5516,
-"rank": 2
+"rank": 2,
+"aka": [
+"Zahir al Jabal",
+"Dhahir al Jabal"
+]
 },
 {
 "en": "Toukra",
 "ar": "توكرة",
 "lat": 32.5322,
 "lon": 20.5722,
-"rank": 2
+"rank": 2,
+"aka": [
+"Tocra",
+"Tokra"
+]
 },
 {
 "en": "Umm Arrazam",
 "ar": "ام الرزم",
 "lat": 32.5317,
 "lon": 23.0088,
-"rank": 2
+"rank": 2,
+"aka": [
+"Umm ar Rizam",
+"Umm ar Razam",
+"Um Rzam"
+]
 },
 {
 "en": "Wadi Etba",
 "ar": "وادي عتبة",
 "lat": 26.0943,
 "lon": 13.5567,
-"rank": 2
+"rank": 2,
+"aka": [
+"Wadi Utbah",
+"Wadi Otba"
+]
 },
 {
 "en": "Wazin",
 "ar": "وازن",
 "lat": 31.9456,
 "lon": 10.6698,
-"rank": 2
+"rank": 2,
+"aka": [
+"Wazen"
+]
 },
 {
 "en": "Yefren",
 "ar": "يفرن",
 "lat": 32.0638,
 "lon": 12.5277,
-"rank": 2
+"rank": 2,
+"aka": [
+"Yafran",
+"Yifran",
+"Jefren"
+]
 },
 {
 "en": "Ziltun",
 "ar": "زلطن",
 "lat": 32.9459,
 "lon": 11.8663,
+"rank": 2,
+"alone": true
+},
+{
+"en": "Zueitina",
+"ar": "الزويتينة",
+"lat": 30.9525,
+"lon": 20.1203,
+"rank": 2,
+"aka": [
+"Az Zuwaytinah",
+"Zuetina",
+"Zwitina"
+]
+},
+{
+"en": "Waddan",
+"ar": "ودان",
+"lat": 29.1614,
+"lon": 16.139,
 "rank": 2
+},
+{
+"en": "Sokna",
+"ar": "سوكنة",
+"lat": 29.07,
+"lon": 15.785,
+"rank": 2,
+"aka": [
+"Sawknah",
+"Suknah",
+"Socna"
+]
+},
+{
+"en": "Brak",
+"ar": "براك",
+"lat": 27.5497,
+"lon": 14.2714,
+"rank": 2,
+"aka": [
+"Birak",
+"Brak ash Shati",
+"براك الشاطئ"
+]
+},
+{
+"en": "Mizda",
+"ar": "مزدة",
+"lat": 31.4451,
+"lon": 12.9801,
+"rank": 2,
+"aka": [
+"Mezda"
+]
+},
+{
+"en": "Al Aziziyah",
+"ar": "العزيزية",
+"lat": 32.5306,
+"lon": 13.0211,
+"rank": 2,
+"aka": [
+"Al Azizia"
+],
+"alone": true
+},
+{
+"en": "Bin Jawad",
+"ar": "بن جواد",
+"lat": 30.8056,
+"lon": 18.0847,
+"rank": 2,
+"aka": [
+"Ben Jawad"
+]
+},
+{
+"en": "Susa",
+"ar": "سوسة",
+"lat": 32.8997,
+"lon": 21.9614,
+"rank": 2,
+"aka": [
+"Apollonia",
+"Marsa Susa",
+"مرسى سوسة"
+],
+"alone": true
+},
+{
+"en": "Martubah",
+"ar": "مرتوبة",
+"lat": 32.597,
+"lon": 22.767,
+"rank": 2
+},
+{
+"en": "At Tamimi",
+"ar": "التميمي",
+"lat": 32.337,
+"lon": 23.06,
+"rank": 2,
+"aka": [
+"Tmimi"
+],
+"alone": true
+},
+{
+"en": "Umm al Aranib",
+"ar": "أم الأرانب",
+"lat": 26.1345,
+"lon": 14.737,
+"rank": 2,
+"aka": [
+"Umm al Araneb"
+]
+},
+{
+"en": "Zuwila",
+"ar": "زويلة",
+"lat": 26.1625,
+"lon": 15.1285,
+"rank": 2,
+"aka": [
+"Zawilah",
+"Zuwaylah",
+"Zwila"
+]
+},
+{
+"en": "Zillah",
+"ar": "زلة",
+"lat": 28.5483,
+"lon": 17.5467,
+"rank": 2,
+"aka": [
+"Zella",
+"Zallah"
+],
+"alone": true
+},
+{
+"en": "Al Jaghbub",
+"ar": "الجغبوب",
+"lat": 29.7425,
+"lon": 24.5169,
+"rank": 2,
+"aka": [
+"Giarabub",
+"Jarabub"
+]
+},
+{
+"en": "Sinawin",
+"ar": "سيناون",
+"lat": 31.025,
+"lon": 10.6025,
+"rank": 2,
+"aka": [
+"Sinawan",
+"Sinaun"
+]
 }
 ]
 }

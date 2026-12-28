@@ -11,11 +11,14 @@ from __future__ import annotations
 import csv
 import io
 import re
+import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from .core.nuclides import UNITS
 from .excel_io import COLUMNS, ImportResult, _norm, build_facilities
+from .geo import Place, places
 
 # field -> header spellings (compared after _norm, i.e. lower-case, unified Arabic letters)
 SYNONYMS = {
@@ -94,6 +97,12 @@ def read_table(path: Path) -> Table:
     return Table([], [], 1)
 
 
+def unit_in_header(header: str) -> str | None:
+    """The unit in a header such as "Activity (GBq)"."""
+    u = _UNIT_IN_HEADER.search(header)
+    return next(k for k in UNITS if k.lower() == u.group(1).lower()) if u else None
+
+
 def guess_mapping(headers: list[str]) -> Mapping:
     """Best column for every field: exact synonym first, then a synonym contained in the header."""
     m = Mapping({f: None for f in FIELDS})
@@ -113,24 +122,54 @@ def guess_mapping(headers: list[str]) -> Mapping:
                     break
     act = m.columns.get("activity")
     if act is not None:
-        u = _UNIT_IN_HEADER.search(headers[act])
-        if u:
-            m.unit_from_header = next(k for k in UNITS if k.lower() == u.group(1).lower())
+        m.unit_from_header = unit_in_header(headers[act])
     return m
 
 
+_ARTICLES = {"al", "el", "ar", "er", "as", "es", "ash", "esh", "at", "et", "ad", "ed", "az", "ez", "an", "en"}
+_CITY_WORDS = {"city", "town", "municipality", "libya", "مدينه", "بلديه", "ليبيا"}
+_BETWEEN_NAMES = re.compile(r"[,،;؛/|()–—-]")
+# A street, a basin, a gulf, a company or the district of Zuwara called after a town, which is somewhere else.
+_CALLED_AFTER = re.compile(r"(?:شارع|طريق|حوض|خليج|شركة|النقاط|\bgulf of)\s+\w+"
+                           r"|\w+\s+(?:street|st|road|rd|basin|oil co(?:mpany)?)\b", re.I)
+
+
+def _words(name: str) -> list[str]:
+    """The words of a place name without what makes no other place of it: capitals, accents, hyphens, the English
+    article (El-Beida) and the habits of transcription (ou / oo / u, ee / i, doubled letters, a final h)."""
+    s = "".join(c for c in unicodedata.normalize("NFKD", name.lower()) if not unicodedata.combining(c))
+    s = re.sub("['’‘`ʼʿʾءـ]", "", s).replace("ة", "ه").replace("ى", "ي")
+    words = [w for w in re.findall(r"[^\W_]+", s) if w not in _CITY_WORDS]
+    if len(words) > 1:
+        words = [w for w in words if w not in _ARTICLES]
+    for i, w in enumerate(words):
+        if w.isascii():
+            w = re.sub(r"(.)\1+", r"\1", re.sub("ou|oo", "u", w).replace("ee", "i"))
+            words[i] = re.sub("(?<=..)ah$", "a", w)
+    return words
+
+
+@lru_cache(maxsize=1)
+def _known_names() -> list[tuple[Place, list[list[str]]]]:
+    return [(p, [_words(n) for n in (p.ar, p.en, *p.aka)]) for p in places()]
+
+
+@lru_cache(maxsize=4096)
 def locate_city(name: str) -> tuple[float, float] | None:
-    """Centre of a city / town of the bundled list, by Arabic or English name."""
-    from .geo import places
-    n = _norm(name)
-    if not n:
-        return None
-    for exact in (True, False):
-        for p in places():
-            for cand in (_norm(p.ar), _norm(p.en)):
-                if (cand == n) if exact else (len(cand) > 3 and (cand in n or n in cand)):
-                    return p.lat, p.lon
-    return None
+    """Centre of a city or town of the bundled list, by any of its usual Arabic and English names.
+
+    First the name alone ("Sebha", "مدينة سرت"), then as one of several names ("Tripoli - Janzour": the first in the
+    list, where main cities come first), then among other words ("Benghazi Medical Centre"), but not as the name of
+    something else ("Tripoli Street Misrata" is in Misrata).  Only whole words count: "NA" (not available) is not
+    Derna."""
+    whole = "".join(_words(name))
+    parts = {"".join(_words(p)) for p in _BETWEEN_NAMES.split(name)}
+    said = f" {' '.join(_words(_CALLED_AFTER.sub(' ', name)))} "
+    ways = (lambda p, n: "".join(n) == whole,
+            lambda p, n: not p.alone and "".join(n) in parts,
+            lambda p, n: not p.alone and f" {' '.join(n)} " in said)
+    hit = next((p for way in ways for p, names in _known_names() if any(way(p, n) for n in names)), None)
+    return (hit.lat, hit.lon) if hit else None
 
 
 def convert(table: Table, mapping: Mapping, default_unit: str = "TBq", use_city: bool = True) -> ImportResult:

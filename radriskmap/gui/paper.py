@@ -37,6 +37,7 @@ from .. import __version__
 from . import theme
 from .i18n import is_rtl, rtl_html, shown_path, tr
 from .progress import Step
+from .reasons import reason
 
 FONT = "Segoe UI"
 MARK, INK, HEADING, PALE = "#c92a2a", "#222222", "#0B3D63", "#666666"
@@ -374,7 +375,7 @@ def save(
     try:
         write_pdf(path, make(), heading, landscape)
     except OSError as e:
-        QMessageBox.critical(parent, title, tr("export_failed", err=e))
+        QMessageBox.critical(parent, title, tr("export_failed", err=reason(e)))
         return
     done(path)
     if asked:
