@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -186,6 +186,15 @@ _FAC_COLS = (
     "notes",
 )
 _SRC_COLS = ("nuclide", "activity", "unit", "ref_date", "form", "mobile", "serial", "status")
+
+
+def _status_change(action: dict | sqlite3.Row, status: str) -> dict:
+    return {
+        "action": action["id"],
+        "text": action["description"],
+        "from": action["status"],
+        "to": status,
+    }
 
 
 class Database:
@@ -381,14 +390,23 @@ class Database:
         return out
 
     def _source_changes(self, fac: Facility, old: list[Source]) -> None:
-        before = {self.source_key(s): s for s in old}
-        after = {self.source_key(s): s for s in fac.sources}
-        for k, s in before.items():
-            if k not in after:
-                self._event("removed", s, fac.id, fac.name, s.status)
-        for k, s in after.items():
-            o = before.get(k)
-            if o is None:
+        # source by source, not by serial number alone: two sources may carry the same one
+        gone = list(old)
+        before: dict[int, Source] = {}
+        for same_row in (True, False):
+            for s in fac.sources:
+                if id(s) in before:
+                    continue
+                for o in gone:
+                    if self.source_key(o) == self.source_key(s) and (o.id == s.id or not same_row):
+                        gone.remove(o)
+                        before[id(s)] = o
+                        break
+        for s in gone:
+            self._event("removed", s, fac.id, fac.name, s.status)
+        for s in fac.sources:
+            was = before.get(id(s))
+            if was is None:
                 prev = None
                 if s.serial.strip():
                     prev = self.con.execute(
@@ -406,15 +424,15 @@ class Database:
                         "added", s, fac.id, fac.name, "", f"{s.activity:g} {s.unit} {s.ref_date}"
                     )
                 continue
-            if o.status != s.status:
-                self._event("status", s, fac.id, fac.name, o.status, s.status)
-            if (o.activity, o.unit, o.ref_date) != (s.activity, s.unit, s.ref_date):
+            if was.status != s.status:
+                self._event("status", s, fac.id, fac.name, was.status, s.status)
+            if (was.activity, was.unit, was.ref_date) != (s.activity, s.unit, s.ref_date):
                 self._event(
                     "activity",
                     s,
                     fac.id,
                     fac.name,
-                    f"{o.activity:g} {o.unit} {o.ref_date}",
+                    f"{was.activity:g} {was.unit} {was.ref_date}",
                     f"{s.activity:g} {s.unit} {s.ref_date}",
                 )
 
@@ -665,6 +683,13 @@ class Database:
         self._changed()
         return iid
 
+    def _note(self, now: str, action: str, target: str, details: dict) -> None:
+        """An audit entry inside the transaction of the change it is about."""
+        self.con.execute(
+            "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
+            (now, self.user, action, target, json.dumps(details, ensure_ascii=False)),
+        )
+
     # ------------------------------------------------------------------ corrective actions
     def _stamp(self, old: dict | None, a: dict, today: str) -> tuple[str, str, str]:
         """done date, verified date, verified by: set when the status first gets there,
@@ -683,7 +708,9 @@ class Database:
         return done, "", ""
 
     def _save_actions(self, iid: int, rec: dict, actions: list[dict], now: str) -> None:
+        """Every action that goes, and every change to one, leaves an audit entry."""
         today = now[:10]
+        name = rec.get("facility", "")
         old = {
             r["id"]: dict(r)
             for r in self.con.execute("SELECT * FROM actions WHERE inspection_id=?", (iid,))
@@ -710,6 +737,18 @@ class Database:
             )
             if prev is not None:
                 keep.add(prev["id"])
+                fields = ("description", "responsible", "due", "status", "note")
+                now_is = dict(zip(fields, vals, strict=False))
+                if prev["status"] != status:
+                    self._note(now, "action_status", name, _status_change(prev, status))
+                changed = {
+                    k: [prev[k], now_is[k]]
+                    for k in fields
+                    if k != "status" and prev[k] != now_is[k]
+                }
+                if changed:
+                    text = {"action": prev["id"], "text": prev["description"]}
+                    self._note(now, "action_update", name, text | changed)
                 self.con.execute(
                     "UPDATE actions SET description=?, responsible=?, due=?, status=?, note=?, done_date=?,"
                     " verified_date=?, verified_by=?, facility=?, user=?, ts=? WHERE id=?",
@@ -722,8 +761,15 @@ class Database:
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (*vals, iid, rec["facility_id"], rec.get("facility", ""), self.user, now),
                 )
-        for aid in set(old) - keep:
-            self.con.execute("DELETE FROM actions WHERE id=?", (aid,))
+        for aid in sorted(set(old) - keep):
+            self._delete_action(old[aid], name, now)
+
+    def _delete_action(self, a: dict, facility: str, now: str) -> None:
+        self.con.execute("DELETE FROM actions WHERE id=?", (a["id"],))
+        kept = {k: a[k] for k in ("status", "responsible", "due", "note") if a[k]}
+        self._note(
+            now, "action_delete", facility, {"action": a["id"], "text": a["description"]} | kept
+        )
 
     def actions(
         self, facility_id: int | None = None, inspection_id: int | None = None
@@ -768,32 +814,25 @@ class Database:
                     aid,
                 ),
             )
-            self.con.execute(
-                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
-                (
-                    now,
-                    self.user,
-                    "action_status",
-                    row["facility"],
-                    json.dumps({"action": aid, "from": row["status"], "to": status}),
-                ),
-            )
+            self._note(now, "action_status", row["facility"], _status_change(row, status))
         self._changed()
 
     def delete_inspection(self, iid: int, label: str = "") -> None:
-        with self.con:
-            self.con.execute("DELETE FROM actions WHERE inspection_id=?", (iid,))
+        """Remove an inspection and its actions; what they said stays in the audit log."""
+        row = self.con.execute("SELECT * FROM inspections WHERE id=?", (iid,)).fetchone()
+        if row is None:
+            return
+        now = datetime.now().isoformat(timespec="seconds")
+        name = label or row["facility"]
+        with self._transaction():
+            gone = self.con.execute(
+                "SELECT * FROM actions WHERE inspection_id=?", (iid,)
+            ).fetchall()
+            for a in gone:
+                self._delete_action(dict(a), name, now)
             self.con.execute("DELETE FROM inspections WHERE id=?", (iid,))
-            self.con.execute(
-                "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
-                (
-                    datetime.now().isoformat(timespec="seconds"),
-                    self.user,
-                    "inspection_delete",
-                    label,
-                    "",
-                ),
-            )
+            kept = {k: row[k] for k in ("date", "inspector", "findings") if row[k]}
+            self._note(now, "inspection_delete", name, kept)
         self._changed()
 
     # ------------------------------------------------------------------ users' notes
@@ -909,9 +948,14 @@ class Database:
             return int(self.con.execute(sql, args).fetchone()[0] or 0)
 
         audit = "SELECT count(*) FROM audit WHERE action=? AND ts>=? AND ts<?"
+        # an import has one entry, whose target is the number of facilities it added
+        imported = (
+            "SELECT sum(CAST(target AS INTEGER)) FROM audit"
+            " WHERE action IN ('import_excel','import_register','demo_load') AND ts>=? AND ts<?"
+        )
         events = "SELECT count(*) FROM source_events WHERE event=? AND ts>=? AND ts<?"
         return {
-            "fac_created": one(audit, "facility_create", start, last),
+            "fac_created": one(audit, "facility_create", start, last) + one(imported, start, last),
             "fac_updated": one(audit, "facility_update", start, last),
             "fac_deleted": one(audit, "facility_delete", start, last),
             "src_added": one(events, "added", start, last),
@@ -1033,15 +1077,26 @@ class Database:
         self._changed()
         return fac
 
-    def save_many(self, facs: list[Facility], action: str, details: str = "") -> None:
-        """Several facilities (an import) with one audit entry and one encrypted write."""
+    def save_many(
+        self,
+        facs: list[Facility],
+        action: str,
+        details: str = "",
+        notes: Sequence[tuple[str, str, str]] = (),
+    ) -> None:
+        """Several facilities (an import) in one transaction and one encrypted write.
+
+        One audit entry counts the new facilities; a registered one that gets sources has its own,
+        and ``notes`` are further entries (action, target, details)."""
         hook, self.on_change = self.on_change, None
         identities = [(f, f.id, [(s, s.id, s.facility_id) for s in f.sources]) for f in facs]
         try:
             with self._transaction():
                 for f in facs:
-                    self.save(f, log=False)
-                self.log(action, f"{len(facs)}", details)
+                    self.save(f, log=f.id is not None)
+                self.log(action, f"{sum(fid is None for _, fid, _ in identities)}", details)
+                for note in notes:
+                    self.log(*note)
         except BaseException:
             for f, fid, sources in identities:
                 f.id = fid

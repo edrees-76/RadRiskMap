@@ -5,7 +5,7 @@ import html
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QSettings, QStandardPaths, Qt, QTimer, Signal
+from PySide6.QtCore import QElapsedTimer, QSettings, QSignalBlocker, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFile
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import export
-from ..core.model import PENDING_ACTION, Facility, is_ranked
+from ..core.model import PENDING_ACTION, Facility, held, is_ranked
 from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess, source_ad
 from .. import secure
 from ..db import Database
@@ -26,11 +26,12 @@ from .facility_dialog import FacilityDialog
 from .farmer_chart import FarmerChart
 from ..geo.population import population_within
 from . import facility_panel, risk_gauge, theme
-from .i18n import (POP_RADII, enum, fmt_ad, fmt_pop, is_rtl, language, rtl_html, level, pop_label,
+from .i18n import (POP_RADII, counted, enum, fmt_ad, fmt_pop, is_rtl, isolated, language, rtl_html, level, pop_label,
                    responders, sensitive_sites, set_language, tr)
 from .map_view import RiskMapView
 from .pages import Page
-from .widgets import bulk_fill
+from .shell import plain
+from .widgets import allow, bulk_fill
 
 from .window_actions import WindowActions
 from .session_commands import SessionCommands
@@ -98,7 +99,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         split.setHandleWidth(1)
         cv.addWidget(split, 1)
         self.setCentralWidget(central)
-        self._pick_handler = None  # set while a dialog waits for a point on the map
+        self._pick = (None, None)  # who gets the point picked on the map, and what follows Esc
+        self._filtered = False  # the list and the map leave some facilities out
         # the map page: list | map | details; the other pages take the whole width (_sync_panels)
         self.list_panel = self._build_list_panel()
         split.addWidget(self.list_panel)
@@ -115,14 +117,16 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.panels = split
         self.cordon = QComboBox()
         self.cordon.setAccessibleName(tr("cordon_label").rstrip(":"))
-        self.cordon.setToolTip(tr("cordon_label").rstrip(":"))
         self.cordon.addItem(tr("cordon_off"), None)
         for k, m in CORDONS.items():
             self.cordon.addItem(tr(f"cordon_{k}"), m)
         self.cordon.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.cordon.setMinimumContentsLength(14)
+        self.cordon.setMaximumWidth(round(290 * theme.scale() / 100))  # the longest scenario with its distance
         self.cordon.view().setMinimumWidth(round(270 * theme.scale() / 100))
-        self.cordon.currentIndexChanged.connect(lambda _: self._show_cordon(zoom=True))
+        self.cordon.currentTextChanged.connect(self._name_cordon)
+        self._name_cordon(self.cordon.currentText())
+        self.cordon.currentIndexChanged.connect(lambda _: self._cordon_chosen())
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("Pages")
@@ -137,6 +141,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.map.facilityMenuRequested.connect(self._map_menu)
         self.map.incidentMenuRequested.connect(self._incident_menu)
         self.map.locationPicked.connect(self._on_location_picked)
+        self.map.pickingCancelled.connect(self.cancel_pick)
         self.map.cursorMoved.connect(
             lambda lat, lon: self.coord_label.setText(tr("status_coord", lat=lat, lon=lon)))
         self.farmer = FarmerChart()
@@ -150,7 +155,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self.dashboard.mapRequested.connect(lambda: self.tabs.setCurrentWidget(self.map))
         self.tabs.addTab(self.dashboard, tr("tab_dashboard"))
         self.pages: dict[str, Page] = {}
-        self.due_strip = self._build_due_strip()
+        # what the map leaves out or adds, each with a button that ends it
+        self.filter_strip, self.filter_label = self._build_strip(tr("filter_clear"), self.clear_filters)
+        self.due_strip, self.due_label = self._build_strip(tr("due_clear"), lambda: self.mark_due([]))
+        self._centre_layout.addWidget(self.filter_strip)
         self._centre_layout.addWidget(self.due_strip)
         self._centre_layout.addWidget(self.tabs, 1)
         # with large text the panels start at their smallest width and leave the rest to the map
@@ -311,7 +319,21 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         return page
 
     def restore_pages(self, old: MainWindow) -> None:
-        """After a rebuild (theme, language, text size): the same page, with its unsaved text."""
+        """After a rebuild (theme, language, text size): the same page and map, with unsaved text."""
+        from .incident_dialogs import ReportIncidentDialog
+        self.mark_due(old.map.due_ids())
+        self.filter.setText(old.filter.text())
+        self.level_filter.setCurrentIndex(old.level_filter.currentIndex())
+        self.state_filter.setCurrentIndex(old.state_filter.currentIndex())
+        with QSignalBlocker(self.cordon):
+            self.cordon.setCurrentIndex(old.cordon.currentIndex())
+        self.select_facility(old.selected_id(), center=False)
+        self.map.start_like(old.map)
+        report = old.findChild(ReportIncidentDialog)
+        if report is not None:
+            form = ReportIncidentDialog(self)
+            form.continue_from(report)
+            QTimer.singleShot(0, form.show)  # after this window
         openers = {"actions": self.show_actions, "plan": self.show_plan, "emergency": self.show_incidents,
                    "review": self.show_review, "report": self.show_report}
         for key, page in old.pages.items():
@@ -347,29 +369,34 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     def mark_due(self, facility_ids) -> None:
         """Ring the facilities of the inspection plan on the map; the strip above it removes the rings."""
+        if facility_ids:
+            self.clear_filters()  # every ring needs its facility
         self.map.set_due(facility_ids)
-        self.due_label.setText(tr("due_rings", n=len(self.map.due_ids())))
+        self.due_label.setText(tr("due_rings", n=counted(len(self.map.due_ids()), "facility")))
         self._sync_panels()
 
-    def _build_due_strip(self) -> QFrame:
+    @staticmethod
+    def _build_strip(button: str, clear) -> tuple[QFrame, QLabel]:
+        """A line above the map with a button; hidden until ``_sync_panels()`` finds a reason for it."""
         strip = QFrame()
         strip.setObjectName("Notice")
         row = QHBoxLayout(strip)
         row.setContentsMargins(12, 4, 8, 4)
-        self.due_label = QLabel()
-        self.due_label.setWordWrap(True)
-        row.addWidget(self.due_label, 1)
-        clear = QPushButton(tr("due_clear"))
-        clear.clicked.connect(lambda: self.mark_due([]))
-        row.addWidget(clear)
+        label = QLabel()
+        label.setWordWrap(True)
+        row.addWidget(label, 1)
+        b = QPushButton(button)
+        b.clicked.connect(lambda: clear())
+        row.addWidget(b)
         strip.hide()
-        return strip
+        return strip, label
 
     def _sync_panels(self, _=None) -> None:
         """The list and the map commands belong to the map; the home page has the full width."""
         page = self.tabs.currentWidget()
         self.list_panel.setVisible(page is self.map)
         self.due_strip.setVisible(page is self.map and bool(self.map.due_ids()))
+        self.filter_strip.setVisible(page is self.map and self._filtered)
         self.tabs.setMinimumWidth(max(420, page.minimumSizeHint().width() if isinstance(page, Page) else 0))
         if hasattr(self, "command_bar"):
             self.command_bar.setVisible(page is self.map)
@@ -438,8 +465,9 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         OverlayDialog(self).exec()
 
 
-    def flash(self, text: str, ms: int = 8000) -> None:
+    def flash(self, text: str, ms: int = 8000, tip: str = "") -> None:
         self.msg_label.setText(text)
+        self.msg_label.setToolTip(tip)
         self._msg_timer.start(ms)
 
 
@@ -452,7 +480,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         with bulk_fill(self.table):
             self.table.setRowCount(len(self.items))
             for r, (f, risk) in enumerate(self.items):
-                vals = [r + 1, f.name, f.city, enum(f.type), len(f.sources), fmt_ad(risk.aggregate_ad),
+                vals = [r + 1, f.name, f.city, enum(f.type), len(held(f.sources)), fmt_ad(risk.aggregate_ad),
                         risk.category or tr("category_none"), risk.likelihood, risk.consequence,
                         level(risk.level)]
                 if not is_ranked(f):
@@ -473,7 +501,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self._refresh_incidents()
         self.dashboard.refresh()
         counts = {lv: sum(1 for f, r in self.items if is_ranked(f) and r.level == lv) for lv in LEVEL_COLORS}
-        self.count_label.setText(tr("status_count", n=len(self.items), vh=counts["very_high"],
+        self.count_label.setText(tr("status_count", n=counted(len(self.items), "facility"), vh=counts["very_high"],
                                     h=counts["high"], m=counts["medium"], l=counts["low"]))
         empty_count = sum(not is_ranked(f) for f, _ in self.items)
         if empty_count:
@@ -492,7 +520,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     def report_incident(self) -> None:
         from .incident_dialogs import ReportIncidentDialog
-        ReportIncidentDialog(self, self.selected_id()).show()
+        form = self.findChild(ReportIncidentDialog)  # one at a time: what was typed is not lost
+        if form is None:
+            form = ReportIncidentDialog(self, self.selected_id())
+        elif self.map.picking():
+            self.cancel_pick()
+        form.show()
+        form.raise_()
+        form.activateWindow()
 
     def show_incidents(self, select: int | None = None) -> None:
         from .incident_dialogs import IncidentsPage
@@ -516,19 +551,31 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             self.map.center_on(f[0])
 
     def _apply_filter(self, text: str | None = None) -> None:
+        """The list and the map show the facilities that pass the text and the two filters."""
         t = (self.filter.text() if text is None else text).strip().lower()
         keys = self.level_filter.currentData(), self.state_filter.currentData()
-        shown = 0
+        items = {f.id: (f, r) for f, r in self.items}
+        shown = set()
         for r in range(self.table.rowCount()):
             name = self.table.item(r, 1).text().lower()
             city = self.table.item(r, 2).text().lower()
-            found = self._find(self.table.item(r, 0).data(Qt.UserRole))
+            fid = self.table.item(r, 0).data(Qt.UserRole)
             hide = (bool(t) and t not in name and t not in city) or not (
-                found and all(self._matches(k, *found) for k in keys))
+                fid in items and all(self._matches(k, *items[fid]) for k in keys))
             self.table.setRowHidden(r, hide)
-            shown += not hide
+            if not hide:
+                shown.add(fid)
         self.table.setVisible(bool(shown) or not self.items)
         self.no_match.setVisible(not shown and bool(self.items))
+        self._filtered = len(shown) < len(self.items)
+        self.map.show_only(shown if self._filtered else None)
+        self.filter_label.setText(tr("filter_shown", n=len(shown), m=counted(len(self.items), "facility"))
+                                  if shown else tr("filter_none"))
+        self._sync_panels()
+
+    def clear_filters(self) -> None:
+        self.filter.clear()
+        self.set_quick_filter("all")
 
     def _matches(self, k: str, f: Facility, r: FacilityRisk) -> bool:
         """Does the facility pass the filter ``k`` (one of LEVEL_FILTERS or STATE_FILTERS)?"""
@@ -540,11 +587,11 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
             return f.id in self._due_ids
         if k == "cat12":
             from ..core.risk import category_for
-            return any(category_for(source_ad(s)) <= 2 for s in f.sources)
+            return any(category_for(source_ad(s)) <= 2 for s in held(f.sources))
         if k == "disused":
             return any(s.status == "disused" for s in f.sources)
         if k == "mobile":
-            return any(s.mobile for s in f.sources)
+            return any(s.mobile for s in held(f.sources))
         return True
 
     @staticmethod
@@ -555,7 +602,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         return base if n is None else f"{base} ({n})"
 
     def set_quick_filter(self, key: str) -> None:
-        """Show only the facilities of ``key`` in the list; anything else clears both filters."""
+        """Show only the facilities of ``key``; anything else clears both filters."""
         for combo in (self.level_filter, self.state_filter):
             combo.setCurrentIndex(max(0, combo.findData(key)))
         self._apply_filter()
@@ -619,10 +666,10 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
 
     def _update_fac_bar(self) -> None:
         """The facility buttons work only with a selected facility (and the action's permission)."""
-        has = self.selected_id() is not None
-        self.details_button.setEnabled(has)
+        nothing = tr("zoom_none") if self.selected_id() is None else ""
+        allow(self.details_button, nothing, tr("details_button_tip"))
         for b, a in self.fac_buttons:
-            b.setEnabled(has and a.isEnabled())
+            allow(b, nothing or self.why_not(a.property("perm")), plain(a.text()))
 
     def _on_table_selection(self) -> None:
         self.select_facility(self.selected_id())
@@ -647,7 +694,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         insp = self.db.inspections(f.id)
         last = tr("insp_last", d=insp[0]["date"]) if insp else tr("insp_never")
         text = (f"<b>{esc(f.name)}</b><br>{esc(f.city) or '—'} · {enum(f.type)}<br><br>{badge}<br>"
-                f"{tr('col_sources')}: <b>{len(f.sources)}</b> · {tr('col_ad')}: <b>{fmt_ad(r.aggregate_ad)}</b>"
+                f"{tr('col_sources')}: {self._sources_held(f)} · {tr('col_ad')}: <b>{fmt_ad(r.aggregate_ad)}</b>"
                 f"<br>{last}<br><br><i>{tr('card_hint')}</i>")
         return rtl_html(text)
 
@@ -725,10 +772,18 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         menu.addAction(self.a_report_incident)
         menu.exec(global_pos)
 
+    @staticmethod
+    def _sources_held(f: Facility) -> str:
+        """How many sources are at the facility, and how many are missing from it."""
+        here = len(held(f.sources))
+        missing = len(f.sources) - here
+        return f"<b>{here}</b>" + (f" · <b style='color:{theme.css('tone_danger')}'>"
+                                   f"{tr('card_missing', n=missing)}</b>" if missing else "")
+
     def _card_rows(self, f: Facility, r: FacilityRisk) -> list[tuple[str, str]]:
         """The figures of a facility: label, value (HTML)."""
-        nuclides = ", ".join(sorted({s.nuclide for s in f.sources}))
-        sources = f"<b>{len(f.sources)}</b>" + (f"<br>\u2066{html.escape(nuclides)}\u2069" if nuclides else "")
+        nuclides = ", ".join(sorted({s.nuclide for s in held(f.sources)}))
+        sources = self._sources_held(f) + (f"<br>\u2066{html.escape(nuclides)}\u2069" if nuclides else "")
         insp = self.db.inspections(f.id)
         out = [(tr("card_ad"), f"<b>{fmt_ad(r.aggregate_ad)}</b>"),
                (tr("card_cat"), f"<b>{r.category or tr('category_none')}</b>" if is_ranked(f) else "—"),
@@ -760,7 +815,7 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
     def _surroundings_html(self, f: Facility) -> str:
         """Nearest responders, sensitive sites and population around a facility."""
         esc = html.escape
-        near = [(kind, f"<b>{esc(name)}</b><br>{facility_panel.muted(esc(distance))}")
+        near = [(kind, f"<b>{esc(isolated(name))}</b><br>{facility_panel.muted(esc(distance))}")
                 for kind, name, distance in responders(f.lat, f.lon)]
         def within(r: str) -> str:
             return tr("card_within", r=r).replace(" ", "\u00a0")  # kept on one line
@@ -810,6 +865,14 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         menu.addAction(self.a_report_incident)
         menu.exec(self.table.viewport().mapToGlobal(pos))
 
+    def _name_cordon(self, scenario: str) -> None:
+        """The whole scenario on hover: a narrow window cuts its end, where the distance stands."""
+        self.cordon.setToolTip(f"{tr('cordon_label')} {scenario}")
+
+    def _cordon_chosen(self) -> None:
+        self.map.clear_plan()  # its staging points were worked out for another cordon
+        self._show_cordon(zoom=True)
+
     def _show_cordon(self, zoom: bool) -> None:
         found = self._find(self.selected_id())
         self.map.show_cordon(found[0] if found else None, self.cordon.currentData(), zoom=zoom)
@@ -827,29 +890,28 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, QMainWindow):
         self._edit(None)
 
     def pick_on_map(self) -> None:
-        self._pick_handler = None  # a new facility
-        self.tabs.setCurrentWidget(self.map)
-        self.map.set_picking(True)
-        self.map.setFocus()
-        self.flash(tr("status_pick"), 15000)
+        self.start_pick(self._new_facility_at, tr("status_pick"))
 
-    def start_pick(self, handler) -> None:
-        """The next click on the map goes to ``handler(lat, lon)`` instead of a new facility."""
-        self._pick_handler = handler
+    def start_pick(self, handler, hint: str, cancelled=None) -> None:
+        """The next click on the map goes to ``handler(lat, lon)``; Esc or another page to ``cancelled()``."""
+        self.cancel_pick()
+        self._pick = handler, cancelled
         self.tabs.setCurrentWidget(self.map)
-        self.map.set_picking(True)
+        self.map.set_picking(True, hint)
         self.map.setFocus()
 
     def cancel_pick(self) -> None:
-        self._pick_handler = None
+        (_, cancelled), self._pick = self._pick, (None, None)
         self.map.set_picking(False)
+        if cancelled is not None:
+            cancelled()
 
     def _on_location_picked(self, lat: float, lon: float) -> None:
-        self.statusBar().clearMessage()
-        handler, self._pick_handler = self._pick_handler, None
+        (handler, _), self._pick = self._pick, (None, None)
         if handler is not None:
             handler(lat, lon)
-            return
+
+    def _new_facility_at(self, lat: float, lon: float) -> None:
         from .. import geo
         self._edit(Facility(name="", lat=round(lat, 5), lon=round(lon, 5),
                             city=geo.nearest_city(lat, lon, language())))

@@ -6,9 +6,11 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication, QPushButton, QTextBrowser
 
+from ..core.model import held
 from . import facility_panel
 from .i18n import language, rtl_html
 from .pages import Page, SidePanel, heading_label, muted_label, section
+from .widgets import allow
 
 _T = {
     "en": {
@@ -23,17 +25,16 @@ _T = {
         "approved": "approved ({ref})",
         "not_approved": "not yet approved",
         "sections": "Sections",
-        "s1": "Summary by risk level",
-        "s2": "Ranked facilities",
-        "s3": "Risk map",
-        "s4": "Farmer chart",
-        "s5": "One section per facility with its sources, population and response facilities",
-        "s6": "Method and weights",
-        "warning": "The PDF holds exact locations and serial numbers: keep it for official use only.",
-        "save": "Save Report as PDF",
+        "s1": "Summary: key numbers, risk levels and cities",
+        "s2": "Facilities with the highest risk",
+        "s3": "Farmer chart",
+        "s4": "Risk map",
+        "s5": "Full report only: all facilities in order, a section for each with its sources, and the method",
+        "warning": "You choose when saving: the summary for the leadership, without coordinates or serial numbers, "
+                   "or the full report. Both are for official use only.",
+        "save": "Save Report as PDF...",
         "data": "Export the data",
         "xlsx": "Excel",
-        "denied": "You need the export permission to export the data.",
     },
     "ar": {
         "title": "تقرير السجل",
@@ -47,17 +48,16 @@ _T = {
         "approved": "معتمدة ({ref})",
         "not_approved": "لم تُعتمد بعد",
         "sections": "الأقسام",
-        "s1": "الملخص حسب مستوى الخطر",
-        "s2": "المنشآت مرتبة حسب الخطر",
-        "s3": "خريطة المخاطر",
-        "s4": "منحنى Farmer",
-        "s5": "قسم لكل منشأة بمصادرها والسكان وجهات الاستجابة",
-        "s6": "المنهجية والأوزان",
-        "warning": "يتضمن الملف المواقع الدقيقة والأرقام التسلسلية: للاستخدام الرسمي فقط.",
-        "save": "حفظ التقرير PDF",
+        "s1": "الملخص: الأرقام الرئيسية ومستويات الخطر والمدن",
+        "s2": "المنشآت الأعلى خطراً",
+        "s3": "منحنى Farmer",
+        "s4": "خريطة المخاطر",
+        "s5": "في التقرير الكامل فقط: ترتيب كل المنشآت، وقسم لكل منشأة بمصادرها، والمنهجية",
+        "warning": "تختار عند الحفظ: ملخصاً للقيادة بلا إحداثيات وبلا أرقام تسلسلية، أو التقرير الكامل. "
+                   "وكلاهما للاستخدام الرسمي فقط.",
+        "save": "حفظ التقرير PDF...",
         "data": "تصدير البيانات",
         "xlsx": "Excel",
-        "denied": "تحتاج صلاحية التصدير لتصدير البيانات.",
     },
 }
 
@@ -107,19 +107,17 @@ class ReportPage(Page):
         from .settings_dialog import load_approval
 
         win = self.win
-        self.b_save.setEnabled(win.can("report"))
-        for b in self.exports:
-            b.setEnabled(win.can("export"))
-            b.setToolTip("" if win.can("export") else t("denied"))
+        for b in (self.b_save, *self.exports):  # what leaves the program needs the same permission
+            allow(b, win.why_not("export"))
         self.approval = load_approval(win.db)
         ref = self.approval.get("ref", "")
         rows = (
             (t("facilities"), str(len(win.items))),
-            (t("sources"), str(sum(len(f.sources) for f, _ in win.items))),
+            (t("sources"), str(sum(len(held(f.sources)) for f, _ in win.items))),
             (t("layers"), str(sum(ov.visible for ov in win.overlays))),
             (t("method"), t("approved", ref=ref) if ref else t("not_approved")),
         )
-        parts = "".join(f"<li style='margin-bottom:3px'>{t(f's{n}')}</li>" for n in range(1, 7))
+        parts = "".join(f"<li style='margin-bottom:3px'>{t(f's{n}')}</li>" for n in range(1, 6))
         self.side.text.setText(
             rtl_html(
                 facility_panel.heading(t("holds"), 13)
@@ -142,21 +140,13 @@ class ReportPage(Page):
         )
 
     def _preview(self) -> None:
-        from .report import fill_preview
+        from .report import Report, fill_preview
 
         win = self.win
         self._shown = (win.items, self._extras())
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             width = self.view.viewport().width() - 40
-            fill_preview(
-                self.view.document(),
-                win.items,
-                win.cfg,
-                win.db.path.name,
-                win.overlays,
-                self.approval,
-                width,
-            )
+            fill_preview(self.view.document(), Report.of(win, full=False), width)
         finally:
             QApplication.restoreOverrideCursor()

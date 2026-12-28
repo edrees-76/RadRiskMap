@@ -125,6 +125,8 @@ def entry_table(titles: Sequence[str], stretch: int) -> QTableWidget:
     table = plain_table(titles, stretch)
     table.setObjectName("EntryTable")
     table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    # by whole rows, the row being filled in would jump up when an empty one is added below it
+    table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     return table
 
 

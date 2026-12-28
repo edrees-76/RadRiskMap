@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
 from ..secure import AuthError, FileFormatError, LoginDelayedError, ConcurrentModificationError
-from .auth_dialogs import MAX_ATTEMPTS, reauthenticate
+from .auth_dialogs import MAX_ATTEMPTS, delayed_text, reauthenticate
 from .forms import ErrorLabel, Field, WideButtonBox, brand_head
 from .i18n import tr
 from .pages import scaled
@@ -63,11 +63,15 @@ class UnlockDialog(QDialog):
 
     def _unlock(self) -> None:
         s = self.session
+        if not self.password.text():  # nothing was tried: not a failed attempt
+            self.error.setText(tr("err_no_password"))
+            self.password.setFocus()
+            return
         try:
             reauthenticate(s, self.password.text())
         except LoginDelayedError as e:
             self.password.clear()
-            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            self.error.setText(delayed_text(e))
             return
         except (OSError, ConcurrentModificationError) as e:
             self.error.setText(tr("err_login_state", err=e))
@@ -99,7 +103,7 @@ class IdleLock(QObject):
         self.window = window
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self._fire)
+        self.timer.timeout.connect(self.lock)
         self.locked = False
         self.stopped = False
         self.restart()
@@ -128,12 +132,13 @@ class IdleLock(QObject):
         self.timer.stop()
         QApplication.instance().removeEventFilter(self)
 
-    def _fire(self) -> None:
+    def lock(self, manual: bool = False) -> None:
+        """Lock now: after the time without activity, or because the user asked (``manual``)."""
         if self.locked:
             return
         self.locked = True
         try:
-            self.window.lock_screen()
+            self.window.lock_screen(manual)
         finally:
             self.locked = False
             # logging out from the lock screen stops the lock and closes the database: it must

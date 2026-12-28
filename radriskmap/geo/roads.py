@@ -58,8 +58,12 @@ class RoadNetwork:
         b = np.concatenate([v, u])
         e = np.concatenate([np.arange(len(u)), np.arange(len(u))])
         order = np.argsort(a, kind="stable")
-        self._to, self._edge = b[order], e[order]
-        self._ptr = np.searchsorted(a[order], np.arange(len(self.node_lat) + 1))
+        self._ptr = np.searchsorted(a[order], np.arange(len(self.node_lat) + 1)).tolist()
+        # plain lists: the searches read them one number at a time, which numpy does slowly
+        self._to, self._edge, self._metres = b[order].tolist(), e[order].tolist(), m[e[order]].tolist()
+        self._south_north = np.argsort(self.node_lat, kind="stable")
+        self._sorted_lat = self.node_lat[self._south_north]
+        self._sorted_lon = self.node_lon[self._south_north]
 
     def __len__(self) -> int:
         return len(self.edge_u)
@@ -76,9 +80,19 @@ class RoadNetwork:
         return np.hypot(dx, dy)
 
     def nearest_node(self, lat: float, lon: float) -> tuple[int, float]:
-        d = self._dist(lat, lon, self.node_lat, self.node_lon)
-        i = int(np.argmin(d))
-        return i, float(d[i])
+        """The road junction nearest to the point, and its distance.  Only a strip north and south of
+        the point is measured; it grows until the nearest one in it is nearer than its edge."""
+        reach = 5_000.0
+        while True:
+            strip = np.array([lat - reach / M_PER_DEG, lat + reach / M_PER_DEG], dtype=self._sorted_lat.dtype)
+            a, b = np.searchsorted(self._sorted_lat, strip)
+            everything = b - a == len(self._sorted_lat)
+            if b > a:
+                d = self._dist(lat, lon, self._sorted_lat[a:b], self._sorted_lon[a:b])
+                best = float(d.min())
+                if best < reach * 0.99 or everything:  # 1 %: the edges are rounded
+                    return int(self._south_north[a:b][d == best].min()), best
+            reach *= 4
 
     def _dijkstra(self, src: int, targets: set[int] | None = None, limit_m: float = math.inf):
         """Shortest road distances from src; stops when every target is settled or beyond limit_m."""
@@ -87,7 +101,7 @@ class RoadNetwork:
         done = set()
         left = set(targets) if targets else None
         heap = [(0.0, src)]
-        to, edge, ptr, em = self._to, self._edge, self._ptr, self.edge_m
+        to, edge, ptr, metres = self._to, self._edge, self._ptr, self._metres
         while heap:
             d, n = heapq.heappop(heap)
             if n in done:
@@ -100,11 +114,11 @@ class RoadNetwork:
                 if not left:
                     break
             for k in range(ptr[n], ptr[n + 1]):
-                t = int(to[k])
-                nd = d + em[edge[k]]
+                t = to[k]
+                nd = d + metres[k]
                 if nd < dist.get(t, math.inf):
                     dist[t] = nd
-                    prev[t] = (n, int(edge[k]))
+                    prev[t] = (n, edge[k])
                     heapq.heappush(heap, (nd, t))
         return {n: dist[n] for n in done}, prev
 
@@ -170,7 +184,7 @@ class RoadNetwork:
         def beyond(d: float) -> bool:
             return len(best) == len(cands) and all(d > b[0] for b in best.values())
 
-        dist, prev = self._dijkstra_bounded(a, set(by_node), settle, beyond)
+        prev = self._dijkstra_bounded(a, set(by_node), settle, beyond)
         out = {}
         for key, (total, _rank, i, n, sb) in best.items():
             lats, lons = coords[key]
@@ -185,7 +199,7 @@ class RoadNetwork:
         done = set()
         left = set(targets)
         heap = [(0.0, src)]
-        to, edge, ptr, em = self._to, self._edge, self._ptr, self.edge_m
+        to, edge, ptr, metres = self._to, self._edge, self._ptr, self._metres
         while heap:
             d, n = heapq.heappop(heap)
             if n in done:
@@ -198,13 +212,13 @@ class RoadNetwork:
             if not left:
                 break
             for k in range(ptr[n], ptr[n + 1]):
-                t = int(to[k])
-                nd = d + em[edge[k]]
+                t = to[k]
+                nd = d + metres[k]
                 if nd < dist.get(t, math.inf):
                     dist[t] = nd
-                    prev[t] = (n, int(edge[k]))
+                    prev[t] = (n, edge[k])
                     heapq.heappush(heap, (nd, t))
-        return {n: dist[n] for n in done}, prev
+        return prev
 
     def staging_points(self, lat: float, lon: float, cordon_m: float, wind_from: float | None = None,
                        n: int = 3) -> list[StagingPoint]:
@@ -265,13 +279,14 @@ def bearing_name(deg: float) -> str:
 
 @lru_cache(maxsize=4096)
 def nearest_responders(lat: float, lon: float) -> dict:
-    """type -> (Site, Route) for the hospital, fire station and police station nearest by road."""
+    """type -> (Site, Route) for the hospital, fire station and police station nearest by road,
+    among those that have a name."""
     from .sites import RESPONDERS, index
     idx = index()
     net = network()
     groups = {}
     for t in RESPONDERS:
-        mask = idx.kind == idx.types.index(t)
+        mask = (idx.kind == idx.types.index(t)) & idx.named
         groups[t] = [(i, idx.lat[i], idx.lon[i]) for i in np.nonzero(mask)[0]]
     hits = net.nearest_by_road_many(lat, lon, groups)  # one search for the three kinds
     return {t: (idx.site(int(hits[t][0])), hits[t][1]) for t in RESPONDERS if t in hits}

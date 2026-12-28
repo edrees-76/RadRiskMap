@@ -18,7 +18,7 @@ from . import risk_gauge, theme
 from .forms import Field, close_button, field_grid, form_card, form_layout
 from .i18n import enum, fmt_ad, level, tr
 from .pages import heading_label, muted_label, plain_table, scaled, strong
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, allow
 
 
 def _combo(values, current) -> QComboBox:
@@ -189,7 +189,7 @@ class WhatIfDialog(ResizableDialog):
             strong(cells[1], t)
         lay.addWidget(t, 1)
         exp = QPushButton(tr("btn_ov_csv"))
-        exp.setEnabled(self.window.can("export"))
+        allow(exp, self.window.why_not("export"))
         exp.setAutoDefault(False)
         exp.clicked.connect(self._export)
         row = QHBoxLayout()

@@ -2,24 +2,20 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date
 from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextDocument
-from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog,
-                               QMessageBox, QPushButton, QTableWidgetItem)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QPushButton, QTableWidgetItem)
 
-from .. import __version__
 from ..core.plan import PlanConfig, PlanItem, plan
 from ..core.model import PENDING_ACTION
-from . import facility_panel, risk_gauge, theme
-from .facility_details import PRINT_CSS, _a4, write_pdf
-from .i18n import enum, is_rtl, language, level, rtl_html, tr
+from . import facility_panel, paper, risk_gauge, theme
+from .i18n import counted, enum, is_rtl, language, level, rtl_html, tr
 from .pages import Page, Segments, SidePanel, muted_label, plain_table, strong
-from .widgets import bulk_fill
+from .widgets import allow, bulk_fill
 
 PLAN_KEY = "inspection_plan"
 
@@ -30,7 +26,7 @@ _T = {
         "city": "City:", "all_cities": "All cities", "group": "Group by city (for planning trips)",
         "c_n": "#", "c_fac": "Facility", "c_city": "City", "c_level": "Level", "c_last": "Last inspection",
         "c_every": "Every", "c_due": "Due", "c_when": "When", "c_why": "Why",
-        "months": "{n} months", "days": "{n} days", "never": "never", "unranked": "no sources",
+        "never": "never", "unranked": "no sources",
         "late": "{n} late", "today": "due today", "left": "in {n}",
         "p_late_short": "Due", "p_30_short": "30 days", "p_90_short": "90 days", "p_365_short": "1 year",
         "p_all_short": "All", "group_short": "By city", "b_print_short": "Print", "b_pdf_short": "Save PDF",
@@ -40,9 +36,8 @@ _T = {
         "r_incident": "open lost / stolen source incident", "r_never": "never inspected",
         "r_overdue_actions": "corrective actions overdue", "r_inadequate": "inadequate security",
         "r_partial": "partial security", "r_disused": "disused sources", "r_mobile": "mobile sources in use",
-        "count": "{n} facilities · {late} due now or overdue · {soon} within 30 days",
+        "count": "{n} · {late} due now or overdue · {soon} within 30 days",
         "b_map": "Show on Map", "b_insp": "Open Inspections", "b_print": "Print Plan", "b_pdf": "Save Plan as PDF",
-        "denied": "You need the export permission to print or save the plan.",
         "note": "Intervals: very high {vh}, high {h}, medium {m}, low {l} months — proposed, to be approved by "
                 "the technical committee with the weights (Administration › Settings).",
         "p_title": "Suggested inspection plan — {what}", "p_date": "Situation on {d}",
@@ -54,9 +49,7 @@ _T = {
         "city": "المدينة:", "all_cities": "كل المدن", "group": "تجميع حسب المدينة (لتخطيط الرحلات)",
         "c_n": "#", "c_fac": "المنشأة", "c_city": "المدينة", "c_level": "المستوى", "c_last": "آخر تفتيش",
         "c_every": "كل", "c_due": "الموعد", "c_when": "متى", "c_why": "السبب",
-        "months": "{n} شهراً", "months_1": "شهر", "months_2": "شهرين", "months_few": "{n} أشهر",
-        "months_hundred": "{n} شهر", "days": "{n} يوماً", "days_1": "يوم", "days_2": "يومين", "days_few": "{n} أيام",
-        "days_hundred": "{n} يوم", "never": "أبداً", "unranked": "بلا مصادر",
+        "never": "أبداً", "unranked": "بلا مصادر",
         "late": "متأخر {n}", "today": "مستحق اليوم", "left": "بعد {n}",
         "p_late_short": "المستحقة", "p_30_short": "30 يوماً", "p_90_short": "90 يوماً", "p_365_short": "سنة",
         "p_all_short": "الكل", "group_short": "حسب المدينة", "b_print_short": "طباعة",
@@ -66,10 +59,9 @@ _T = {
         "r_incident": "حادثة مصدر مفقود / مسروق مفتوحة", "r_never": "لم تُفتَّش أبداً",
         "r_overdue_actions": "إجراءات تصحيحية متأخرة", "r_inadequate": "تأمين غير كافٍ",
         "r_partial": "تأمين جزئي", "r_disused": "مصادر مهملة", "r_mobile": "مصادر متنقلة قيد الاستخدام",
-        "count": "{n} منشأة · {late} مستحقة الآن أو متأخرة · {soon} خلال 30 يوماً",
+        "count": "{n} · {late} مستحقة الآن أو متأخرة · {soon} خلال 30 يوماً",
         "b_map": "عرض على الخريطة", "b_insp": "فتح سجل التفتيش", "b_print": "طباعة الخطة",
         "b_pdf": "حفظ الخطة PDF",
-        "denied": "تحتاج صلاحية التصدير لطباعة الخطة أو حفظها.",
         "note": "المدد: مرتفع جداً {vh}، مرتفع {h}، متوسط {m}، منخفض {l} شهراً — مقترحة، تعتمدها اللجنة الفنية مع "
                 "الأوزان (الإدارة ← الإعدادات).",
         "p_title": "خطة التفتيش المقترحة — {what}", "p_date": "الوضع في {d}",
@@ -99,23 +91,7 @@ def current_plan(window, today: date | None = None) -> list[PlanItem]:
 
 def when_text(p: PlanItem, today: date) -> str:
     d = p.days_late(today)
-    return t("late", n=days_text(d)) if d > 0 else t("today") if d == 0 else t("left", n=days_text(-d))
-
-
-def _counted(n: int, unit: str) -> str:
-    """A number with its unit; Arabic has its own forms for 1, 2, 3-10, 11-99 and the round hundreds."""
-    if not is_rtl():
-        return t(unit, n=n)
-    form = (f"_{n}" if n in (1, 2) else "_few" if 3 <= n % 100 <= 10 else "" if n % 100 > 10 else "_hundred")
-    return _T["ar"][unit + form].format(n=n)
-
-
-def days_text(n: int) -> str:
-    return _counted(n, "days")
-
-
-def months_text(n: int) -> str:
-    return _counted(n, "months")
+    return t("today") if d == 0 else t("late" if d > 0 else "left", n=counted(abs(d), "day"))
 
 
 def reasons_text(p: PlanItem) -> str:
@@ -149,7 +125,6 @@ class PlanPage(Page):
         self.b_pdf.clicked.connect(lambda: self.save_pdf())
         self.b_map = QPushButton(t("b_map"))
         self.b_map.setObjectName("PrimaryCommand")
-        self.b_map.setToolTip(t("b_map_tip"))
         self.b_map.clicked.connect(self.show_on_map)
         for b in (self.b_print, self.b_pdf, self.b_map):
             self.head.addWidget(b)
@@ -213,7 +188,7 @@ class PlanPage(Page):
             for r, p in enumerate(rows):
                 late = p.days_late(self.today)
                 vals = (str(r + 1), p.name, p.city or "—", level(p.level) if p.level else t("unranked"),
-                        p.last.isoformat() if p.last else t("never"), months_text(p.months), p.due.isoformat(),
+                        p.last.isoformat() if p.last else t("never"), counted(p.months, "month"), p.due.isoformat(),
                         when_text(p, self.today), reasons_text(p) or "—")
                 for c, v in enumerate(vals):
                     it = QTableWidgetItem(v)
@@ -226,7 +201,7 @@ class PlanPage(Page):
                         # red only for what is really late, so it stands out from what is due today
                         risk_gauge.set_tone(it, "danger" if late > 0 else "warn" if late == 0 else "neutral")
                     self.table.setItem(r, c, it)
-        self.count.setText(t("count", n=len(rows), late=sum(p.days_late(self.today) >= 0 for p in rows),
+        self.count.setText(t("count", n=counted(len(rows), "facility"), late=sum(p.days_late(self.today) >= 0 for p in rows),
                              soon=sum(-30 <= p.days_late(self.today) < 0 for p in rows)))
         target = next((i for i, p in enumerate(rows) if p.facility_id == keep), 0 if rows else -1)
         if target >= 0:
@@ -245,11 +220,10 @@ class PlanPage(Page):
     def _update_side(self) -> None:
         p = self.current()
         for b in (self.b_insp, self.b_details):
-            b.setEnabled(p is not None)
-        self.b_map.setEnabled(bool(self.rows))
+            allow(b, "" if p is not None else tr("why_row"))
+        allow(self.b_map, "" if self.rows else tr("why_empty"), t("b_map_tip"))
         for b in (self.b_print, self.b_pdf):
-            b.setEnabled(self.win.can("export"))
-            b.setToolTip("" if self.win.can("export") else t("denied"))
+            allow(b, self.win.why_not("export"))
         self.side.text.setText(rtl_html(self._side_html(p)) if p is not None else "")
 
     def _side_html(self, p: PlanItem) -> str:
@@ -262,7 +236,7 @@ class PlanPage(Page):
             out.append(f"<p style='margin-bottom:8px'>{risk_gauge.gauge_html(p.level)}</p>")
         out.append(facility_panel.rows((
             (t("c_due"), f"<b>{p.due.isoformat()}</b>"), (t("c_when"), escape(when_text(p, self.today))),
-            (t("c_last"), p.last.isoformat() if p.last else t("never")), (t("c_every"), months_text(p.months)))))
+            (t("c_last"), p.last.isoformat() if p.last else t("never")), (t("c_every"), counted(p.months, "month")))))
         out.append(facility_panel.heading(t("side_why")))
         out += [f"<p style='margin:2px 0'>{escape(t(f'r_{r}'))}</p>" for r in p.reasons] or [
             f"<p style='margin:2px 0'>{escape(t('side_routine'))}</p>"]
@@ -279,11 +253,13 @@ class PlanPage(Page):
 
     def show_on_map(self) -> None:
         """Ring the listed facilities on the map (the strip above the map removes the rings)."""
-        self.win.mark_due([p.facility_id for p in self.rows])
+        ids = [p.facility_id for p in self.rows]
+        self.win.mark_due(ids)
         self.win.tabs.setCurrentWidget(self.win.map)
         p = self.current()
         if p is not None:
-            self.win.select_facility(p.facility_id, center=True)
+            self.win.select_facility(p.facility_id, center=False)
+        self.win.map.fit_facilities(ids)
 
     def open_inspections(self) -> None:
         p = self.current()
@@ -301,9 +277,6 @@ class PlanPage(Page):
 
     # ---- printing (no coordinates; export permission and audit)
     def document(self) -> QTextDocument:
-        user = self.win.session.user
-        by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
-        head = "".join(f"<th>{t(c)}</th>" for c in self.COLS)
         body = []
         last_city = None
         for r, p in enumerate(self.rows):
@@ -311,22 +284,14 @@ class PlanPage(Page):
                 last_city = p.city
                 body.append(f"<tr><td colspan='{len(self.COLS)}'><b>{escape(p.city or '—')}</b></td></tr>")
             vals = (str(r + 1), p.name, p.city or "—", level(p.level) if p.level else t("unranked"),
-                    p.last.isoformat() if p.last else t("never"), months_text(p.months), p.due.isoformat(),
+                    p.last.isoformat() if p.last else t("never"), counted(p.months, "month"), p.due.isoformat(),
                     when_text(p, self.today), reasons_text(p) or "—")
             body.append("<tr>" + "".join(f"<td{' nowrap' if c in (4, 6) else ''}>{escape(v)}</td>"
                                          for c, v in enumerate(vals)) + "</tr>")
-        html = (f"<p class='mark'>{tr('print_marking')}</p>"
-                f"<p class='small'>{by} · {escape(self.win.db.path.name)} · RadRiskMap {__version__}</p><hr>"
-                f"<h2>{t('p_title', what=escape(self.period.currentText()))}</h2>"
-                f"<p>{t('p_date', d=self.today.isoformat())}<br>{escape(self.count.text())}</p>"
-                f"<table width='100%' border='1' cellspacing='0' cellpadding='3'><tr>{head}</tr>{''.join(body)}"
-                "</table>")
-        html = rtl_html(html)
-        doc = QTextDocument()
-        doc.setDefaultStyleSheet(PRINT_CSS)
-        with theme.forced("light"):
-            doc.setHtml(f"<html><body>{html}</body></html>")
-        return doc
+        return paper.document(
+            paper.head(self.win) + f"<h2>{t('p_title', what=escape(self.period.currentText()))}</h2>"
+            f"<p>{t('p_date', d=self.today.isoformat())}<br>{escape(self.count.text())}</p>"
+            + paper.grid([t(c) for c in self.COLS], body))
 
     def _log(self, action: str, target: str) -> None:
         self.win.db.log(action, target, json.dumps({"period": self.period.currentData(),
@@ -334,29 +299,12 @@ class PlanPage(Page):
                                                    ensure_ascii=False))
 
     def print_plan(self) -> None:
-        if not self.win.can("export"):
-            return
-        doc = self.document()
-        printer = QPrinter(QPrinter.HighResolution)
-        printer.setPageLayout(_a4(landscape=True))
-        preview = QPrintPreviewDialog(printer, self)
-        preview.setWindowTitle(t("b_print"))
-        preview.paintRequested.connect(doc.print_)
-        if preview.exec() == QDialog.Accepted:
-            self._log("plan_print", printer.printerName() or "printer")
+        if self.win.can("export"):
+            printer = paper.preview(self, t("b_print"), t("title"), self.document(), landscape=True)
+            if printer:
+                self._log("plan_print", printer)
 
     def save_pdf(self, path: Path | None = None) -> None:
-        if not self.win.can("export"):
-            return
-        if path is None:
-            p, _ = QFileDialog.getSaveFileName(self, t("b_pdf"), str(self.win.db.path.with_name("inspection_plan.pdf")),
-                                               "PDF (*.pdf)")
-            if not p:
-                return
-            path = Path(p)
-        try:
-            write_pdf(self.document(), path, t("title"), landscape=True)
-        except OSError as e:
-            QMessageBox.critical(self, t("b_pdf"), tr("export_failed", err=e))
-            return
-        self._log("plan_pdf", path.name)
+        if self.win.can("export"):
+            paper.save(self, t("b_pdf"), t("title"), self.win.db.path.with_name("inspection_plan.pdf"), self.document,
+                       lambda p: self._log("plan_pdf", p.name), landscape=True, path=path)

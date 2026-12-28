@@ -11,26 +11,24 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QDateTime, Qt, QTimer
-from PySide6.QtGui import QTextDocument
-from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateTimeEdit, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout,
+from PySide6.QtGui import QImage, QTextDocument
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialogButtonBox, QDoubleSpinBox, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
                                QRadioButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import __version__
 from ..core.model import MISSING_STATUS, SOURCE_STATUS, Facility, held
 from ..core.nuclides import NUCLIDES
 from ..core.risk import CORDONS
-from . import facility_panel, risk_gauge, theme
+from ..geo import haversine_m, nearest_place
+from . import facility_panel, paper, risk_gauge, theme
 from .export_dialog import ExportOptionsDialog
-from .facility_details import PRINT_CSS, _a4, write_pdf
 from .help_categories import c as cat_text
 from .help_categories import _ltr, category_of
-from .i18n import enum, is_rtl, language, ltr_dates, rtl_html, tr
+from .i18n import counted, enum, is_rtl, language, ltr_dates, rtl_html, tr
 from .forms import Field, FormScroll, field_grid, field_label, form_card, form_layout, plain_number
+from .map_view import RiskMapView
 from .pages import Page, SidePanel, heading_label, muted_label, plain_table, scaled, strong
-from .widgets import DoubleSpinBox, ResizableDialog, align_text, bulk_fill, set_date_format
+from .widgets import DateField, DoubleSpinBox, ResizableDialog, align_text, allow, bulk_fill, inputs_ok
 
 BANNER_BG = "#a92a25"
 STATE_TONES = {"open": "danger", "found": "ok", "written_off": "neutral"}
@@ -49,24 +47,24 @@ _T = {
         "rep_mark": "Record that this facility has had security incidents (raises its likelihood)",
         "rep_ok": "Report and Start Emergency",
         "rep_none": "No facility holds a source that could be reported.",
+        "rep_choose_facility": "Choose the facility", "rep_choose_source": "Choose the source",
+        "rep_choose_first": "Choose the facility first", "rep_left": "Still to choose: {what}.",
         "loc_facility": "The facility's location", "loc_last": "Last reported field location ({d})",
         "loc_other": "Other coordinates",
         "pick_status": "Click the source's last known location on the map (Esc cancels).",
         "reported": "Incident {ref} recorded: emergency mode is on.",
         "banner_one": "EMERGENCY — {kind} source: {nuc} {sn} (category {cat}) · discovered {when} ({ago} ago) · {fac}",
-        "banner_many": "EMERGENCY — {n} open incidents: {list}",
+        "banner_many": "EMERGENCY — {n}: {list}",
         "b_map": "Show on Map", "b_response": "Response Plan", "b_sheet": "Incident Sheet",
         "b_register": "Incidents Register", "b_close": "Close Incident...",
-        "ago_min": "{n} min", "ago_h": "{n} h", "ago_d": "{n} days",
         "reg_title": "Incidents Register", "b_all_map": "Open Incidents on the Map",
         "reg_empty": "No lost or stolen source has been reported.\nThe red button above starts a report.",
-        "reg_count": "{n} incidents · {open} open", "since": "{ago} ago",
+        "reg_count": "Incidents: {n} · open: {open}", "since": "{ago} ago",
         "c_ref": "Reference", "c_state": "State", "c_kind": "Event", "c_source": "Source", "c_facility": "Facility",
         "c_discovered": "Discovered", "c_closed": "Closed",
         "st_open": "OPEN", "st_found": "Found", "st_written_off": "Written off",
         "b_pdf": "Save as PDF", "b_print": "Print Sheet",
-        "sheet_denied": "You need the export permission to print or save incident sheets.",
-        "close_denied": "Only an administrator can close an incident.",
+        "none_open": "No incident is open.", "is_closed": "This incident is closed.",
         "cl_title": "Close Incident {ref}", "cl_found": "The source was found",
         "cl_written_off": "Write off: the source is considered permanently lost",
         "cl_lat": "Found at, latitude", "cl_lon": "Longitude", "cl_status": "Status after recovery:",
@@ -99,6 +97,13 @@ _T = {
             "Inform the Libyan Atomic Energy Establishment at once and quote the incident reference.",
         ],
         "sh_outcome": "Outcome", "sh_closed": "Closed on {when} by {who}",
+        "sh_map": "Red circle: the last known location.", "sh_map_facility": "The other point is the holder facility.",
+        "sh_map_rounded": "The circle is at the rounded coordinates written above, not at the exact place.",
+        "sh_calls": "Who to call", "sh_name": "Name", "sh_number": "Telephone",
+        "sh_rpo": "Radiation protection officer of the facility",
+        "sh_blank": ["Police", "Civil defence", "Ambulance"],
+        "sh_signed": "Handed over", "sh_step": "", "sh_who": "Name and position", "sh_sign": "Signature",
+        "sh_when": "Date and time", "sh_made": "Prepared by", "sh_got": "Received by",
     },
     "ar": {
         "rep_title": "الإبلاغ عن فقد أو سرقة مصدر",
@@ -112,15 +117,16 @@ _T = {
         "rep_mark": "تسجيل أن المنشأة تعرّضت لحوادث أمنية (يرفع درجة الاحتمال)",
         "rep_ok": "إبلاغ وبدء وضع الطوارئ",
         "rep_none": "لا توجد منشأة لديها مصدر يمكن الإبلاغ عنه.",
+        "rep_choose_facility": "اختر المنشأة", "rep_choose_source": "اختر المصدر",
+        "rep_choose_first": "اختر المنشأة أولاً", "rep_left": "بقي أن تختار: {what}.",
         "loc_facility": "موقع المنشأة", "loc_last": "آخر موقع ميداني مسجّل ({d})",
         "loc_other": "إحداثيات أخرى",
         "pick_status": "انقر على آخر موقع معروف للمصدر في الخريطة (Esc للإلغاء).",
         "reported": "سُجّلت الحادثة {ref}: وضع الطوارئ مفعّل.",
         "banner_one": "طوارئ — مصدر {kind}: {nuc} {sn} (الفئة {cat}) · اكتُشف {when} (منذ {ago}) · {fac}",
-        "banner_many": "طوارئ — {n} حوادث مفتوحة: {list}",
+        "banner_many": "طوارئ — {n}: {list}",
         "b_map": "عرض على الخريطة", "b_response": "خطة الاستجابة", "b_sheet": "ورقة الحادث",
         "b_register": "سجل الحوادث", "b_close": "إغلاق الحادثة...",
-        "ago_min": "{n} دقيقة", "ago_h": "{n} ساعة", "ago_d": "{n} يوم",
         "reg_title": "سجل الحوادث", "b_all_map": "الحوادث المفتوحة على الخريطة",
         "reg_empty": "لم يُبلَّغ عن فقد أو سرقة أي مصدر.\nللإبلاغ استخدم الزر الأحمر أعلى الشاشة.",
         "reg_count": "الحوادث: {n} · المفتوحة: {open}", "since": "منذ {ago}",
@@ -128,8 +134,7 @@ _T = {
         "c_discovered": "الاكتشاف", "c_closed": "الإغلاق",
         "st_open": "مفتوحة", "st_found": "عُثر عليه", "st_written_off": "شُطب",
         "b_pdf": "حفظ PDF", "b_print": "طباعة الورقة",
-        "sheet_denied": "تحتاج صلاحية التصدير لطباعة أوراق الحوادث أو حفظها.",
-        "close_denied": "إغلاق الحادثة للمدير فقط.",
+        "none_open": "لا توجد حادثة مفتوحة.", "is_closed": "هذه الحادثة مغلقة.",
         "cl_title": "إغلاق الحادثة {ref}", "cl_found": "عُثر على المصدر",
         "cl_written_off": "شطب: يُعدّ المصدر مفقوداً نهائياً",
         "cl_lat": "مكان العثور، خط العرض", "cl_lon": "خط الطول", "cl_status": "حالة المصدر بعد استرجاعه:",
@@ -157,6 +162,13 @@ _T = {
             "أبلغ مؤسسة الطاقة الذرية الليبية فوراً واذكر مرجع الحادثة.",
         ],
         "sh_outcome": "النتيجة", "sh_closed": "أُغلقت في {when} بواسطة {who}",
+        "sh_map": "الدائرة الحمراء: آخر موقع معروف.", "sh_map_facility": "النقطة الأخرى هي المنشأة الحائزة.",
+        "sh_map_rounded": "الدائرة عند الإحداثيات المقرّبة المكتوبة أعلاه، لا عند المكان الدقيق.",
+        "sh_calls": "أرقام الاتصال", "sh_name": "الجهة", "sh_number": "رقم الهاتف",
+        "sh_rpo": "مسؤول الوقاية من الإشعاع في المنشأة",
+        "sh_blank": ["الشرطة", "الدفاع المدني", "الإسعاف"],
+        "sh_signed": "التسليم والاستلام", "sh_step": "", "sh_who": "الاسم والصفة", "sh_sign": "التوقيع",
+        "sh_when": "التاريخ والوقت", "sh_made": "أعدّ الورقة", "sh_got": "استلمها",
     },
 }
 
@@ -173,10 +185,10 @@ def ref(inc) -> str:
 def ago(discovered: str, now: datetime | None = None) -> str:
     minutes = max(0, int(((now or datetime.now()) - datetime.fromisoformat(discovered)).total_seconds() // 60))
     if minutes < 60:
-        return t("ago_min", n=minutes)
+        return counted(minutes, "minute")
     if minutes < 48 * 60:
-        return t("ago_h", n=minutes // 60)
-    return t("ago_d", n=minutes // (24 * 60))
+        return counted(minutes // 60, "hour")
+    return counted(minutes // (24 * 60), "day")
 
 
 def category_now(inc, on: date | None = None):
@@ -217,16 +229,20 @@ def _coord_spin(lo: float, hi: float) -> QDoubleSpinBox:
 
 # ====================================================================== report
 class ReportIncidentDialog(ResizableDialog):
-    """Not modal, so the map stays usable to pick the last known location."""
+    """Not modal, so the map stays usable to pick the last known location.
+
+    Facility, source and event start empty (only the facility selected in the main window is kept):
+    the emergency cannot be started with something nobody chose."""
 
     def __init__(self, window, facility_id: int | None = None):
         super().__init__(window)
         self.win = window
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(t("rep_title"))
-        self.resize(scaled(900), scaled(610))
+        self.resize(scaled(900), scaled(650))
         self.facs = [f for f, _ in window.items if held(f.sources)]
         self.last_loc = {(r["serial"], r["nuclide"]): r for r in window.db.last_locations()}
+        self._proposed = ("", "")  # the coordinates that came from the list of places
         lay = form_layout(self, t("rep_title"))
         intro = muted_label(t("rep_intro"))
         lay.addWidget(intro)
@@ -238,6 +254,7 @@ class ReportIncidentDialog(ResizableDialog):
         self.facility = QComboBox()
         for f in self.facs:
             self.facility.addItem(f"{f.name} — {f.city}" if f.city else f.name, f.id)
+        self.facility.setPlaceholderText(t("rep_choose_facility"))
         self.source = QComboBox()
         self.kind = QButtonGroup(self)
         kinds = QHBoxLayout()
@@ -245,13 +262,10 @@ class ReportIncidentDialog(ResizableDialog):
         kinds.setContentsMargins(0, 6, 0, 0)
         for i, k in enumerate(MISSING_STATUS):
             b = QRadioButton(enum(k))
-            b.setChecked(k == "stolen")
             self.kind.addButton(b, i)
             kinds.addWidget(b)
         kinds.addStretch()
-        self.discovered = QDateTimeEdit(QDateTime.currentDateTime())
-        self.discovered.setCalendarPopup(True)
-        set_date_format(self.discovered, "yyyy-MM-dd HH:mm")
+        self.discovered = DateField(QDateTime.currentDateTime(), time=True)
         self.discovered.setMaximumDateTime(QDateTime.currentDateTime().addSecs(300))
         self.where = QComboBox()
         self.lat = _coord_spin(19, 34)
@@ -280,6 +294,7 @@ class ReportIncidentDialog(ResizableDialog):
                                    (Field(t("rep_lon"), self.lon), 2), (Field("", self.pick), 2)],
                                   [(Field(t("rep_where_note"), self.where_note), 10)]], 10))
         column.addWidget(card)
+        self.place_card = card
         card, box = form_card()
         box.addLayout(field_grid([[(Field(t("rep_circ"), self.circumstances), 1),
                                    (Field(t("rep_to"), self.reported_to), 1)]], 2))
@@ -291,16 +306,33 @@ class ReportIncidentDialog(ResizableDialog):
         self.ok.setObjectName("DangerCommand")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        lay.addWidget(self.buttons)
+        self.left = muted_label()  # why the red button does not work yet
+        foot = QHBoxLayout()
+        foot.addWidget(self.left, 1)
+        foot.addWidget(self.buttons)
+        lay.addLayout(foot)
         self.facility.currentIndexChanged.connect(self._facility_changed)
         self.source.currentIndexChanged.connect(self._fill_where)
         self.where.currentIndexChanged.connect(self._where_changed)
-        idx = self.facility.findData(facility_id)
-        self.facility.setCurrentIndex(max(0, idx))
+        self.kind.idToggled.connect(lambda *_: self._show_left())
+        self.facility.setCurrentIndex(self.facility.findData(facility_id))  # -1: nothing chosen
         self._facility_changed()
-        self.ok.setEnabled(bool(self.facs))
         if not self.facs:
             intro.setText(t("rep_none"))
+
+    def continue_from(self, old: ReportIncidentDialog) -> None:
+        """Take over what was typed before the theme, the language or the text size changed."""
+        self.facility.setCurrentIndex(old.facility.currentIndex())
+        self.source.setCurrentIndex(old.source.currentIndex())
+        if old.kind.checkedButton():
+            self.kind.button(old.kind.checkedId()).setChecked(True)
+        self.where.setCurrentIndex(old.where.currentIndex())
+        for name in ("lat", "lon"):
+            getattr(self, name).lineEdit().setText(getattr(old, name).lineEdit().text())
+        for name in ("discovered", "where_note", "reported_to"):
+            getattr(self, name).setText(getattr(old, name).text())
+        self.circumstances.setPlainText(old.circumstances.toPlainText())
+        self.mark.setChecked(old.mark.isChecked())
 
     def fac(self) -> Facility | None:
         fid = self.facility.currentData()
@@ -318,13 +350,29 @@ class ReportIncidentDialog(ResizableDialog):
         for s in held(f.sources) if f else []:
             self.source.addItem(f"{s.nuclide} · {s.serial or '—'} · {s.activity:g} {s.unit} ({s.ref_date}) · "
                                 f"{enum(s.status)}", s.id)
+        self.source.setPlaceholderText(t("rep_choose_source" if f else "rep_choose_first"))
+        self.source.setCurrentIndex(0 if self.source.count() == 1 else -1)  # the only one there is
+        self.source.setEnabled(f is not None)
         self.source.blockSignals(False)
+        self.place_card.setEnabled(f is not None)
         self.mark.setEnabled(bool(f and not f.incidents))
         self.mark.setChecked(True)
         self._fill_where()
 
+    def _show_left(self) -> None:
+        """The red button works once facility, source and event are chosen; until then say what is left."""
+        chosen = (("rep_facility", self.fac()), ("rep_source", self.src()), ("rep_kind", self.kind.checkedButton()))
+        left = [t(key).rstrip(":") for key, value in chosen if value is None]
+        self.ok.setEnabled(not left)
+        self.left.setText(t("rep_left", what=("، " if is_rtl() else ", ").join(left)) if left and self.facs else "")
+
+    def _own_place(self) -> bool:
+        """Did the user type a place or pick it on the map? Then no other choice may replace it."""
+        return bool(self.where.count()) and self.where.currentData() is None \
+            and (self.lat.text(), self.lon.text()) != self._proposed
+
     def _fill_where(self, *_) -> None:
-        f, s = self.fac(), self.src()
+        f, s, own = self.fac(), self.src(), self._own_place()
         self.where.blockSignals(True)
         self.where.clear()
         if f:
@@ -333,40 +381,45 @@ class ReportIncidentDialog(ResizableDialog):
             if row is not None and row["lat"] is not None:
                 self.where.addItem(ltr_dates(t("loc_last", d=_when(row["ts"]))), (row["lat"], row["lon"]))
                 self.where.setCurrentIndex(1)  # a mobile source: where it was last used
-        self.where.addItem(t("loc_other"), None)
+            self.where.addItem(t("loc_other"), None)
+            if own:
+                self.where.setCurrentIndex(self.where.count() - 1)
         self.where.blockSignals(False)
         self._where_changed()
+        self._show_left()
 
     def _where_changed(self, *_) -> None:
         pos = self.where.currentData()
         if pos is not None:
             self.lat.setValue(pos[0])
             self.lon.setValue(pos[1])
+            self._proposed = self.lat.text(), self.lon.text()
         for w in (self.lat, self.lon):
             w.setEnabled(pos is None)
+            if self.fac() is None:
+                w.clear()  # no place yet
 
-    # ---- picking on the map (the dialog stays open, it is not modal)
+    # ---- picking on the map: this window steps aside, it would cover nearly all of it
     def start_pick(self) -> None:
-        self.win.start_pick(self.set_location)
-        self.win.flash(t("pick_status"), 20000)
+        self.hide()
+        self.win.start_pick(self.set_location, t("pick_status"), self._come_back)
 
     def set_location(self, lat: float, lon: float) -> None:
         self.where.setCurrentIndex(self.where.count() - 1)
         self.lat.setValue(round(lat, 5))
         self.lon.setValue(round(lon, 5))
+        self._come_back()
+
+    def _come_back(self) -> None:
+        self.show()
         self.raise_()
         self.activateWindow()
 
-    def done(self, r: int) -> None:
-        if getattr(self.win, "_pick_handler", None) == self.set_location:
-            self.win.cancel_pick()
-        super().done(r)
-
     def accept(self) -> None:
         f, s = self.fac(), self.src()
-        if f is None or s is None:
+        if not self.ok.isEnabled() or f is None or s is None or not inputs_ok(self):
             return
-        kind = MISSING_STATUS[max(0, self.kind.checkedId())]
+        kind = MISSING_STATUS[self.kind.checkedId()]
         when = self.discovered.dateTime().toPython()
         try:
             iid = self.win.db.report_incident(
@@ -437,6 +490,8 @@ class CloseIncidentDialog(ResizableDialog):
         if not note:
             QMessageBox.warning(self, self.windowTitle(), t("cl_note_missing"))
             return
+        if not inputs_ok(self):
+            return
         found = self.found.isChecked()
         self.win.db.close_incident(
             self.inc["id"], "found" if found else "written_off", note,
@@ -456,8 +511,6 @@ def sheet_html(window, inc, decimals: int | None) -> str:
         lat, lon = round(lat, decimals), round(lon, decimals)
     nd = 5 if decimals is None else decimals
     cat = category_now(inc)
-    user = window.session.user
-    by = tr("print_by", name=escape(user.display or user.username), when=datetime.now().strftime("%Y-%m-%d %H:%M"))
     align = "right" if rtl else "left"
 
     def ltr(text: str) -> str:  # numbers, units and dates keep their order in Arabic
@@ -466,11 +519,12 @@ def sheet_html(window, inc, decimals: int | None) -> str:
     def rows(pairs) -> str:
         return "".join(f"<tr><td width='34%'><b>{k}</b></td><td>{v}</td></tr>" for k, v in pairs if v != "")
 
-    table = f"<table width='100%' border='1' cellspacing='0' cellpadding='4' align='{align}'>"
+    def lines(*parts: str) -> str:  # room to write by hand
+        return "<tr>" + "".join(f"<td>{p or '<br>'}<br></td>" for p in parts) + "</tr>"
+
+    table = f"<table class='grid' width='100%' cellspacing='0' cellpadding='4' align='{align}'>"
     state = t(f"st_{inc['state']}")
-    out = [f"<p class='mark'>{tr('print_marking')}</p>",
-           f"<p class='small'>{by} · {escape(window.db.path.name)} · RadRiskMap {__version__}</p><hr>",
-           f"<h2 style='color:{BANNER_BG}'>{t('sh_title')} — {ref(inc)}</h2>",
+    out = [f"<h2 style='color:{BANNER_BG}'>{t('sh_title')} — {ref(inc)}</h2>",
            table + rows([
                (t("sh_state"), f"<b>{state}</b>"), (t("sh_kind"), f"<b>{enum(inc['kind'])}</b>"),
                (t("sh_discovered"), ltr(_when(inc["discovered"]))),
@@ -495,23 +549,75 @@ def sheet_html(window, inc, decimals: int | None) -> str:
         (t("sh_circ"), escape(inc["circumstances"]).replace("\n", "<br>")),
         (t("sh_to"), escape(inc["reported_to"])),
     ]) + "</table>")
+    if inc["state"] == "open":
+        where = t("sh_map_rounded") if decimals is not None else t("sh_map_facility") if _away(window, inc) else ""
+        out.append(f"<p align='center'><img src='place' width='620'></p><p class='small'>{t('sh_map')} {where}</p>")
     if inc["state"] != "open":
         out.append(f"<h3>{t('sh_outcome')}</h3>")
         out.append(f"<p>{t('sh_closed', when=_when(inc['closed']), who=escape(inc['closed_by']))}<br>"
                    f"{escape(inc['outcome_note']).replace(chr(10), '<br>')}</p>")
-    out.append(f"<h3>{t('sh_do')}</h3><ol>" + "".join(f"<li>{x}</li>" for x in t("sh_do_list")) + "</ol>")
+    # the facts and their map on the first page; what to do, whom to call and the signatures on the next
+    turn = " style='page-break-before: always'" if inc["state"] == "open" else ""
+    out.append(f"<h3{turn}>{t('sh_do')}</h3><ol>" + "".join(f"<li>{x}</li>" for x in t("sh_do_list")) + "</ol>")
     out.append(f"<h3>{t('sh_cordons')}</h3><ul>"
                + "".join(f"<li>{tr(f'cordon_{k}')}</li>" for k in CORDONS) + "</ul>")
     out.append(f"<h3>{t('sh_looks')}</h3><p>{t('sh_looks_text')}</p>")
-    return rtl_html("".join(out))
+    # a telephone number reads from the left, also when its parts are apart
+    calls = [(escape(name), f"\u2066{escape(number)}\u2069") for name, number in contacts(window.db)]
+    calls = [(t("sh_rpo"), "<br>"), *(calls or [(name, "<br>") for name in t("sh_blank")])]
+    out.append(f"<h3>{t('sh_calls')}</h3>" + paper.grid(
+        [t("sh_name"), t("sh_number")], [f"<tr><td>{n}</td><td>{v}</td></tr>" for n, v in calls], widths=(55, 45)))
+    out.append(f"<h3>{t('sh_signed')}</h3>" + paper.grid(
+        [t(k) for k in ("sh_step", "sh_who", "sh_sign", "sh_when")],
+        [lines(t("sh_made"), "", "", ""), lines(t("sh_got"), "", "", "")], widths=(16, 36, 26, 22)))
+    return "".join(out)
+
+
+CONTACTS_KEY = "emergency_contacts"
+
+
+def contacts(db) -> list[tuple[str, str]]:
+    """Who to call in an emergency and the telephone number, from the settings."""
+    try:
+        return [(str(name), str(number)) for name, number in json.loads(db.get_setting(CONTACTS_KEY) or "[]")]
+    except (TypeError, ValueError):
+        return []
+
+
+def _away(window, inc) -> bool:
+    """The source was last seen somewhere else than at its facility."""
+    found = window._find(inc["facility_id"])
+    return bool(found) and haversine_m(inc["lat"], inc["lon"], found[0].lat, found[0].lon) > 200
+
+
+def place_map(window, inc, decimals: int | None) -> QImage:
+    """The surroundings of the last known location, up to the nearest town; with rounded coordinates
+    nothing on it tells the exact place."""
+    lat, lon = inc["lat"], inc["lon"]
+    radius = 3000.0
+    view = RiskMapView()
+    view.resize(780, 380)
+    view.legend = False
+    for name in ("population", "sites", "mobile"):
+        view.set_layer(name, False)
+    if decimals is not None:
+        lat, lon = round(lat, decimals), round(lon, decimals)
+        radius = max(radius, 111_000 * 10.0 ** -decimals)
+    elif found := window._find(inc["facility_id"]):
+        view.set_facilities([found])
+        radius = max(radius, 1.2 * haversine_m(lat, lon, found[0].lat, found[0].lon))
+    view.set_incidents([(inc["id"], lat, lon, "")])
+    radius = max(radius, 1.2 * nearest_place(lat, lon)[1])
+    view.zoom_to(Facility(name="", lat=lat, lon=lon), min(radius, 150_000))
+    for b in (view.home_button, view.zoom_in_button, view.zoom_out_button):
+        b.hide()
+    return paper.picture(view)
 
 
 def sheet_document(window, inc, decimals: int | None) -> QTextDocument:
-    doc = QTextDocument()
-    doc.setDefaultStyleSheet(PRINT_CSS)
     with theme.forced("light"):
-        doc.setHtml(f"<html><body>{sheet_html(window, inc, decimals)}</body></html>")
-    return doc
+        images = {"place": place_map(window, inc, decimals)} if inc["state"] == "open" else {}
+        return paper.document(paper.head(window) + sheet_html(window, inc, decimals), images=images)
 
 
 def _ask_precision(parent) -> int | None | bool:
@@ -530,7 +636,7 @@ def _log(window, action: str, target: str, inc, decimals: int | None) -> None:
 def _may_print(parent, window) -> bool:
     if window.can("export"):
         return True
-    QMessageBox.information(parent, t("b_sheet"), t("sheet_denied"))
+    QMessageBox.information(parent, t("b_sheet"), window.why_not("export"))
     return False
 
 
@@ -540,14 +646,9 @@ def print_sheet(parent, window, inc) -> None:
     decimals = _ask_precision(parent)
     if decimals is False:
         return
-    doc = sheet_document(window, inc, decimals)
-    printer = QPrinter(QPrinter.HighResolution)
-    printer.setPageLayout(_a4())
-    preview = QPrintPreviewDialog(printer, parent)
-    preview.setWindowTitle(t("b_print"))
-    preview.paintRequested.connect(doc.print_)
-    if preview.exec() == QDialog.Accepted:
-        _log(window, "incident_print", printer.printerName() or "printer", inc, decimals)
+    printer = paper.preview(parent, t("b_print"), f"{t('sh_title')} — {ref(inc)}", sheet_document(window, inc, decimals))
+    if printer:
+        _log(window, "incident_print", printer, inc, decimals)
 
 
 def save_sheet_pdf(parent, window, inc, path: Path | None = None, decimals: int | None | bool = False) -> None:
@@ -558,18 +659,9 @@ def save_sheet_pdf(parent, window, inc, path: Path | None = None, decimals: int 
         decimals = _ask_precision(parent)
         if decimals is False:
             return
-    if path is None:
-        p, _ = QFileDialog.getSaveFileName(parent, t("b_pdf"), str(window.db.path.with_name(f"{ref(inc)}.pdf")),
-                                           "PDF (*.pdf)")
-        if not p:
-            return
-        path = Path(p)
-    try:
-        write_pdf(sheet_document(window, inc, decimals), path, ref(inc))
-    except OSError as e:
-        QMessageBox.critical(parent, t("b_pdf"), tr("export_failed", err=e))
-        return
-    _log(window, "incident_pdf", path.name, inc, decimals)
+    paper.save(parent, t("b_pdf"), f"{t('sh_title')} — {ref(inc)}", window.db.path.with_name(f"{ref(inc)}.pdf"),
+               lambda: sheet_document(window, inc, decimals),
+               lambda p: _log(window, "incident_pdf", p.name, inc, decimals), path=path)
 
 
 # ====================================================================== register
@@ -631,7 +723,7 @@ class IncidentsPage(Page):
         self.show_empty()
         n_open = sum(inc["state"] == "open" for inc in self.rows)
         self.count.setText(t("reg_count", n=len(self.rows), open=n_open))
-        self.b_all.setEnabled(n_open > 0)
+        allow(self.b_all, "" if n_open else t("none_open"))
         self._update_side()
 
     def current(self):
@@ -641,13 +733,13 @@ class IncidentsPage(Page):
 
     def _update_side(self) -> None:
         inc = self.current()
+        nothing = "" if inc is not None else tr("why_row")
         for b in (self.b_map, self.b_response):
-            b.setEnabled(inc is not None)
+            allow(b, nothing)
         for b in (self.b_print, self.b_pdf):
-            b.setEnabled(inc is not None and self.win.can("export"))
-            b.setToolTip("" if self.win.can("export") else t("sheet_denied"))
-        self.b_close.setEnabled(inc is not None and inc["state"] == "open" and self.win.can("close_incident"))
-        self.b_close.setToolTip("" if self.win.can("close_incident") else t("close_denied"))
+            allow(b, self.win.why_not("export") or nothing)
+        closed = t("is_closed") if inc is not None and inc["state"] != "open" else ""
+        allow(self.b_close, self.win.why_not("close_incident") or nothing or closed)
         self.side.text.setText(rtl_html(self._side_html(inc)) if inc is not None else "")
 
     @staticmethod
@@ -781,7 +873,7 @@ class EmergencyBanner(QFrame):
                                          fac=inc["facility"])))
         else:
             items = "، ".join if is_rtl() else ", ".join
-            self.label.setText("⚠ " + t("banner_many", n=len(self.open), list=items(
+            self.label.setText("⚠ " + t("banner_many", n=counted(len(self.open), "open_incident"), list=items(
                 f"{i['nuclide']} {i['serial'] or '—'} ({enum(i['kind'])})" for i in self.open)))
 
     def _close_incident(self) -> None:

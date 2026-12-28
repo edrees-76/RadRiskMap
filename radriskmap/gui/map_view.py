@@ -17,14 +17,14 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QIcon, QImage, QLinearG
 from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
                                QGraphicsRectItem,
                                QGraphicsPolygonItem,
-                               QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QToolButton,
+                               QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QLabel, QToolButton,
                                QToolTip)
 
 from .. import geo
 from ..core.model import Facility, is_ranked
 from ..core.risk import LEVEL_COLORS, LEVELS, FacilityRisk
 from . import road_layer, theme
-from .i18n import language, level, tr
+from .i18n import language, level, pop_label, tr
 
 M_PER_DEG = 111_320.0
 LAT0 = 27.0
@@ -183,6 +183,7 @@ class RiskMapView(QGraphicsView):
     facilityDoubleClicked = Signal(int)  # zoom to that facility
     facilityMenuRequested = Signal(int, QPoint)  # right-click on a facility: details, zoom, edit ...
     locationPicked = Signal(float, float)
+    pickingCancelled = Signal()
     incidentMenuRequested = Signal(int, QPoint)  # right-click on an open incident
     cursorMoved = Signal(float, float)
 
@@ -202,9 +203,13 @@ class RiskMapView(QGraphicsView):
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
         self._markers: dict[int, _Marker] = {}
         self._home_view: tuple[float, int, int] | None = None  # set while the whole country is shown
+        self._unseen = True  # not drawn yet since the map was last shown: it may still get another size
+        self._again: Callable[[], None] | None = None  # the last change of the view until then
         self._has_empty_facilities = False
+        self.legend = True  # the meaning of the colours, in a corner of the map
         self._cordons: list[QGraphicsItem] = []
         self._selected: int | None = None
+        self._shown: set[int] | None = None  # the facilities that pass the filters of the list
         self._picking = False
         self._labels: list[QGraphicsSimpleTextItem] = []
         self._declutter_scale: float | None = None
@@ -246,6 +251,10 @@ class RiskMapView(QGraphicsView):
         self.zoom_out_button = self._map_button("out", lambda: self.zoom_by(1 / ZOOM_STEP))
         for b in (self.zoom_in_button, self.zoom_out_button):
             b.setAutoRepeat(True)  # keep it pressed to go on
+        self.hint = QLabel(self)  # what to click on, while a place is picked
+        self.hint.setObjectName("MapHint")
+        self.hint.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.hint.hide()
         self.scene().changed.connect(self._invalidate_cache)
         self._draw_base()
         self.setSceneRect(self.scene().itemsBoundingRect().adjusted(-300_000, -300_000, 300_000, 300_000))
@@ -439,8 +448,9 @@ class RiskMapView(QGraphicsView):
         for fid in self._due:
             if fid not in self._markers:  # deleted meanwhile
                 continue
-            c = QPointF(self.mapFromScene(self._markers[fid].pos()))
-            painter.drawEllipse(c, MARKER_PX, MARKER_PX)
+            if self._markers[fid].isVisible():
+                c = QPointF(self.mapFromScene(self._markers[fid].pos()))
+                painter.drawEllipse(c, MARKER_PX, MARKER_PX)
 
     def fit_incidents(self) -> None:
         """All open incidents in view (a close view for a single one)."""
@@ -453,8 +463,38 @@ class RiskMapView(QGraphicsView):
         r = QRectF(self._incidents[0].pos(), self._incidents[0].pos())
         for it in self._incidents[1:]:
             r = r.united(QRectF(it.pos(), it.pos()))
-        self.fitInView(r.adjusted(-30_000, -30_000, 30_000, 30_000), Qt.KeepAspectRatio)
+        self._fit(r, 30_000)
+
+    def fit_facilities(self, facility_ids) -> None:
+        """These facilities in view; the whole country when they are spread over much of it."""
+        points = [self._markers[fid].pos() for fid in facility_ids if fid in self._markers]
+        if not points:
+            return
+        r = QPolygonF(points).boundingRect()
+        size = max(r.width(), r.height())
+        if size > self._land_rect.width() / 2:
+            self.fit_country()
+        else:
+            self._fit(r, size * 0.15 + 3000)
+
+    def _fit(self, rect: QRectF, margin: float) -> None:
+        """Bring a part of the map into view beside the legend, so that nothing in it is under it."""
+        rect = rect.adjusted(-margin, -margin, margin, margin)
+
+        def fit() -> None:
+            legend = self._legend_rect().width() + 20
+            free = max(self.viewport().width() - legend, 100)
+            room = legend * max(rect.width() / free, rect.height() / self.viewport().height())
+            self.fitInView(rect.adjusted(*((0, 0, room, 0) if language() == "ar" else (-room, 0, 0, 0))),
+                           Qt.KeepAspectRatio)
+
+        self._aim(fit)
         self._view_changed()
+
+    def _aim(self, view: Callable[[], None]) -> None:
+        """Move the view, and once more if the map gets its size only then: another page was shown."""
+        view()
+        self._again = view if self._unseen else None
 
     def incident_ids(self) -> list[int]:
         return [it.incident_id for it in self._incidents]
@@ -481,9 +521,7 @@ class RiskMapView(QGraphicsView):
             return
         lo_lon, lo_lat, hi_lon, hi_lat = b
         r = QRectF(project(hi_lat, lo_lon), project(lo_lat, hi_lon)).normalized()
-        pad = max(r.width(), r.height()) * 0.25 + 500
-        self.fitInView(r.adjusted(-pad, -pad, pad, pad), Qt.KeepAspectRatio)
-        self._view_changed()
+        self._fit(r, max(r.width(), r.height()) * 0.25 + 500)
 
     def _sites_items(self) -> list[QGraphicsRectItem]:
         """Small squares for the OpenStreetMap sites, coloured by type (built on first use)."""
@@ -596,9 +634,7 @@ class RiskMapView(QGraphicsView):
             p = project(lat, lon)
             rect = rect.united(QRectF(p.x() - 1, p.y() - 1, 2, 2))
         if fit and not rect.isNull():
-            pad = max(rect.width(), rect.height()) * 0.15 + 300
-            self.fitInView(rect.adjusted(-pad, -pad, pad, pad), Qt.KeepAspectRatio)
-            self._view_changed()
+            self._fit(rect, max(rect.width(), rect.height()) * 0.15 + 300)
 
     def _update_sites(self) -> None:
         if not self._layers["sites"] and self._site_items is None:
@@ -714,6 +750,8 @@ class RiskMapView(QGraphicsView):
                     break
 
     def _legend_rect(self) -> QRectF:
+        if not self.legend:
+            return QRectF()
         w, h, pad = 170, 28 + 20 * (len(LEVELS) + self._has_empty_facilities), 10
         k = theme.scale() / 100
         if self._layers["population"]:
@@ -721,6 +759,9 @@ class RiskMapView(QGraphicsView):
         if self._layers["sites"]:
             h += 22 + 18 * len(SITE_LEGEND)
         w, h = round(w * k), round(h * k)
+        # as wide as its longest line, whatever the language and the text size
+        if self._has_empty_facilities:
+            w = max(w, math.ceil(QFontMetricsF(self.font()).horizontalAdvance(tr("no_sources")) + 42 * k))
         if self._layers["sites"]:
             font = QFont(self.font())
             font.setPointSizeF(8 * k)
@@ -748,6 +789,13 @@ class RiskMapView(QGraphicsView):
             b.move(vp.left() + 8 if language() == "ar" else vp.right() - b.width() - 8, y)
             b.raise_()
             y += b.height() + 4
+        # the hint keeps clear of the coast (most facilities are there), the legend and the scale bar
+        self.hint.adjustSize()
+        legend, bar = self._overlay_rects()
+        left, right = (0, legend.left()) if language() == "ar" else (legend.right(), vp.width())
+        x = min(max(8, round((left + right - self.hint.width()) / 2)), vp.width() - self.hint.width() - 8)
+        self.hint.move(vp.left() + x, vp.bottom() - round(bar.height()) - self.hint.height() - 8)
+        self.hint.raise_()
 
     def resizeEvent(self, ev):  # noqa: N802
         whole = self._home_view is not None and self._home_view == self._view_key()
@@ -755,6 +803,8 @@ class RiskMapView(QGraphicsView):
         self._place_buttons()
         if whole:  # the whole country keeps filling the map when the window or a panel changes size
             self.fit_country()
+        elif self._again:
+            self._again()
         self._declutter_scale = None
         self._view_changed()
 
@@ -771,6 +821,7 @@ class RiskMapView(QGraphicsView):
         self._markers.clear()
         for fac, risk in items:
             m = _Marker(fac, risk)
+            m.setVisible(self._is_shown(fac.id))
             self.scene().addItem(m)
             self._markers[fac.id] = m
         self._index_markers()
@@ -781,12 +832,21 @@ class RiskMapView(QGraphicsView):
         elif self._selected is not None:
             self._markers[self._selected].set_selected(True)
 
+    def show_only(self, facility_ids: set[int] | None) -> None:
+        """These facilities alone (``None``: all of them), and always the selected one."""
+        self._shown = facility_ids
+        for fid, m in self._markers.items():
+            m.setVisible(self._is_shown(fid))
+
+    def _is_shown(self, fid: int) -> bool:
+        return self._shown is None or fid in self._shown or fid == self._selected
+
     def select(self, facility_id: int | None) -> None:
-        if self._selected in self._markers:
-            self._markers[self._selected].set_selected(False)
-        self._selected = facility_id
-        if facility_id in self._markers:
-            self._markers[facility_id].set_selected(True)
+        before, self._selected = self._selected, facility_id
+        for fid in (before, facility_id):
+            if fid in self._markers:
+                self._markers[fid].set_selected(fid == facility_id)
+                self._markers[fid].setVisible(self._is_shown(fid))
 
     def show_cordon(self, fac: Facility | None, radius_m: float | None, zoom: bool = True) -> None:
         for it in self._cordons:
@@ -805,7 +865,7 @@ class RiskMapView(QGraphicsView):
         circle.setZValue(5)
         self.scene().addItem(circle)
         self._cordons.append(circle)
-        lbl = QGraphicsSimpleTextItem(f"{int(radius_m)} m")
+        lbl = QGraphicsSimpleTextItem(pop_label(int(radius_m)))
         lbl.setBrush(QColor("#c92a2a"))
         lbl.setFlag(QGraphicsItem.ItemIgnoresTransformations)
         lbl.setPos(QPointF(c.x(), c.y() - ry))
@@ -813,31 +873,57 @@ class RiskMapView(QGraphicsView):
         self.scene().addItem(lbl)
         self._cordons.append(lbl)
         if zoom:
-            self.fitInView(circle.rect().adjusted(-3 * rx, -3 * ry, 3 * rx, 3 * ry), Qt.KeepAspectRatio)
+            around = circle.rect().adjusted(-3 * rx, -3 * ry, 3 * rx, 3 * ry)
+            self._aim(lambda: self.fitInView(around, Qt.KeepAspectRatio))
             self._view_changed()
 
     def center_on(self, fac: Facility) -> None:
-        self.centerOn(project(fac.lat, fac.lon))
+        self._aim(lambda: self.centerOn(project(fac.lat, fac.lon)))
 
     def zoom_to(self, fac: Facility, radius_m: float = ZOOM_RADIUS_M) -> None:
         """Close view of a facility: about ``radius_m`` around it fills the map."""
         c = project(fac.lat, fac.lon)
         rx = radius_m * COS0 / math.cos(math.radians(fac.lat))
-        self.fitInView(QRectF(c.x() - rx, c.y() - radius_m, 2 * rx, 2 * radius_m), Qt.KeepAspectRatio)
+        around = QRectF(c.x() - rx, c.y() - radius_m, 2 * rx, 2 * radius_m)
+        self._aim(lambda: self.fitInView(around, Qt.KeepAspectRatio))
         self._view_changed()
+
+    def start_like(self, other: RiskMapView) -> None:
+        """Open with the part of the map that ``other`` shows (the whole country is where a map opens)."""
+        if other._home_view != other._view_key():
+            scale, centre = other.transform(), other.mapToScene(other.viewport().rect().center())
+            self._aim(lambda: (self.setTransform(scale), self.centerOn(centre)))
 
     def fit_country(self) -> None:
         # the national outline only: the graticule path grows with the view
         r = self._land_rect.adjusted(-40_000, -40_000, 40_000, 40_000)
+        self._again = None
         self.fitInView(r, Qt.KeepAspectRatio)
         self._view_changed()
         self._home_view = self._view_key()
 
+    def picking(self) -> bool:
+        return self._picking
+
+    def _stop_picking(self) -> None:
+        self.set_picking(False)
+        self.pickingCancelled.emit()
+
+    def hideEvent(self, ev):  # noqa: N802
+        super().hideEvent(ev)
+        self._unseen = True
+        if self._picking and self.window().isVisible():  # another page (not the screen lock)
+            self._stop_picking()
+
     def _view_key(self) -> tuple[float, int, int]:
         return self.transform().m11(), self.horizontalScrollBar().value(), self.verticalScrollBar().value()
 
-    def set_picking(self, on: bool) -> None:
+    def set_picking(self, on: bool, hint: str = "") -> None:
+        """Wait for a click on a place; ``hint`` stays over the map until then."""
         self._picking = on
+        self.hint.setText(hint)
+        self.hint.setVisible(on)
+        self._place_buttons()
         self.setDragMode(QGraphicsView.NoDrag if on else QGraphicsView.ScrollHandDrag)
         self.viewport().setCursor(Qt.CrossCursor if on else Qt.OpenHandCursor)
 
@@ -853,6 +939,7 @@ class RiskMapView(QGraphicsView):
         scale = self.transform().m11()
         target = max(SCALE_RANGE[0], min(SCALE_RANGE[1], scale * factor))
         if target != scale:
+            self._again = None
             self._start_moving()
             place = self.viewportTransform().inverted()[0].map(at)
             self.scale(target / scale, target / scale)
@@ -969,7 +1056,7 @@ class RiskMapView(QGraphicsView):
 
     def keyPressEvent(self, ev):  # noqa: N802
         if ev.key() == Qt.Key_Escape and self._picking:
-            self.set_picking(False)
+            self._stop_picking()
             return
         if ev.key() in (Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus) and not ev.modifiers() & Qt.ControlModifier:
             self.zoom_by(1 / ZOOM_STEP if ev.key() == Qt.Key_Minus else ZOOM_STEP)
@@ -1024,6 +1111,7 @@ class RiskMapView(QGraphicsView):
     def paintEvent(self, ev):  # noqa: N802
         """Scene from the cached pixmap (redrawn only when the view or the scene changed), then
         the legend, scale bar and crosshair on top."""
+        self._again, self._unseen = None, False
         if self._cache is None or (not self._moving
                                    and (self._cache_dirty or self._cache_key != self._view_position())):
             self._render_scene()
@@ -1037,12 +1125,24 @@ class RiskMapView(QGraphicsView):
         p.end()
 
     def drawForeground(self, painter: QPainter, rect) -> None:  # noqa: N802
-        """Legend in the bottom corner, in viewport pixels."""
+        """What lies over the map (legend, scale, coordinates, pulse), in viewport pixels."""
         if self._no_foreground:
             return
         painter.save()
         painter.resetTransform()
         rtl = language() == "ar"
+        if self.legend:
+            self._draw_legend(painter, rtl)
+        self._draw_scale_bar(painter, rtl)
+        if self._layers["grid"]:
+            self._draw_grid_labels(painter, rtl)
+        self._draw_cursor(painter, rtl)
+        self._draw_due(painter)
+        self._draw_pulse(painter)
+        painter.restore()
+
+    def _draw_legend(self, painter: QPainter, rtl: bool) -> None:
+        """In the bottom corner, on the side where the text starts."""
         k = theme.scale() / 100  # the boxes grow with the text
         lr = self._legend_rect()
         x, y, w, h, row = lr.x(), lr.y(), lr.width(), lr.height(), round(20 * k)
@@ -1114,13 +1214,6 @@ class RiskMapView(QGraphicsView):
                 painter.drawText(tx, flags, tr(key))
             f.setBold(False)
             painter.setFont(f)
-        self._draw_scale_bar(painter, rtl)
-        if self._layers["grid"]:
-            self._draw_grid_labels(painter, rtl)
-        self._draw_cursor(painter, rtl)
-        self._draw_due(painter)
-        self._draw_pulse(painter)
-        painter.restore()
 
     def _tag(self, painter: QPainter, x: float, y: float, text: str, align: str) -> None:
         """Small white tag; ``x`` is its left edge, centre or right edge per ``align``."""
@@ -1131,7 +1224,8 @@ class RiskMapView(QGraphicsView):
         elif align == "right":
             x -= w
         r = QRectF(x, y, w, h)
-        if any(r.intersects(o) for o in self._overlay_rects()):
+        whole = QRectF(self.viewport().rect()).contains(r)  # a number cut by the edge reads as another one
+        if not whole or any(r.intersects(o) for o in self._overlay_rects()):
             return
         painter.setPen(Qt.NoPen)
         painter.setBrush(theme.color("tag_bg"))
@@ -1203,7 +1297,7 @@ class RiskMapView(QGraphicsView):
                 nice *= k
                 break
         px = nice / m_per_px
-        text = f"{nice / 1000:g} km" if nice >= 1000 else f"{nice:g} m"
+        text = pop_label(round(nice))
         x0 = self.viewport().width() - px - 20 if not rtl else 20
         y0 = self.viewport().height() - 20
         painter.setPen(QPen(theme.color("scale"), 2))

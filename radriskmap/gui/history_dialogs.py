@@ -4,16 +4,17 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from PySide6.QtCore import QDate
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialogButtonBox, QFileDialog, QHBoxLayout,
+from PySide6.QtCore import QDate, QDateTime, QSignalBlocker, QTime
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDialog, QHBoxLayout,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..core.model import SECURITY_STATUS
 from .forms import Field, FormScroll, close_button, field_grid, form_card, form_layout, plain_number
-from .i18n import enum, ltr_dates, tr
+from .i18n import counted, enum, ltr_dates, tr
 from .pages import heading_label, muted_label, plain_table, scaled
-from .widgets import DoubleSpinBox, ResizableDialog, align_text, bulk_fill, set_date_format
+from .widgets import (DateField, DoubleSpinBox, ResizableDialog, align_text, allow, ask_unsaved, bulk_fill,
+                      inputs_ok)
 
 
 def _qdate(text: str) -> QDate:
@@ -53,6 +54,8 @@ class LocationDialog(ResizableDialog):
         lay.addWidget(bb)
 
     def _ok(self) -> None:
+        if not inputs_ok(self):
+            return
         if not (19 <= self.lat.value() <= 34 and 9 <= self.lon.value() <= 26):
             QMessageBox.warning(self, self.windowTitle(), tr("err_coords"))
             return
@@ -87,9 +90,10 @@ class HistoryDialog(ResizableDialog):
         row = QHBoxLayout()
         self.b_loc = QPushButton(tr("btn_add_location"))
         self.b_loc.clicked.connect(self._add_location)
-        self.b_loc.setEnabled(fac is not None and bool(fac.sources) and window.can("edit"))
+        allow(self.b_loc, window.why_not("edit") or (tr("zoom_none") if fac is None else
+                                                     "" if fac.sources else tr("no_sources")))
         b_csv = QPushButton(tr("btn_ov_csv"))
-        b_csv.setEnabled(window.can("export"))
+        allow(b_csv, window.why_not("export"))
         b_csv.clicked.connect(self._export)
         row.addWidget(self.b_loc)
         row.addWidget(b_csv)
@@ -167,7 +171,7 @@ class InspectionDialog(ResizableDialog):
         self.list_title = heading_label("")
         self.b_new = QPushButton(tr("insp_new"))
         self.b_new.setAutoDefault(False)
-        self.b_new.clicked.connect(self._clear)
+        self.b_new.clicked.connect(self._new)
         row.addWidget(self.list_title)
         row.addStretch()
         row.addWidget(self.b_new)
@@ -176,15 +180,16 @@ class InspectionDialog(ResizableDialog):
         self.table.setMinimumHeight(scaled(116))
         self.table.itemSelectionChanged.connect(self._load_selected)
         box.addWidget(self.table)
+        self.empty = muted_label(tr("insp_never"))
+        box.addWidget(self.empty)
         column.addWidget(card, 2)
 
-        card, box = form_card()
+        self.form, box = form_card()
         box.setSpacing(9)
         self.form_title = heading_label(tr("insp_new"))
         box.addWidget(self.form_title)
-        self.date = QDateEdit(QDate.currentDate())
-        self.date.setCalendarPopup(True)
-        set_date_format(self.date)
+        self.date = DateField(QDate.currentDate())
+        self.date.setMaximumDateTime(QDateTime(QDate.currentDate(), QTime(23, 59)))
         self.date.dateChanged.connect(lambda d: setattr(self.editor, "default_due", d.addMonths(3)))
         self.inspector = QLineEdit(window.session.user.display)
         self.security = QComboBox()
@@ -202,9 +207,9 @@ class InspectionDialog(ResizableDialog):
                                    (Field(tr("insp_security"), self.security), 5)],
                                   [(Field(tr("insp_findings"), self.findings), 7),
                                    (Field("", self.apply_security), 5)]], 12))
-        self.editor = ActionsEditor(window.can("edit"))
+        self.editor = ActionsEditor(window.can("edit"), window.can("verify"))
         box.addWidget(self.editor, 1)
-        column.addWidget(card, 3)
+        column.addWidget(self.form, 3)
 
         row = QHBoxLayout()
         self.b_save = QPushButton(tr("insp_save"))
@@ -215,14 +220,21 @@ class InspectionDialog(ResizableDialog):
         for b in (self.b_save, self.b_del):
             b.setAutoDefault(False)
             row.addWidget(b)
-        row.addStretch()
+        self.done_note = muted_label()  # what was just saved or deleted
+        row.addWidget(self.done_note, 1)
         row.addWidget(close_button(self))
         lay.addLayout(row)
-        self._show_mode()
+        if not window.can("edit"):  # to read only: nothing here looks like a field to fill in
+            for w in (self.b_new, self.b_save, self.b_del, self.apply_security):
+                w.hide()
+            for w in (self.date, self.inspector, self.security, self.findings):
+                w.setEnabled(False)
         self._fill()
-        target = next((r for r, i in enumerate(self.rows) if i["id"] == select), None)
-        if target is not None:
-            self.table.setCurrentCell(target, 0)
+        self._clear()
+        if select is None and not window.can("edit") and self.rows:
+            select = self.rows[0]["id"]
+        if any(i["id"] == select for i in self.rows):
+            self._load(select)
 
     def _fill(self) -> None:
         from .actions_dialogs import summary
@@ -238,39 +250,87 @@ class InspectionDialog(ResizableDialog):
             for c, v in enumerate(vals):
                 self.table.setItem(r, c, QTableWidgetItem(str(v)))
         self.table.blockSignals(False)
+        self.table.setVisible(bool(self.rows))
+        self.empty.setHidden(bool(self.rows))
+        self.form.setVisible(bool(self.rows) or self.window.can("edit"))
         self.list_title.setText(tr("insp_past") + (f" ({len(self.rows)})" if self.rows else ""))
 
     def _show_mode(self) -> None:
         """Say which inspection the form holds: a new one, or the one selected above."""
-        can = self.window.can("edit")
-        for b in (self.b_new, self.b_save):
-            b.setEnabled(can)
-        self.b_del.setEnabled(can and self.editing is not None)
+        allow(self.b_del, tr("insp_delete_none") if self.editing is None else "")
         self.form_title.setText(tr("insp_new") if self.editing is None else
                                 ltr_dates(tr("insp_edit", d=self.date.date().toString("yyyy-MM-dd"))))
 
+    def _new(self) -> None:
+        if self._settled():
+            self.done_note.clear()
+            self._clear()
+
     def _clear(self) -> None:
+        """An empty form for a new inspection by this user, at the facility as it is now."""
         self.editing = None
-        self.table.clearSelection()
+        self._select(None)
         self.date.setDate(QDate.currentDate())
+        self.inspector.setText(self.window.session.user.display)
+        self.security.setCurrentIndex(max(0, self.security.findData(self.fac.security)))
         self.findings.clear()
         self.editor.set_actions([])
         self._show_mode()
+        self._start = self._state()
+
+    def _state(self) -> tuple:
+        return (self.date.text(), self.inspector.text(), self.security.currentData(),
+                self.findings.toPlainText(), self.editor.state())
+
+    def _settled(self) -> bool:
+        """True when the form may hold something else: nothing was typed in it, or it was saved or
+        given up.  False: the user goes back to it."""
+        if self._state() == self._start or not self.window.can("edit"):
+            return True
+        choice = ask_unsaved(self, self.windowTitle(), tr("insp_unsaved"))
+        return self._save() if choice == "save" else choice == "discard"
+
+    def done(self, result: int) -> None:
+        """Closing in any way (button, Esc, the X of the window) keeps typed text safe."""
+        if self._settled():
+            super().done(result)
+
+    def _select(self, iid: int | None) -> None:
+        """Mark the row of an inspection without loading it."""
+        with QSignalBlocker(self.table):
+            r = next((r for r, i in enumerate(self.rows) if i["id"] == iid), -1)
+            self.table.clearSelection()
+            self.table.setCurrentCell(r, 0 if r >= 0 else -1)
 
     def _load_selected(self) -> None:
         rows = self.table.selectionModel().selectedRows()
-        if not rows:
+        wanted = self.rows[rows[0].row()]["id"] if rows else self.editing
+        if wanted == self.editing:
             return
-        i = self.rows[rows[0].row()]
-        self.editing = i["id"]
+        if self._settled():
+            self.done_note.clear()
+            self._load(wanted)
+        else:
+            self._select(self.editing)
+
+    def _load(self, iid: int) -> None:
+        i = next(i for i in self.rows if i["id"] == iid)
+        self.editing = iid
+        self._select(iid)
         self.date.setDate(_qdate(i["date"]))
         self.inspector.setText(i["inspector"])
         self.security.setCurrentIndex(max(0, self.security.findData(i["security_found"])))
         self.findings.setPlainText(i["findings"])
         self.editor.set_actions(self.window.db.actions(inspection_id=i["id"]))
         self._show_mode()
+        self._start = self._state()
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
+        if not inputs_ok(self):
+            return False
+        if why := self.editor.problem():
+            QMessageBox.warning(self, self.windowTitle(), why)
+            return False
         rec = {"id": self.editing, "facility_id": self.fac.id, "facility": self.fac.name,
                "date": self.date.date().toString("yyyy-MM-dd"), "inspector": self.inspector.text().strip(),
                "security_found": self.security.currentData(), "findings": self.findings.toPlainText().strip()}
@@ -282,11 +342,23 @@ class InspectionDialog(ResizableDialog):
             self.changed_facility = True
         self._fill()
         self._clear()
+        self.done_note.setText(ltr_dates(tr("insp_saved", d=rec["date"])))
+        return True
 
     def _delete(self) -> None:
         if self.editing is None:
             return
-        if QMessageBox.question(self, self.windowTitle(), tr("insp_confirm_delete")) == QMessageBox.Yes:
+        i = next(i for i in self.rows if i["id"] == self.editing)
+        actions = self.window.db.actions(inspection_id=self.editing)
+        if any(a["status"] == "verified" for a in actions) and not self.window.can("verify"):
+            QMessageBox.information(self, self.windowTitle(), tr("insp_delete_denied"))
+            return
+        ask = tr("insp_confirm_delete", d=i["date"])
+        if actions:
+            ask += "\n" + tr("insp_confirm_actions", n=counted(len(actions), "action"))
+        if QMessageBox.question(self, self.windowTitle(), ltr_dates(ask), QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) == QMessageBox.Yes:
             self.window.db.delete_inspection(self.editing, self.fac.name)
             self._fill()
             self._clear()
+            self.done_note.setText(ltr_dates(tr("insp_deleted", d=i["date"])))

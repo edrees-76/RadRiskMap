@@ -3,7 +3,15 @@ from datetime import date
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QAbstractSpinBox, QLabel, QLineEdit, QScrollArea, QTabWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QScrollArea,
+    QTabWidget,
+)
 from test_gui_smoke import window  # noqa: F401  (fixture)
 
 from radriskmap.core.model import Facility, Source
@@ -74,10 +82,31 @@ def test_facility_form_assesses_while_typing(lang, window, facility, qtbot):  # 
         if spin.property("plain"):
             assert spin.lineEdit().width() > 20
     for column in (1, 3):  # activity and reference date: no digit is cut at the edge of the cell
-        edit = dlg.table.cellWidget(0, column).lineEdit()
+        cell = dlg.table.cellWidget(0, column)
+        edit = cell.lineEdit() if column == 1 else cell
         margins = edit.textMargins()
         room = edit.width() - margins.left() - margins.right() - 8
         assert room >= edit.fontMetrics().horizontalAdvance(edit.text())
+
+
+def test_a_radionuclide_typed_after_a_click_replaces_the_one_there(window, facility, qtbot):  # noqa: F811
+    from radriskmap.gui.facility_dialog import FacilityDialog
+    facility.sources = [Source("Co-60", 1.0), Source("Cs-137", 1.0)]
+    dlg = FacilityDialog(facility, window.cfg, window)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg.activateWindow()
+    qtbot.waitUntil(dlg.isActiveWindow)
+    first, second = (dlg.table.item(r, 8) for r in (0, 1))
+    was = second.text()
+    box = dlg.table.cellWidget(0, 0)
+    QTest.mouseClick(box.lineEdit(), Qt.LeftButton)
+    qtbot.keyClicks(box.lineEdit(), "ir-1")
+    assert (first.text(), second.text()) == ("—", was)  # each row shows its own figure while a name is typed
+    qtbot.keyClicks(box.lineEdit(), "92")
+    dlg.name.setFocus()
+    assert dlg._sources()[0].nuclide == "Ir-192"
+    assert first.text() not in ("—", was)
 
 
 def test_settings_keep_their_values_and_scroll_only_the_long_tab(lang, window, qtbot):  # noqa: F811
@@ -116,3 +145,65 @@ def test_dates_keep_their_order_in_arabic(window, facility, qtbot):  # noqa: F81
         assert date.today().isoformat() in cell and not cell[0].isdigit()  # led by a direction mark
     finally:
         i18n.set_language("en")
+
+
+@pytest.fixture
+def said(monkeypatch):
+    """The messages shown, and the answer given to a question."""
+    class Said(list):
+        answer = QMessageBox.No
+    out = Said()
+    for name in ("question", "information", "warning"):
+        monkeypatch.setattr(QMessageBox, name, lambda parent, title, text, *more: (out.append(text), out.answer)[1])
+    return out
+
+
+def test_a_new_facility_has_no_place_until_one_is_given(lang, window, said, qtbot):  # noqa: F811
+    from radriskmap import geo
+    from radriskmap.gui.facility_dialog import FacilityDialog
+    dlg = FacilityDialog(None, window.cfg, window)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg.name.setText("Fictional")
+    assert dlg.lat.text().strip() == "" and dlg.city.currentText() == ""
+    dlg._accept()
+    assert said == [i18n.tr("fd_no_place")] and dlg.isVisible()
+    for field, text in ((dlg.lat, "32,37"), (dlg.lon, "15.09")):
+        field.setFocus()
+        field.selectAll()
+        QTest.keyClicks(field, text)
+    assert (dlg.lat.value(), dlg.lon.value()) == (32.37, 15.09)
+    assert dlg.city.currentText() == geo.nearest_city(32.37, 15.09, lang)
+    dlg.city.lineEdit().textEdited.emit("")  # written by hand: it no longer follows the place
+    dlg.city.setCurrentText("")
+    dlg.lat.setValue(32.8)
+    assert dlg.city.currentText() == ""
+    dlg._accept()
+    assert said[1:] == [i18n.tr("fd_no_city")] and dlg.isVisible()
+    said.answer = QMessageBox.Yes
+    dlg._accept()
+    assert dlg.result_facility.city == "" and not dlg.isVisible()
+
+
+def test_a_registered_source_is_named_before_it_is_removed(lang, window, said, qtbot):  # noqa: F811
+    from radriskmap.gui.facility_dialog import FacilityDialog
+    fac = window.db.save(Facility("Fictional", 32.4, 15.1, sources=[Source("Co-60", 5, serial="SN-1"),
+                                                                    Source("Ir-192", 5, serial="SN-2")]))
+    dlg = FacilityDialog(fac, window.cfg, window)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    dlg.table.clearSelection()
+    dlg.table.setCurrentCell(-1, -1)
+    dlg._remove_row()  # no row was chosen: the last one is not taken for it
+    assert dlg.table.rowCount() == 2 and said == [i18n.tr("fd_pick_source")]
+    dlg.table.setCurrentCell(0, 0)
+    dlg._remove_row()
+    assert dlg.table.rowCount() == 2 and "Co-60 SN-1" in said[-1] and "SN-2" not in said[-1]
+    said.answer = QMessageBox.Yes
+    dlg._remove_row()
+    assert [s.serial for s in dlg._sources()] == ["SN-2"]
+    dlg._add_row(Source("Cs-137", 1))
+    asked = len(said)
+    dlg.table.setCurrentCell(1, 0)
+    dlg._remove_row()  # added by mistake a moment ago: nothing to ask
+    assert [s.serial for s in dlg._sources()] == ["SN-2"] and len(said) == asked

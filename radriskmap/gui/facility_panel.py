@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import risk_gauge, theme
-from .i18n import enum, fmt_ad, is_rtl, level, tr
+from .i18n import enum, fmt_ad, is_rtl, isolated, level, tr
 
 PLACE_ROLE = Qt.ItemDataRole.UserRole + 50
 FIGURE_ROLE = Qt.ItemDataRole.UserRole + 51
@@ -89,14 +89,14 @@ class FacilityRowDelegate(QStyledItemDelegate):
         painter.drawText(
             QRectF(text_x, second, width, fs.height()),
             int(near | fixed),
-            fs.elidedText(place, elide, int(width)),
+            isolated(fs.elidedText(place, elide, int(width))),
         )
         painter.setFont(name_font)
         painter.setPen(theme.color("text"))
         painter.drawText(
             QRectF(text_x, top, width, fm.height()),
             int(near | fixed),
-            fm.elidedText(text, elide, int(width)),
+            isolated(fm.elidedText(text, elide, int(width))),  # the "…" where the name stops
         )
         painter.fillRect(
             QRectF(rect.left(), rect.bottom() - 1, rect.width(), 1), theme.color("line")

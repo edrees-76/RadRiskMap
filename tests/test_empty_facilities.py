@@ -53,8 +53,9 @@ def test_report_separates_empty_facilities_from_rankings(lang, monkeypatch):
     monkeypatch.setattr(report, "population_within", lambda *a: 0)
     try:
         empty, occupied = facilities()
-        text = report.build_html([(empty, assess(empty)), (occupied, assess(occupied))], RiskConfig(), "fictional.rrm")
-        ranked_section = text.split("<h2>2.", 1)[1].split("<h2>3.", 1)[0]
+        rep = report.Report([(empty, assess(empty)), (occupied, assess(occupied))], RiskConfig())
+        text = "".join(report.parts(rep))
+        ranked_section = text.split(">2. ", 1)[1].split(">3. ", 1)[0]
         assert empty.name not in ranked_section and occupied.name in ranked_section
         assert empty.name in text and tr("empty_unranked") in text
     finally:

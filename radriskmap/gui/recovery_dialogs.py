@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLabel, QMes
 from .. import secure
 from ..secure import AuthError, FileFormatError, SecureStore
 from . import theme
-from .auth_dialogs import MAX_ATTEMPTS, Session, password_error, reauthenticate
+from .auth_dialogs import MAX_ATTEMPTS, Session, delayed_text, password_error, reauthenticate
 from .forms import ErrorLabel, Field, field_grid, form_layout
 from .i18n import tr
 from .pages import scaled
@@ -67,10 +67,14 @@ class RecoveryQuestionDialog(QDialog):
         if self.session.read_only:   # nothing would reach the file
             self.error.setText(tr("err_password_read_only"))
             return False
+        if not self.old.text():
+            self.error.setText(tr("err_no_password"))
+            self.old.setFocus()
+            return False
         try:
             reauthenticate(self.session, self.old.text())
         except secure.LoginDelayedError as e:
-            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            self.error.setText(delayed_text(e))
         except (OSError, secure.ConcurrentModificationError) as e:
             self.error.setText(tr("err_login_state", err=e))
         except (AuthError, FileFormatError):
@@ -143,6 +147,10 @@ class RecoverDialog(QDialog):
         if self.pw1.text() != self.pw2.text():
             self.error.setText(tr("err_mismatch"))
             return
+        if not self.answer.text().strip():  # nothing was tried: not a failed attempt
+            self.error.setText(tr("err_no_answer"))
+            self.answer.setFocus()
+            return
         try:   # before the answer is tried, so a rejected password never costs an attempt
             secure.check_password(self.pw1.text(), self.username)
         except ValueError as e:
@@ -151,7 +159,7 @@ class RecoverDialog(QDialog):
         try:
             self.result_session = self.store.recover(self.username, self.answer.text())
         except secure.LoginDelayedError as e:
-            self.error.setText(tr("err_login_delayed", seconds=e.seconds))
+            self.error.setText(delayed_text(e))
         except secure.LoginStateError as e:
             self.error.setText(tr("err_login_state", err=e))
         except AuthError:

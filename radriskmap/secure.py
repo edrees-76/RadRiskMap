@@ -156,7 +156,17 @@ class User:
 
 
 PERMISSIONS = {
-    "admin": {"view", "report", "edit", "import", "export", "users", "audit", "close_incident"},
+    "admin": {
+        "view",
+        "report",
+        "edit",
+        "import",
+        "export",
+        "users",
+        "audit",
+        "close_incident",
+        "verify",  # a corrective action seen done by the inspector
+    },
     "analyst": {"view", "report", "edit", "import", "export"},
     "viewer": {"view", "report"},
 }

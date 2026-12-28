@@ -188,6 +188,7 @@ def style_sheet() -> str:
     return """
 QMainWindow, QDialog {{ background: {bg}; }}
 QToolTip {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 6px; padding: 4px 8px; }}
+QLabel#MapHint {{ background: {primary}; color: {on_primary}; border-radius: 8px; padding: 8px 16px; font-weight: 600; }}
 QPushButton {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 6px;
               padding: 5px 14px; min-height: 18px; }}
 QPushButton:hover {{ border-color: {text2}; background: {surface2}; }}
@@ -197,6 +198,7 @@ QPushButton:focus {{ border-color: {primary}; }}
 QDialogButtonBox QPushButton:default {{ background: {primary}; color: {on_primary}; border-color: {primary}; font-weight: 600; }}
 QDialogButtonBox QPushButton:default:hover {{ background: {primary_hover}; }}
 QDialogButtonBox QPushButton:default:focus {{ border-color: {text}; }}
+QDialogButtonBox QPushButton:default:disabled {{ background: {surface2}; color: {text2}; border-color: {line}; }}
 QPushButton:disabled {{ color: {text2}; background: {surface2}; border-color: {line}; }}
 QPushButton:flat {{ border: none; background: transparent; }}
 QPushButton:flat:hover {{ background: {sel}; }}
@@ -209,7 +211,7 @@ QComboBox, QAbstractSpinBox {{ background: {surface}; color: {text}; border: 1px
     padding: 4px 8px; min-height: 18px; selection-background-color: {primary}; selection-color: {on_primary}; }}
 QComboBox:hover, QAbstractSpinBox:hover {{ border-color: {text2}; }}
 QComboBox:focus, QComboBox:on, QAbstractSpinBox:focus {{ border-color: {primary}; }}
-QComboBox:disabled, QAbstractSpinBox:disabled {{ color: {text2}; background: {surface2}; }}
+QComboBox:disabled, QAbstractSpinBox:disabled, QLineEdit:disabled {{ color: {text2}; background: {surface2}; }}
 QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow {{
     image: url("{assets}/chevron_down.png"); width: 12px; height: 12px; }}
@@ -253,7 +255,8 @@ QGroupBox {{ background: {surface}; border: 1px solid {line}; border-radius: 10p
 QGroupBox::title {{ subcontrol-origin: border; subcontrol-position: top left; padding: 10px 15px 0 15px; color: {text}; }}
 QMenuBar {{ background: {surface}; color: {text}; border-bottom: 1px solid {line}; }}
 QMenuBar::item:selected {{ background: {sel}; border-radius: 4px; }}
-QMenu {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 8px; padding: 4px; }}
+QMenu {{ background: {surface}; color: {text}; border: 1px solid {line}; border-radius: 8px; padding: 4px;
+         menu-scrollable: 1; }}
 QMenu::item {{ padding: 6px 22px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {sel}; color: {text}; }}
 QMenu::item:disabled {{ color: {text2}; }}
@@ -281,14 +284,17 @@ QStatusBar QLabel {{ color: {text2}; }}
 #FacilityList {{ border: none; border-top: 1px solid {line}; border-radius: 0; }}
 #Plain, #EntryTable {{ border: none; border-radius: 0; }}
 #EntryTable::item {{ border-bottom: 1px solid {line}; padding: 0 2px; }}
-#EntryTable QComboBox, #EntryTable QAbstractSpinBox, #EntryTable QLineEdit {{ background: transparent;
-    border: 1px solid transparent; border-radius: 6px; padding: 1px 4px; margin: 4px 1px; }}
+#EntryTable QComboBox, #EntryTable QAbstractSpinBox, #EntryTable QLineEdit, #EntryTable QPlainTextEdit {{
+    background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 1px 4px; margin: 4px 1px; }}
+#EntryTable QPlainTextEdit {{ padding: 1px 0; }}
 #EntryTable QComboBox QLineEdit, #EntryTable QAbstractSpinBox QLineEdit {{ border: none; margin: 0; padding: 0; }}
-#EntryTable QComboBox:hover, #EntryTable QAbstractSpinBox:hover, #EntryTable QLineEdit:hover {{ border-color: {line};
-    background: {surface}; }}
-#EntryTable QComboBox:focus, #EntryTable QAbstractSpinBox:focus, #EntryTable QLineEdit:focus {{
-    border-color: {primary}; background: {surface}; }}
+#EntryTable QComboBox:hover, #EntryTable QAbstractSpinBox:hover, #EntryTable QLineEdit:hover,
+#EntryTable QPlainTextEdit:hover {{ border-color: {line}; background: {surface}; }}
+#EntryTable QComboBox:focus, #EntryTable QAbstractSpinBox:focus, #EntryTable QLineEdit:focus,
+#EntryTable QPlainTextEdit:focus {{ border-color: {primary}; background: {surface}; }}
 #EntryTable QComboBox QLineEdit:focus, #EntryTable QAbstractSpinBox QLineEdit:focus {{ border: none; }}
+QLineEdit[wrong="true"], #EntryTable QLineEdit[wrong="true"],
+QAbstractSpinBox[wrong="true"], #EntryTable QAbstractSpinBox[wrong="true"] {{ border: 1px solid {danger}; }}
 #FormTabs::pane {{ border: none; border-top: 1px solid {line}; border-radius: 0; background: transparent; top: -1px; }}
 #FormScroll, #FormScroll > QWidget > QWidget {{ background: transparent; }}
 #Plain QHeaderView, #EntryTable QHeaderView {{ background: {surface}; border: none; }}

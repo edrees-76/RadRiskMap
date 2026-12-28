@@ -10,10 +10,10 @@ from .. import register_import as ri
 from ..core.nuclides import UNITS
 from ..excel_io import COLUMNS
 from . import theme
-from .forms import FormScroll, entry_table, form_card, form_layout
-from .i18n import language, tr
+from .forms import entry_table, form_card, form_layout
+from .i18n import counted, isolated, language, tr
 from .pages import muted_label, scaled
-from .widgets import ResizableDialog
+from .widgets import ResizableDialog, allow
 
 _LABELS = {k: (en, ar) for k, en, ar, _ in COLUMNS}
 
@@ -76,13 +76,11 @@ class RegisterImportDialog(ResizableDialog):
         self.preview.setWordWrap(True)
         self.preview.setStyleSheet(f"background:{theme.css('note_bg')};border:1px solid {theme.css('note_border')};"
                                    "border-radius:6px;padding:8px;")
-        notes = FormScroll(self.preview)  # many remarks scroll here instead of squeezing the matching
-        notes.setMaximumHeight(scaled(118))
-        lay.addWidget(notes)
+        lay.addWidget(self.preview)
 
         self.bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.bb.button(QDialogButtonBox.Ok).setText(tr("btn_reg_import"))
-        self.bb.button(QDialogButtonBox.Ok).setEnabled(False)
+        allow(self.bb.button(QDialogButtonBox.Ok), tr("reg_no_file"))
         self.bb.accepted.connect(self._accept)
         self.bb.rejected.connect(self.reject)
         lay.addWidget(self.bb)
@@ -104,7 +102,7 @@ class RegisterImportDialog(ResizableDialog):
             QMessageBox.warning(self, self.windowTitle(), tr("xlsx_err_empty"))
             return False
         self.path, self.table_data = path, t
-        self.file_label.setText(tr("reg_file", name=path.name, rows=len(t.rows), row=t.header_row))
+        self.file_label.setText(tr("reg_file", name=isolated(path.name), rows=counted(len(t.rows), "row"), row=t.header_row))
         m = ri.guess_mapping(t.headers)
         for f, cb in self.combos.items():
             cb.blockSignals(True)
@@ -153,10 +151,9 @@ class RegisterImportDialog(ResizableDialog):
             res = self.result
             self.preview.setText(tr("reg_preview", rows=res.rows, facs=len(res.facilities),
                                     srcs=res.n_sources, approx=res.approximate,
-                                    errors=len({r for r, _ in res.errors}))
-                                 + "\n" + "\n".join(res.review_lines()))
+                                    errors=len({r for r, _ in res.errors})))  # the next window shows them
             ok = bool(res.facilities)
-        self.bb.button(QDialogButtonBox.Ok).setEnabled(ok)
+        allow(self.bb.button(QDialogButtonBox.Ok), "" if ok else self.preview.text().split("\n")[0])
 
     def _accept(self) -> None:
         if self.result is not None:

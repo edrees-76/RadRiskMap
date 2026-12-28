@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QSizePoli
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import geo
-from ..core.model import is_ranked
+from ..core.model import held, is_ranked
 from ..core.risk import LEVEL_COLORS, LEVELS
 from ..data_quality import summarize
 from . import risk_gauge, theme
@@ -344,7 +344,7 @@ class Dashboard(QWidget):
         for lv, n in counts.items():
             self.level_values[lv].setText(str(n))
         self.total.setText(tr("home_total", n=len(items)))
-        srcs = [s for f, _ in items for s in f.sources]
+        srcs = [s for f, _ in items for s in held(f.sources)]  # as in the report and the review
         for key, n in (("facilities", len(items)), ("sources", len(srcs)),
                        ("cat12", sum(1 for s in srcs if category_for(source_ad(s)) <= 2)),
                        ("disused", sum(1 for s in srcs if s.status == "disused")),

@@ -82,6 +82,7 @@ def plain_table(titles: Sequence[str], stretch: int) -> QTableWidget:
     header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
     header.setHighlightSections(False)
     header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setResizeContentsPrecision(100)  # rows measured for the width; Qt takes 1000, which is slow
     header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
     rows = table.verticalHeader()
     rows.hide()
@@ -204,9 +205,11 @@ class Page(QWidget):
         self.win = window
         self._fresh = True  # just filled by its own constructor
         self.table: QTableWidget | None = None
-        self.optional: tuple[
-            int, ...
-        ] = ()  # columns left out of a narrow table (the side card has them)
+        # columns left out of a narrow table (the side card has them)
+        self.optional: tuple[int, ...] = ()
+        # columns that take at most this share of the table; the stretched column gets the rest
+        self.shares: dict[int, float] = {}
+        self._widths: dict[int, int] = {}
         self.setObjectName("Page")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         lay = QVBoxLayout(self)
@@ -240,6 +243,20 @@ class Page(QWidget):
             narrow = self.width() < scaled(1130)
             for c in self.optional:
                 self.table.setColumnHidden(c, narrow)
+        self._share_width()
+
+    def fit_columns(self) -> None:
+        """Call after filling the table, for the columns in ``self.shares``."""
+        header = self.table.horizontalHeader()
+        for c in self.shares:
+            header.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
+            self._widths[c] = max(self.table.sizeHintForColumn(c), header.sectionSizeHint(c))
+        self._share_width()
+
+    def _share_width(self) -> None:
+        for c, wanted in self._widths.items():
+            most = max(scaled(90), round(self.table.viewport().width() * self.shares[c]))
+            self.table.setColumnWidth(c, min(wanted, most))
 
     def show_empty(self) -> None:
         """Call after filling the table."""

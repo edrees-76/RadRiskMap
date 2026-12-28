@@ -1,39 +1,55 @@
-"""Farmer curve (likelihood vs consequence, log-log) with every facility plotted."""
+"""Farmer curve (likelihood vs consequence, log-log) with every facility plotted.
+
+Every facility stands at one of the 25 places given by its L and its C.  A few facilities at the same
+place are drawn side by side; more of them become one bubble with their number."""
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QMenu, QWidget
 
 from ..core.model import Facility, is_ranked
 from ..core.risk import LEVEL_COLORS, FacilityRisk, RiskConfig
 from . import theme
-from .i18n import tr
+from .i18n import counted, tr
 
 X_DEC = (0, 5)    # severity 10^0 .. 10^5
 Y_DEC = (-6, 0)   # frequency 10^-6 .. 10^0 per year
 NUDGE = 10 ** 0.25
-SUPS =str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+SUPS = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+CROWD = 6  # more facilities than this at one place: a bubble with their number
+
+
+class Spot(NamedTuple):
+    """Something to click on: one facility, or a bubble that stands for several."""
+
+    centre: QPointF
+    radius: float
+    facilities: list[tuple[Facility, FacilityRisk]]
 
 
 class FarmerChart(QWidget):
     facilityClicked = Signal(int)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, numbers: bool = False):
+        """``numbers``: a bubble at every place, for paper, where nothing can be clicked."""
         super().__init__(parent)
+        self._crowd = 0 if numbers else CROWD
+        self.menu: QMenu | None = None  # the names behind the bubble that was clicked
         self.setMinimumSize(420, 320)
         self.setMouseTracking(True)
         self.cfg = RiskConfig()
         self._items: list[tuple[Facility, FacilityRisk]] = []
         self._selected: int | None = None
         self._bg: QImage | None = None
-        self._pts: list[tuple[QPointF, int]] = []
+        self._spots: list[Spot] = []
 
     def set_data(self, items, cfg: RiskConfig) -> None:
         self._items, self.cfg, self._bg = [item for item in items if is_ranked(item[0])], cfg, None
-        self._pts = []
+        self._spots = []
         self.update()
 
     def select(self, facility_id: int | None) -> None:
@@ -113,47 +129,77 @@ class FarmerChart(QWidget):
         if not self._items:
             p.drawText(r, Qt.AlignCenter, tr("farmer_empty"))
             return
-        # facilities sharing the same (L, C) cell are fanned out around it
+        self._spots = self._places(r)
+        for spot in self._spots:
+            self._draw_spot(p, r, spot)
+
+    def _places(self, r: QRectF) -> list[Spot]:
+        """What is drawn: facilities with the same L and C stand around the same point."""
         cells: dict[tuple[int, int], list] = {}
         for fac, risk in self._items:
             cells.setdefault((risk.likelihood, risk.consequence), []).append((fac, risk))
-        self._pts = []
+        most = 0.4 * min(r.width() / (X_DEC[1] - X_DEC[0]), r.height() / (Y_DEC[1] - Y_DEC[0]))
+        spots = []
         for group in cells.values():
-            for i, (fac, risk) in enumerate(group):
-                # +1/4 decade on each axis puts the point inside its band, not on the line
-                c = self._to_px(r, risk.severity * NUDGE, risk.frequency * NUDGE)
-                if len(group) > 1:
-                    a = 2 * math.pi * i / len(group)
-                    c = QPointF(c.x() + 11 * math.cos(a), c.y() + 11 * math.sin(a))
-                sel = fac.id == self._selected
-                p.setPen(QPen(theme.color("marker_sel") if sel else theme.color("chart_point_pen"), 2.5 if sel else 1))
-                p.setBrush(QColor(LEVEL_COLORS[risk.level]))
-                rad = 8 if sel else 6
-                p.drawEllipse(c, rad, rad)
-                self._pts.append((c, fac.id))
-                if sel:
-                    # beside the point, on the side with room (AlignAbsolute: not mirrored in Arabic)
-                    fits = c.x() + 270 < r.right()
-                    box = QRectF(c.x() + 10 if fits else c.x() - 270, c.y() - 26, 260, 22)
-                    p.drawText(box, (Qt.AlignLeft if fits else Qt.AlignRight) | Qt.AlignVCenter | Qt.AlignAbsolute,
-                               fac.name)
+            # +1/4 decade on each axis puts the point inside its band, not on the line
+            c = self._to_px(r, group[0][1].severity * NUDGE, group[0][1].frequency * NUDGE)
+            if len(group) > self._crowd:
+                spots.append(Spot(c, max(11.0, min(most, 32.0, 10 + 2 * math.sqrt(len(group)))), group))
+                continue
+            for i, item in enumerate(group):
+                a, away = 2 * math.pi * i / len(group), 11 if len(group) > 1 else 0
+                spots.append(Spot(QPointF(c.x() + away * math.cos(a), c.y() + away * math.sin(a)), 6.0, [item]))
+        return spots
 
-    def _hit(self, pos) -> int | None:
-        for c, fid in reversed(self._pts):
-            if (c.x() - pos.x()) ** 2 + (c.y() - pos.y()) ** 2 <= 81:
-                return fid
+    def _draw_spot(self, p: QPainter, r: QRectF, spot: Spot) -> None:
+        chosen = next((f for f, _ in spot.facilities if f.id == self._selected), None)
+        c, radius = spot.centre, spot.radius + (2 if chosen else 0)
+        p.setPen(QPen(theme.color("marker_sel") if chosen else theme.color("chart_point_pen"), 2.5 if chosen else 1))
+        name = spot.facilities[0][1].level
+        p.setBrush(QColor(LEVEL_COLORS[name]))
+        p.drawEllipse(c, radius, radius)
+        if len(spot.facilities) > max(1, self._crowd) or self._crowd == 0:
+            p.save()
+            font = p.font()
+            font.setBold(True)
+            p.setFont(font)
+            p.setPen(QColor("white" if name == "very_high" else "#111111"))
+            p.drawText(QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius), Qt.AlignCenter,
+                       str(len(spot.facilities)))
+            p.restore()
+        if chosen:
+            # beside the point, on the side with room (AlignAbsolute: not mirrored in Arabic)
+            fits = c.x() + radius + 265 < r.right()
+            box = QRectF(c.x() + radius + 3 if fits else c.x() - radius - 263, c.y() - radius - 19, 260, 22)
+            p.drawText(box, (Qt.AlignLeft if fits else Qt.AlignRight) | Qt.AlignVCenter | Qt.AlignAbsolute, chosen.name)
+
+    # --------------------------------------------------------------- mouse
+    def _hit(self, pos) -> Spot | None:
+        for spot in reversed(self._spots):
+            if math.hypot(spot.centre.x() - pos.x(), spot.centre.y() - pos.y()) <= spot.radius + 3:
+                return spot
         return None
 
     def mousePressEvent(self, ev):  # noqa: N802
-        fid = self._hit(ev.position())
-        if fid is not None:
-            self.facilityClicked.emit(fid)
+        spot = self._hit(ev.position())
+        if spot is None:
+            return
+        if len(spot.facilities) == 1:
+            self.facilityClicked.emit(spot.facilities[0][0].id)
+            return
+        self.menu = QMenu(self)
+        for fac, _ in sorted(spot.facilities, key=lambda item: -item[1].aggregate_ad):
+            self.menu.addAction(fac.name.replace("&", "&&"), lambda fid=fac.id: self.facilityClicked.emit(fid))
+        self.menu.popup(ev.globalPosition().toPoint())
 
     def mouseMoveEvent(self, ev):  # noqa: N802
-        fid = self._hit(ev.position())
-        self.setCursor(Qt.PointingHandCursor if fid is not None else Qt.ArrowCursor)
-        if fid is not None:
-            fac = next(f for f, _ in self._items if f.id == fid)
-            self.setToolTip(fac.name)
-        else:
+        spot = self._hit(ev.position())
+        self.setCursor(Qt.PointingHandCursor if spot else Qt.ArrowCursor)
+        if spot is None:
             self.setToolTip("")
+        elif len(spot.facilities) == 1:
+            self.setToolTip(spot.facilities[0][0].name)
+        else:
+            risk = spot.facilities[0][1]
+            self.setToolTip(tr("farmer_spot", n=counted(len(spot.facilities), "facility"), l=risk.likelihood,
+                               c=risk.consequence))
