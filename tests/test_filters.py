@@ -203,11 +203,18 @@ def test_the_plan_stays_in_view_when_the_map_is_drawn_before_it_has_its_size(win
     view.repaint()
     view.resize(wide, view.height())
     assert seen(view, small.id) and seen(view, near.id)
-    # a view that the user has moved is left alone
-    view._zoom_step(2.0, view.viewport().rect().center().toPointF())
+    # one facility: its scale is kept, and it stays in the middle
+    view.zoom_to(small)
+    view.repaint()
     scale = view.transform().m11()
     view.resize(wide // 2, view.height())
-    assert view.transform().m11() == pytest.approx(scale)
+    off = view.mapFromScene(view._markers[small.id].pos()) - view.viewport().rect().center()
+    assert view.transform().m11() == scale and abs(off.x()) < 3 and abs(off.y()) < 3
+    # a view that the user has moved is left alone
+    view._zoom_step(2.0, view.viewport().rect().center().toPointF())
+    place, scale = view._view_key()[1:], view.transform().m11()
+    view.resize(wide, view.height())
+    assert view.transform().m11() == scale and view._view_key()[1:] == place
 
 
 def test_the_reasons_follow_the_four_steps(window, three):  # noqa: F811
