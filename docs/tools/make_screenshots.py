@@ -2,6 +2,7 @@
 
     python docs/tools/make_screenshots.py [ar|en ...]            # the pictures
     python docs/tools/make_screenshots.py --rais [ar|en ...]     # only those of the chapter about RAIS+
+    python docs/tools/make_screenshots.py --reports [ar|en ...]  # only those of the reports page
     python docs/tools/make_screenshots.py --samples [ar|en ...]  # docs/samples: the reports, the Excel templates
                                                                  # and the training files in the form of RAIS+
 
@@ -503,9 +504,7 @@ def shoot_new(w, lang: str, first, mob) -> None:
     d.show()
     save(d, lang, "note_register")
     d.close()
-    # report page
-    w.show_report()
-    save(w, lang, "report_page")
+    # what Ctrl+P asks (the reports page itself: shoot_reports)
     from radriskmap.gui.export_dialog import ReportOptionsDialog
     d = ReportOptionsDialog(w)
     d.content.setCurrentIndex(1)
@@ -609,6 +608,89 @@ def shoot_rais(lang: str) -> None:
     w.close()
 
 
+def reports_register(w, lang: str) -> None:
+    """A little history for the reports (all of it invented): serial numbers, inspections, how the register
+    was at the end of the last quarter, and what changed since."""
+    import json
+    from dataclasses import asdict
+    from datetime import date, timedelta
+
+    from radriskmap.core.months import month_figures
+    from radriskmap.core.period import compared, period
+    tr, db, today = i18n.tr, w.db, date.today()
+    this = period("quarter", today)
+    before = compared("previous", this)
+    n = 0
+    for f, _ in w.items:
+        own = []
+        for s in f.sources:
+            n += 1
+            own.append(replace(s, serial=f"SAMPLE-{n:02d}"))
+        db.save(replace(f, sources=own))
+    w.refresh()
+    old = f"{before.start - timedelta(days=30)}T09:00:00"
+    db.con.execute("DELETE FROM audit WHERE action='facility_update'")
+    db.con.execute("DELETE FROM source_events WHERE event<>'added'")
+    db.con.execute("UPDATE audit SET ts=?", (old,))
+    db.con.execute("UPDATE source_events SET ts=?", (old,))
+    figures = month_figures(w.items)
+    figures = [replace(m, level="medium" if m.level == "high" else m.level) if i % 3 == 0 else m
+               for i, m in enumerate(figures)]
+    db.keep_month(f"{before.end:%Y-%m}", figures, json.dumps(asdict(w.cfg), sort_keys=True))
+    db.con.execute("UPDATE months SET taken=? WHERE month=?", (before.end.isoformat(), f"{before.end:%Y-%m}"))
+
+    known = [f for f, _ in w.items]
+    team, who = tr("manual_inspector"), tr("manual_responsible")
+    for i, (f, day, found) in enumerate(((known[0], this.start, "partial"), (known[2], this.start, "adequate"),
+                                         (known[1], before.start, "inadequate"), (known[4], before.end, "adequate"))):
+        poor = found != "adequate"
+        db.save_inspection({"facility_id": f.id, "facility": f.name, "date": day.isoformat(), "inspector": team,
+                            "security_found": found, "findings": tr("manual_findings" if poor else "manual_findings_ok")},
+                           [{"description": tr("manual_actions"), "responsible": who, "status": "in_progress",
+                             "due": (today - timedelta(days=20)).isoformat()},
+                            {"description": tr("manual_action2"), "responsible": who, "status": "done" if i else "verified",
+                             "due": today.isoformat(), "done_date": today.isoformat()}] if poor else [])
+    giver, taker = next(f for f in known if len(f.sources) > 2), known[0]
+    db.save(replace(giver, sources=giver.sources[1:]))
+    db.save(replace(taker, sources=[*taker.sources, replace(giver.sources[0], id=None)]))
+    ar = lang == "ar"
+    db.save(replace(known[2], id=None, name="مختبر المعايرة (عيّنة)" if ar else "Calibration laboratory (SAMPLE)",
+                    city="مصراتة" if ar else "Misrata",
+                    sources=[replace(known[2].sources[0], id=None, serial="SAMPLE-90")]))
+    w.refresh()
+
+
+def shoot_reports(lang: str) -> None:
+    """The reports page with each of its reports."""
+    from radriskmap.core.selection import Selection
+    from radriskmap.gui.report_page import KINDS
+    session, settings, _ = demo_session(lang, "_reports")
+    w = demo_window(session, settings, lang)
+    reports_register(w, lang)
+    w.show_report()
+    page = w.pages["report"]
+
+    def show(kind: str, name: str, spot: float = 0) -> None:
+        page.kinds.setCurrentIndex(KINDS.index(kind))
+        pump()
+        page._preview()  # without the short wait
+        pump()
+        bar = page.view.verticalScrollBar()
+        bar.setValue(round(bar.maximum() * spot))
+        save(w, lang, name)
+
+    show("national", "report_page")
+    page.part.set_selection(Selection(types=frozenset({"medical"})))
+    show("inventory", "report_inventory")
+    page.part.set_selection(Selection())
+    show("inspections", "report_inspections")
+    show("changes", "report_changes")
+    page.part.set_selection(Selection(facilities=frozenset({w.items[0][0].id})))
+    show("facility", "report_facility")
+    w._closing_for = "rebuild"
+    w.close()
+
+
 def main(langs, *jobs) -> None:
     for lang in langs:
         print(lang)
@@ -622,5 +704,7 @@ if __name__ == "__main__":
         main(chosen, make_samples)
     elif "--rais" in sys.argv:
         main(chosen, shoot_rais)
+    elif "--reports" in sys.argv:
+        main(chosen, shoot_reports)
     else:
-        main(chosen, shoot, shoot_rais)
+        main(chosen, shoot, shoot_rais, shoot_reports)

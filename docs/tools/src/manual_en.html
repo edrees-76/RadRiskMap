@@ -49,7 +49,7 @@ must approve the assessment weights and inspection intervals before official use
   <li>To see why a facility has its level: right-click it and choose <b>Why This Level?</b></li>
   <li>To see what needs attention: press <b>Home</b> on the side bar (the dashboard). Numbers on the side bar tell you what is waiting.</li>
   <li>To reach any facility or command quickly: press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type part of its name.</li>
-  <li>To save the national report: press <kbd>Ctrl</kbd>+<kbd>P</kbd>, then choose the summary for the leadership or the full report.</li>
+  <li>To save the national report: press <kbd>Ctrl</kbd>+<kbd>P</kbd>, then choose the summary for the leadership or the full report. For the other reports press <b>Reports</b> on the side bar.</li>
   <li>If you find a problem or have an idea: press <b>✉ Note / suggestion</b> at the bottom of the window.</li>
   <li>When you finish: click your name at the top of the window, then <b>Exit</b> (or <kbd>Ctrl</kbd>+<kbd>Q</kbd>), then confirm.</li>
 </ol>
@@ -121,7 +121,7 @@ and turn on backups.</div>
   <tr><th>Role</th><th>What it can do</th></tr>
   <tr><td>Administrator</td><td>Everything, plus users, audit log, settings, backups, answering notes, verifying the actions done and closing incidents</td></tr>
   <tr><td>Analyst</td><td>View, add / edit / delete, import, export and reports</td></tr>
-  <tr><td>Viewer</td><td>View only, including the previews of the report and the review. No editing, printing, saving or exporting</td></tr>
+  <tr><td>Viewer</td><td>View only, including the previews of the reports and the review. No editing, printing, saving or exporting</td></tr>
 </table>
 
 <h3>How do I change my password?</h3>
@@ -171,7 +171,7 @@ If you never set a question, ask an administrator to reset your password.</p>
 <h3>What are the parts of the window?</h3>
 <table class="kv">
   <tr><td>Side bar</td><td>Buttons to move around quickly: <b>Home</b> (the dashboard), <b>Map</b>, <b>Farmer</b> (the Farmer curve),
-      <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Report</b>, <b>RAIS+</b> (exchange of data), <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
+      <b>Actions</b>, <b>Plan</b>, <b>Incidents</b>, <b>Review</b>, <b>Reports</b>, <b>RAIS+</b> (exchange of data), <b>Admin</b> (administrators only) and <b>Help</b>.</td></tr>
   <tr><td>Top bar</td><td>The <b>quick search</b> box, the <b>RAIS</b> logo (it opens the <a href="#rais">RAIS+</a> page), the red <b>Report a lost source</b> button, the appearance button (☾ / ☀),
       the <b>⋯</b> button for all the menus, and your name and role (click it for: change password, recovery question, lock, log out, exit).</td></tr>
   <tr><td>Facility list</td><td>Facilities, the most dangerous first. Each row shows the name, city, type, risk gauge and aggregate A/D.
@@ -221,7 +221,7 @@ If you never set a question, ask an administrator to reset your password.</p>
 </table>
 <p>The two lists and the name or city box work together: for example, show the high-risk facilities with mobile sources in Tripoli.</p>
 <p>While a filter is on, a strip above the map reminds you that the other facilities are hidden: "The list and the map show … of ….".
-Press <b>Show All</b> in it to clear the filter. The report and the exports always hold every facility, whatever the filter.</p>
+Press <b>Show All</b> in it to clear the filter. This filter does not change the reports or the exports. For a report about a part of the register, choose it on the <a href="#rep_part">Reports page</a>.</p>
 <p>You can also click a <b>figure</b> on the Home page (for example "Very High" or "Category 1–2 sources"): the program goes to the map and applies the same filter.</p>
 
 <h3>How do I fold the side bar?</h3>
@@ -885,33 +885,130 @@ areas are the risk levels. Clicking a point selects the facility. Where several 
 {{IMG:farmer}}
 
 <h2 id="reports">16. Reports and export</h2>
-<h3>How do I save the national report as PDF?</h3>
+<p>The <b>Reports</b> page holds five reports. Choose the report from the bar at the top, choose what is in it at the side, and see it in the preview as it will be printed.</p>
+<table class="kv whole">
+  <tr><td>National report</td><td>How high is the risk in the country, and where? For the leadership or the committee.</td></tr>
+  <tr><td>Source inventory</td><td>Which sources are there, where, and how active are they today?</td></tr>
+  <tr><td>Inspections and actions</td><td>What was inspected in a period, what was found and what was put right?</td></tr>
+  <tr><td>Period report</td><td>What has changed since the last quarter or the last year?</td></tr>
+  <tr><td>Facility file</td><td>Everything recorded about one facility, for example before a visit.</td></tr>
+</table>
+<h3>How do I save or print a report?</h3>
 <ol class="steps">
-  <li>Press <b>Report</b> on the side bar. The page shows a preview of the first sections and what the file holds.</li>
-  <li>Press <b>Save Report as PDF...</b> (or <kbd>Ctrl</kbd>+<kbd>P</kbd> from any page).</li>
-  <li>Choose the <b>content</b>: <b>Summary for the leadership</b> or <b>Full report</b> (see the table).</li>
-  <li>For the full report choose the coordinate precision: <b>Round to 0.01° (recommended)</b> or <b>Exact coordinates</b>.</li>
-  <li>Press <b>Save PDF...</b>, then choose where to save the file and its name.</li>
+  <li>Press <b>Reports</b> on the side bar.</li>
+  <li>Choose the report from the bar at the top of the page.</li>
+  <li>Choose what you want at the side: a <a href="#rep_part">part of the register</a> and the <a href="#rep_hide">items shown</a>. The preview follows every choice.</li>
+  <li>Choose the <b>Language of the report</b>: العربية or English. It can differ from the language of the program. Names and notes stay as they were typed.</li>
+  <li>Press <b>Save PDF...</b> and choose the place and the name, or press <b>Print...</b>.</li>
 </ol>
 {{IMG:report_page}}
-{{IMG:report_options}}
-<table class="kv">
-  <tr><td>Summary for the leadership</td><td>Key numbers, the facilities with the highest risk, the map and the Farmer chart. <b>No coordinates and no serial numbers</b>.</td></tr>
-  <tr><td>Full report</td><td>The summary, then all facilities in order of risk, a section for each one with its sources and their serial numbers, the method and the approval of the weights.</td></tr>
+<ul>
+  <li>The preview may show only the first rows, and says so in a line. The PDF holds all of them.</li>
+  <li>Every page is marked "For official use only" and numbered.</li>
+  <li>A <b>progress bar</b> may appear while it is saved. Press <b>Cancel</b> to stop: no new file is written, and the old file stays as it was.</li>
+  <li>Saving and printing are for analysts and administrators, and both are written in the audit log. A viewer sees the preview only.</li>
+</ul>
+<div class="warn"><b>Warning:</b> the PDF file is not encrypted, and it may hold serial numbers and exact locations. Send it only to people entitled to see it.</div>
+
+<h3 id="rep_part">How do I make a report about a part of the register?</h3>
+<p>Example: the medical facilities in Tripoli and Benghazi.</p>
+<ol class="steps">
+  <li>Under <b>Part of the register</b> press <b>City</b>, and tick Tripoli and Benghazi.</li>
+  <li>Press <b>Facility type</b>, and tick <b>Medical</b>.</li>
+  <li>Read the number at the top of the page: "In the report: … of …".</li>
+</ol>
+{{IMG:report_inventory}}
+<ul>
+  <li>You can choose by city, facility type, operator, risk level, source category, radionuclide, source status, and facilities by name.</li>
+  <li>Within one list, a facility has to match <b>one</b> of your choices. Between the lists, it has to match <b>all</b> of them.</li>
+  <li>The report says under its title which part it covers, so that nobody takes it for the whole register.</li>
+  <li>To go back to all facilities press <b>Whole register</b>.</li>
+  <li>If you see "No facility meets all of these conditions.", clear one of the conditions.</li>
+</ul>
+
+<h3 id="rep_hide">How do I leave out sensitive information?</h3>
+<p>Every item is shown at first. Clear the box of an item that the reader does not need. The last line of the report names what was left out: "Items not mentioned in this copy: …."</p>
+<table class="whole">
+  <tr><th>Item</th><th>National report (full)</th><th>Source inventory</th><th>Inspections and actions</th><th>Period report</th><th>Facility file</th></tr>
+  <tr><td>Location</td><td class="c">✓</td><td class="c">✓</td><td class="c">—</td><td class="c">—</td><td class="c">✓</td></tr>
+  <tr><td>Serial numbers</td><td class="c">✓</td><td class="c">✓</td><td class="c">—</td><td class="c">✓</td><td class="c">✓</td></tr>
+  <tr><td>Risk level</td><td class="c">—</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+  <tr><td>Threat level</td><td class="c">✓</td><td class="c">—</td><td class="c">—</td><td class="c">—</td><td class="c">✓</td></tr>
+  <tr><td>Security measures</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+  <tr><td>Names of persons</td><td class="c">—</td><td class="c">—</td><td class="c">✓</td><td class="c">—</td><td class="c">✓</td></tr>
+  <tr><td>Notes and findings</td><td class="c">—</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td><td class="c">✓</td></tr>
+  <tr><td>Incidents</td><td class="c">✓</td><td class="c">✓</td><td class="c">—</td><td class="c">✓</td><td class="c">✓</td></tr>
 </table>
 <ul>
-  <li>Every page is marked "For official use only" and numbered. The report is written in the interface language.</li>
-  <li>A <b>progress bar</b> appears while it is saved. Press <b>Cancel</b> to stop: no new file is written, and the old file stays as it was.</li>
-  <li>Saving the report is for analysts and administrators. A viewer sees the page and its preview only.</li>
+  <li>A ✓ means that this report has a box to leave the item out. The summary for the leadership has one box: Incidents.</li>
+  <li><b>Location</b> has three choices: <b>Exact</b>, <b>Rounded to 0.01°</b> (about one kilometre) or <b>Not shown (city only)</b>.
+      The national report starts with the rounded location; the source inventory and the facility file start with the <b>exact</b> one.</li>
+  <li>When you go to another report, all items are shown again. Check the boxes before you save.</li>
 </ul>
-<div class="warn"><b>Warning:</b> the report file is not encrypted, and the full report holds the serial numbers of all sources. Send it only to people entitled to see it.</div>
+
+<h3>The national report</h3>
+<p>Choose the <b>Content</b> at the top of the side:</p>
+<table class="kv">
+  <tr><td>Summary</td><td>For the leadership: key numbers, the facilities with the highest risk, the map and the Farmer chart. <b>No coordinates and no serial numbers</b>.</td></tr>
+  <tr><td>Full</td><td>The summary, then all facilities in order of risk, a section for each one with its sources and their serial numbers, the method and the approval of the weights.</td></tr>
+</table>
+<p>To save it quickly from any page press <kbd>Ctrl</kbd>+<kbd>P</kbd>. A small window asks for the content and the coordinate precision. This report covers the whole register, in the language of the program.</p>
+{{IMG:report_options}}
+
+<h3>The source inventory</h3>
+<p>It holds the totals by status and by radionuclide and category, then every source under its city and facility. Activity and category are calculated for today.</p>
+<p>If you choose a radionuclide, a category or a status, the inventory lists only the sources that match. The other reports cover every facility that has such a source.</p>
+
+<h3>Inspections and actions</h3>
+<ol class="steps">
+  <li>Choose the <b>Period</b>: this quarter, last quarter, this year, last year, the last 12 months, or <b>From one date to another</b>.</li>
+  <li>Read the key numbers: what happened in the period on one side, the situation today on the other.</li>
+</ol>
+{{IMG:report_inspections}}
+<p>After them: the numbers by city, the inspections with what they found, the actions that were done, those overdue today, and the facilities not inspected in the period.</p>
+
+<h3 id="rep_period">The period report: what has changed?</h3>
+<ol class="steps">
+  <li>Choose the <b>Period</b>. The report starts with this quarter.</li>
+  <li>Choose <b>Compared with</b>: the period before it, the same period last year, or from one date to another.</li>
+  <li>Read the table of numbers: this period, the compared period, and the change between them.</li>
+</ol>
+{{IMG:report_changes}}
+<p>After the numbers: the facilities that were added or deleted or changed their risk level, the changes of the sources, inspections and actions by city, and the incidents.</p>
+<div class="note"><b>Why do I see "unknown"?</b> The program does not guess a number that it does not know.
+<ul>
+  <li>It keeps the figures of every month by itself, since the version that added this report. A month in which the program was not opened stays unknown.</li>
+  <li>For the time before that, it uses the figures of the <a href="#review">quarterly review</a> if they were calculated within 45 days of the end of the period. They are for the whole register, not for a part of it.</li>
+  <li>What was added, deleted and changed is known only since the first day of the audit log.</li>
+</ul></div>
+
+<h3 id="rep_file">The facility file</h3>
+<p>It holds everything recorded about a facility: its data, the reason for its risk level, its sources, inspections, actions, incidents, the history of the sources, and the surroundings with a small map.</p>
+<ol class="steps">
+  <li>Press <b>Facilities by name</b>, type a part of the name in the search box, and tick the facility.</li>
+  <li>Press <b>Save PDF...</b> or <b>Print...</b>.</li>
+</ol>
+{{IMG:report_facility}}
+<p>To save the files of many facilities at once, for example all those in Sabha:</p>
+<ol class="steps">
+  <li>Choose the city, or any other part of the register.</li>
+  <li>Press <b>Save PDF...</b>. For more than 20 facilities the program asks: "… files will be saved, one for each facility. Continue?"</li>
+  <li>Choose the folder. Every facility gets <b>a PDF of its own</b> with its name.</li>
+</ol>
+<p>Printing is for one facility at a time.</p>
+
+<h3>Where are the other printouts?</h3>
+<p>Press <b>Other printouts</b>. Each choice opens the page that prints it: the inspection plan, the list of corrective actions, the minutes of the quarterly review, the incident sheet and the facility card.
+For the facility card, select the facility in the list first.</p>
+
 <h3>How do I export data to other programs?</h3>
 <ol class="steps">
-  <li>Press <b>Report</b> on the side bar and look at <b>Export the data</b> (or open the <span class="menu">Import / Export</span> menu).</li>
+  <li>Press <b>Reports</b> on the side bar, then <b>Export the data</b> (or open the <span class="menu">Import / Export</span> menu).</li>
   <li>Choose the export format (see the table).</li>
   <li>Choose the coordinate precision: <b>Round to 0.01° (recommended)</b> or <b>Exact coordinates</b>. (Excel does not ask: it saves the full register with exact locations.)</li>
   <li>Choose where to save.</li>
 </ol>
+<p>The export always holds the whole register, whatever part you chose for the report.</p>
 <table class="kv">
   <tr><td>Excel</td><td>The full register: facilities and their sources. It can be imported into another database.</td></tr>
   <tr><td>CSV</td><td>The priority list (opens in Excel).</td></tr>
@@ -1259,6 +1356,13 @@ the file again. Districts and basins (such as «النقاط الخمس» and "S
 <p>Only main roads are used, and OpenStreetMap may miss some. Check the route with <b>Show on Map</b>.</p>
 <h4>"The user manual was not found: …"</h4>
 <p>The manual file is missing from the program folder. Reinstall with the <b>Full</b> type.</p>
+
+<h4>"Choose one facility to print its file. For several, save the PDF files."</h4>
+<p>The print button of the facility file works for one facility. Choose it under <b>Facilities by name</b>. See <a href="#rep_file">The facility file</a>.</p>
+<h4>"The folder already holds … files with the same names. Replace them?"</h4>
+<p>The folder has files of facilities that were saved before. Press <b>Yes</b> to replace them with the new ones, or <b>No</b>, and save in another folder.</p>
+<h4>Why does the period report say "unknown"?</h4>
+<p>No figures were kept for that time. See <a href="#rep_period">The period report</a>. Log in at least once a month, and the figures of the month are kept. In <b>read-only</b> mode nothing is kept.</p>
 
 <h3 id="rais_faq">Questions about RAIS+</h3>
 <h4>I press “Facilities” and no file is downloaded.</h4>
