@@ -82,7 +82,7 @@ bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
 python docs/tools/make_screenshots.py --samples  # docs/samples: reports, Excel templates, training files for RAIS+
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.7.2.exe
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.7.3.exe
 ```
 
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
