@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.7.0 — Five reports (2026-12-29)
+
+### English
+
+- **The Reports page holds five reports**, with a preview that follows every choice: the national report, the source inventory, inspections and actions, the period report, and the facility file. Each can be saved as PDF or printed.
+- **Source inventory:** every source with its activity and category today, by city and facility, and the totals by status, radionuclide and category.
+- **Inspections and actions:** what was inspected in a period and what was found, the actions done and those overdue, and the facilities not inspected.
+- **Period report:** what changed in the facilities, sources, inspections, actions and incidents, beside the period before it, the same period last year, or two dates of your own.
+- **Facility file:** everything recorded about a facility, with the reason for its risk level and a small map. For several facilities, a PDF of its own is saved for each.
+- **A part of the register:** by city, facility type, operator, risk level, source category, radionuclide, source status and facilities by name, in any combination. The report says which part it covers.
+- **Sensitive items can be left out:** serial numbers, exact location, risk level, threat level, security measures, names of persons, notes, incidents. All are shown at first, and the last line of the report names what was left out.
+- The language of a report is chosen on the page, whatever the language of the program.
+- **The figures of every month are kept** for the comparison, from this version on and for the months in which the program is opened. For earlier dates the quarterly reviews are used where they fit. What is not known is written as “unknown”.
+- Saving and printing a report are in the audit log with the part, the period and the items left out.
+- Chapter 16 of both manuals, on the reports, is written anew, and there are three more questions.
+- **The database stays at version 6.** Version 0.6.0 opens a file that 0.7.0 has saved, but does not keep the monthly figures up to date. The risk calculation is unchanged.
+
+### العربية
+
+- **في صفحة «التقارير» خمسة تقارير**، ومعاينة تتغير مع كل اختيار: التقرير الوطني، وجرد المصادر، والتفتيش والإجراءات، وتقرير الفترة، وملف المنشأة. يمكن حفظ كل منها PDF أو طباعته.
+- **جرد المصادر:** كل مصدر ونشاطه وفئته اليوم حسب المدينة والمنشأة، مع المجاميع حسب الحالة والنظير والفئة.
+- **التفتيش والإجراءات:** ما فُتّش في فترة وما وُجد، والإجراءات المنجزة والمتأخرة، والمنشآت التي لم تُفتَّش.
+- **تقرير الفترة:** ما تغيّر في المنشآت والمصادر والتفتيش والإجراءات والحوادث، بالمقارنة مع الفترة السابقة، أو الفترة نفسها من العام الماضي، أو تاريخين تختارهما.
+- **ملف المنشأة:** كل ما هو مسجّل عن المنشأة، مع سبب مستوى خطرها وخريطة صغيرة. ولعدة منشآت يُحفظ لكل منها ملف PDF مستقل.
+- **جزء من السجل:** حسب المدينة، ونوع المنشأة، والجهة المشغلة، ومستوى الخطر، وفئة المصدر، والنظير، وحالة المصدر، ومنشآت بالاسم، ويمكن الجمع بينها. يكتب التقرير أي جزء يشمل.
+- **يمكن إخفاء البنود الحساسة:** الأرقام التسلسلية، والموقع الدقيق، ومستوى الخطر، ومستوى التهديد، وإجراءات الأمن، وأسماء الأشخاص، والملاحظات، والحوادث. كلها ظاهرة في البداية، ويذكر آخر سطر في التقرير ما أُخفي.
+- تُختار لغة التقرير في الصفحة، مهما كانت لغة البرنامج.
+- **تُحفظ أرقام كل شهر** للمقارنة، من هذا الإصدار فصاعداً وللأشهر التي يُفتح فيها البرنامج. ولما قبل ذلك تُستخدم المراجعات الربعية حيث تصلح. وما لا يُعرف يُكتب «غير معروف».
+- يُسجَّل حفظ التقرير وطباعته في سجل التدقيق مع الجزء والفترة والبنود المخفية.
+- أُعيدت كتابة الفصل 16 عن التقارير في الدليلين، وأُضيفت ثلاثة أسئلة.
+- **تبقى قاعدة البيانات في الإصدار 6.** يفتح الإصدار 0.6.0 ملفاً حفظه 0.7.0، لكنه لا يحدّث الأرقام الشهرية. حساب الخطر لم يتغيّر.
+
 ## v0.6.0 — Exchange with RAIS+ (2026-12-28)
 
 ### English

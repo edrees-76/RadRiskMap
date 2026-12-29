@@ -1,5 +1,24 @@
-RadRiskMap 0.6.0 - Release Notes
+RadRiskMap 0.7.0 - Release Notes
 ================================
+
+New in 0.7.0
+------------
+- Before you install: make a backup (Administration > Backups). From 0.6.0 the database does not change
+  its version. From 0.5.2 or earlier read the first points under 0.6.0 below, too.
+- Install 0.7.0 on every computer that shares a database. 0.6.0 still opens it, but has no new reports
+  and does not keep the monthly figures up to date.
+- The Reports page holds five reports, with a preview: the national report, the source inventory,
+  inspections and actions, the period report and the facility file. Each can be saved as PDF or printed.
+- A report can cover a part of the register, for example the medical facilities in Tripoli, and says so.
+- Sensitive items can be left out, such as serial numbers and names of persons. All of them are shown at
+  first. The last line of the report names what was left out.
+- The source inventory and the facility file start with the exact location. Check this choice before you
+  send a file.
+- The language of a report can differ from the language of the program.
+- The period report compares two periods. The program keeps the figures of every month for it, from this
+  version on. What is not known for an earlier time is written as "unknown".
+- Chapter 16 of the user manual, on the reports, is written anew.
+- No change to the risk calculation.
 
 New in 0.6.0
 ------------
