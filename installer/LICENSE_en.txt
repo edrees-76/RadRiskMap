@@ -1,4 +1,4 @@
-RadRiskMap 0.7.2 - License Agreement
+RadRiskMap 0.7.3 - License Agreement
 ====================================
 
 Copyright (c) 2026 Edrees F. Hery. All rights reserved.

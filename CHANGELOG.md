@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7.3 — Saving when another computer takes over the database (2026-12-29)
 
 ### English
 
