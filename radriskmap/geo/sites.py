@@ -83,7 +83,7 @@ class SiteIndex:
     ) -> list[tuple[Site, float]]:
         d = self._dist(lat, lon)
         idx = np.nonzero((d <= radius_m) & self._mask(types))[0]
-        return sorted(((self.site(i), float(d[i])) for i in idx), key=lambda x: x[1])
+        return sorted(((self.site(int(i)), float(d[i])) for i in idx), key=lambda x: x[1])
 
     def nearest(
         self, lat: float, lon: float, type_: str, named: bool = True
