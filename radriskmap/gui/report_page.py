@@ -407,6 +407,13 @@ class ReportPage(Page):
         allow(self.b_print, why or (t("one_only") if each and found != 1 else ""))
 
     # ------------------------------------------------------------ the preview
+    def hideEvent(self, ev) -> None:
+        """Nothing is drawn for a page that was left: the window may close its database next.  When the
+        page is opened again, ``refresh`` draws what was chosen last."""
+        if not ev.spontaneous():  # a minimized window goes on
+            self._timer.stop()
+        super().hideEvent(ev)
+
     def refresh(self) -> None:
         allow(self.b_export, self.win.why_not("export"), t("data_tip"))
         self._follow()

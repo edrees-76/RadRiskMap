@@ -176,6 +176,20 @@ def test_what_is_chosen_survives_a_new_window(page, window):  # noqa: F811
     assert fresh.kind == "inventory" and fresh.choice() == choice
 
 
+def test_a_page_that_was_left_draws_nothing_until_it_is_opened_again(page, window, qtbot):  # noqa: F811
+    page.boxes["incidents"].setChecked(False)
+    assert page._timer.isActive()
+    window.tabs.setCurrentWidget(window.map)  # at once, before the preview was drawn
+    assert not page._timer.isActive() and page._shown[4].shows("incidents")
+    window.show_report()
+    qtbot.waitUntil(lambda: page._shown[4] == page.choice(), timeout=10000)
+    assert not page._shown[4].shows("incidents")
+    page.boxes["incidents"].setChecked(True)
+    window._closing_for = "rebuild"
+    window.close()
+    assert not page._timer.isActive()  # the database is closed next
+
+
 def test_saving_and_printing_are_logged_with_what_was_left_out(page, window, tmp_path, monkeypatch):  # noqa: F811
     from radriskmap.gui import data_commands, paper
     out = tmp_path / "inventory.pdf"
