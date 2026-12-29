@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7.4 — The place of the database (2026-12-29)
 
 ### English
 

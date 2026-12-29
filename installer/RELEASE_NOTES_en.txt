@@ -1,5 +1,18 @@
-RadRiskMap 0.7.3 - Release Notes
+RadRiskMap 0.7.4 - Release Notes
 ================================
+
+New in 0.7.4
+------------
+- On the first start you choose where the database is kept. If the folder already has a database, the program
+  offers to open it.
+- Change the place later: Administration > Settings > Database. The old file is kept under another name. On
+  the other computers, open the database from its new place.
+- When you uninstall the program, a message shows where the database is, and a button opens that place.
+- If the database is not in its place at the start, the program asks what to do.
+- This version contains all corrections of 0.7.3. From 0.6.0 or 0.7 the database does not change its version.
+  From 0.5.2 or earlier read the first points under 0.6.0 below, too.
+- Before you install: make a backup (Administration > Backups).
+- No change to the risk calculation.
 
 New in 0.7.3
 ------------
