@@ -1040,6 +1040,30 @@ class Database:
         )
         return [MonthFigure(*row) for row in rows]
 
+    def month_kept(self, month: str) -> sqlite3.Row | None:
+        """When the figures of ``month`` were taken, and with which weights."""
+        return self.con.execute("SELECT * FROM months WHERE month=?", (month,)).fetchone()
+
+    def last_month_figures(self) -> dict[int, MonthFigure]:
+        """Every facility as it was in the last month that knew it, also those deleted since."""
+        rows = self.con.execute(
+            "SELECT facility_id, facility, city, type, level, score, category, sources, max(month)"
+            " FROM month_figures GROUP BY facility_id"
+        )  # SQLite takes the other columns from the row with the highest month
+        return {row[0]: MonthFigure(*tuple(row)[:8]) for row in rows}
+
+    def register_log(self) -> list[sqlite3.Row]:
+        """The entries about facilities added, changed, deleted and imported, the oldest first."""
+        return self.con.execute(
+            "SELECT id, ts, action, target FROM audit WHERE action IN ('facility_create',"
+            " 'facility_update', 'facility_delete', 'import_excel', 'import_register', 'import_rais',"
+            " 'demo_load') ORDER BY id"
+        ).fetchall()
+
+    def first_entry(self) -> str:
+        """When the first entry of the audit log was written; empty when there is none."""
+        return str(self.con.execute("SELECT min(ts) FROM audit").fetchone()[0] or "")
+
     def period_counts(self, start: str, end: str) -> dict[str, int]:
         """What happened between ``start`` and ``end`` (ISO dates, both included)."""
         last = end + "T99"  # timestamps of the last day sort before this

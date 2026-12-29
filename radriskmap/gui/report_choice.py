@@ -30,7 +30,7 @@ _T = {
         "whole": "The whole register", "part": "Part of the register: {what}",
         "chosen": "{n} chosen by name", "unranked": "Without sources",
         "left_out": "Items not mentioned in this copy: {what}.",
-        "period": "Period: {a} to {b}",
+        "period": "Period: {a} to {b}", "compared": "compared with {a} to {b}",
     },
     "ar": {
         "serials": "الأرقام التسلسلية", "location": "الموقع الدقيق", "risk": "مستوى الخطر", "threat": "مستوى التهديد",
@@ -42,7 +42,7 @@ _T = {
         "whole": "السجل كله", "part": "جزء من السجل: {what}",
         "chosen": "{n} مختارة بالاسم", "unranked": "بلا مصادر",
         "left_out": "بنود غير مذكورة في هذه النسخة: {what}.",
-        "period": "الفترة: من {a} إلى {b}",
+        "period": "الفترة: من {a} إلى {b}", "compared": "بالمقارنة مع: من {a} إلى {b}",
     },
 }
 
@@ -64,6 +64,7 @@ class Choice:
     decimals: int | None = None  # of the coordinates; None: as registered
     full: bool = False  # the national report: everything, not the summary
     period: Period | None = None  # of the reports about what happened in one
+    compare: Period | None = None  # the other one, of a report that compares
 
     def shows(self, box: str) -> bool:
         return box not in self.hidden

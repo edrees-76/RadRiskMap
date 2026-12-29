@@ -99,15 +99,11 @@ def test_a_source_that_is_gone_leaves_no_trace_under_its_older_number():
     def event(event, serial, old="", new="", nuclide="Ir-192"):
         return {"event": event, "serial": serial, "nuclide": nuclide, "old": old, "new": new, "lat": None}
 
-    class Plant:
-        sources = ()
-
     events = [event("removed", "B", "lost"), event("status", "B", "in_use", "lost"), event("serial", "B", "A", "B"),
               event("added", "A"), event("added", "C")]
-    file = facility_report.File(Plant(), None, Choice("en", hidden=frozenset({"incidents"})), events=events)
-    assert [e["serial"] for e, _, _ in facility_report._events(file)] == ["C"]
-    file.choice = Choice("en")
-    assert len(facility_report._events(file)) == 5
+    without = facility_report.told(events, (), Choice("en", hidden=frozenset({"incidents"})))
+    assert [e["serial"] for e, _, _ in without] == ["C"]
+    assert len(facility_report.told(events, (), Choice("en"))) == 5
 
 
 def test_a_facility_with_nothing_recorded(window, lang):  # noqa: F811

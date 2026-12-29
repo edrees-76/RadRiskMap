@@ -32,7 +32,7 @@ from .report_choice import t as box_name
 from .report_filter import PartFields
 from .widgets import DateField, allow
 
-KINDS = ("national", "inventory", "inspections", "facility")  # in the order of the bar
+KINDS = ("national", "inventory", "inspections", "changes", "facility")  # in the order of the bar
 SOON = 250  # ms after a choice: a few ticks in a row are drawn once
 
 _T = {
@@ -40,6 +40,9 @@ _T = {
         "kind": "Kind of report",
         "national": "National report", "inventory": "Source inventory", "facility": "Facility file",
         "inspections": "Inspections and actions",
+        "changes": "Period report",
+        "changes_tip": "What changed in a period in the facilities, sources, inspections and incidents, compared "
+                       "with another period",
         "national_tip": "Risk assessment of the register: the summary for the leadership or the full report",
         "inventory_tip": "All sources with their activity today, by city and facility, and the totals",
         "inspections_tip": "What was inspected and found in a period, the actions done and overdue, and the "
@@ -48,7 +51,8 @@ _T = {
         "preview_name": "Report preview",
         "period": "Period", "quarter": "This quarter", "last_quarter": "Last quarter", "year": "This year",
         "last_year": "Last year", "months": "Last 12 months", "own": "From one date to another",
-        "from": "From", "to": "To",
+        "from": "From", "to": "To", "compare": "Compared with", "previous": "The period before it",
+        "year_before": "The same period last year",
         "version": "Content", "short": "Summary", "full": "Full",
         "part": "Part of the register", "reset": "Whole register",
         "count": "In the report: {n} of {all}", "none": "No facility meets all of these conditions.",
@@ -68,6 +72,8 @@ _T = {
         "kind": "نوع التقرير",
         "national": "التقرير الوطني", "inventory": "جرد المصادر", "facility": "ملف المنشأة",
         "inspections": "التفتيش والإجراءات",
+        "changes": "تقرير الفترة",
+        "changes_tip": "ماذا تغيّر في فترة تختارها في المنشآت والمصادر والتفتيش والحوادث، بالمقارنة مع فترة أخرى",
         "national_tip": "تقييم مخاطر السجل: ملخص للقيادة أو التقرير الكامل",
         "inventory_tip": "كل المصادر ونشاطها اليوم حسب المدينة والمنشأة، مع المجاميع",
         "inspections_tip": "ما فُتّش وما وُجد في فترة تختارها، والإجراءات المنجزة والمتأخرة، والمنشآت التي لم تُفتَّش",
@@ -75,7 +81,8 @@ _T = {
         "preview_name": "معاينة التقرير",
         "period": "الفترة", "quarter": "الربع الحالي", "last_quarter": "الربع الماضي", "year": "السنة الحالية",
         "last_year": "السنة الماضية", "months": "آخر 12 شهراً", "own": "من تاريخ إلى تاريخ",
-        "from": "من", "to": "إلى",
+        "from": "من", "to": "إلى", "compare": "المقارنة مع", "previous": "الفترة السابقة",
+        "year_before": "الفترة نفسها من العام الماضي",
         "version": "المحتوى", "short": "ملخص للقيادة", "full": "كامل",
         "part": "أي جزء من السجل؟", "reset": "السجل كله",
         "count": "في التقرير: {n} من {all}", "none": "لا توجد منشأة تحقق كل هذه الشروط.",
@@ -105,10 +112,12 @@ def kind_name(kind: str) -> str:
 def report_module(kind: str) -> ModuleType:
     """Every report is a module with ``boxes``, ``DECIMALS``, ``chosen``, ``documents``, ``save_pdf``
     and ``fill_preview``; loaded when it is first needed.  One with ``ONE_EACH`` makes a PDF for every
-    facility, with ``save_one``; one with ``PERIOD`` is about a period."""
-    from . import facility_report, inspections_report, inventory_report, report
+    facility, with ``save_one``; one with ``PERIOD`` is about a period, and
+    with ``COMPARES`` beside another one."""
+    from . import changes_report, facility_report, inspections_report, inventory_report, report
 
     return {"national": report, "inventory": inventory_report, "inspections": inspections_report,
+            "changes": changes_report,
             "facility": facility_report}[kind]
 
 
@@ -117,8 +126,22 @@ def of_period(kind: str) -> str:
     return getattr(report_module(kind), "PERIOD", "")
 
 
+def compares(kind: str) -> bool:
+    return getattr(report_module(kind), "COMPARES", False)
+
+
 def one_each(kind: str) -> bool:
     return getattr(report_module(kind), "ONE_EACH", False)
+
+
+def _day(field: DateField) -> date:
+    day = field.date()
+    return date(day.year(), day.month(), day.day())
+
+
+def _set_days(since: DateField, until: DateField, p: periods.Period) -> None:
+    for field, value in ((since, p.start), (until, p.end)):
+        field.setDate(QDate(value.year, value.month, value.day))
 
 
 class ReportPage(Page):
@@ -145,6 +168,7 @@ class ReportPage(Page):
         self.body.addWidget(card, 3)
         self.body.addWidget(self._build_side(), 0)
 
+        self._comparing = self.compare.currentData()
         self._shown: tuple | None = None  # what the preview was made from
         self._timer = QTimer(self)  # draws after the page itself is on screen
         self._timer.setSingleShot(True)
@@ -154,7 +178,8 @@ class ReportPage(Page):
         self.languages.currentIndexChanged.connect(self._changed)
         self.part.changed.connect(self._changed)
         self.period.currentIndexChanged.connect(self._changed)
-        for day in (self.since, self.until):
+        self.compare.currentIndexChanged.connect(self._compare_changed)
+        for day in (self.since, self.until, self.since2, self.until2):
             day.dateChanged.connect(self._changed)
         self.place.currentIndexChanged.connect(self._changed)
         for box in self.boxes.values():
@@ -180,13 +205,16 @@ class ReportPage(Page):
         lay.addWidget(self.period_field)
         today = date.today()
         self.since, self.until = DateField(QDate(today.year, 1, 1)), DateField(QDate(today.year, today.month, today.day))
-        dates = QHBoxLayout()
-        dates.setContentsMargins(0, 0, 0, 0)
-        for name, day in (("from", self.since), ("to", self.until)):
-            dates.addWidget(Field(t(name), day), 1)
-        self.dates = QWidget()
-        self.dates.setLayout(dates)
+        self.dates = self._two_dates(self.since, self.until)
         lay.addWidget(self.dates)
+        self.compare = QComboBox()
+        for name in periods.COMPARED:
+            self.compare.addItem(t(name), name)
+        self.compare_field = Field(t("compare"), self.compare)
+        lay.addWidget(self.compare_field)
+        self.since2, self.until2 = DateField(QDate(today.year - 1, 1, 1)), DateField(QDate(today.year - 1, 12, 31))
+        self.dates2 = self._two_dates(self.since2, self.until2)
+        lay.addWidget(self.dates2)
 
         self.reset = QPushButton(t("reset"))
         self.reset.setObjectName("Chip")
@@ -259,6 +287,15 @@ class ReportPage(Page):
         return side
 
     @staticmethod
+    def _two_dates(since: DateField, until: DateField) -> QWidget:
+        both = QWidget()
+        row = QHBoxLayout(both)
+        row.setContentsMargins(0, 0, 0, 0)
+        for name, day in (("from", since), ("to", until)):
+            row.addWidget(Field(t(name), day), 1)
+        return both
+
+    @staticmethod
     def _title(text: str, button: QPushButton | None = None) -> QHBoxLayout:
         row = QHBoxLayout()
         row.setContentsMargins(0, 6, 0, 0)
@@ -305,13 +342,27 @@ class ReportPage(Page):
             place = None
             if "location" in concerns:
                 hidden.add("location")
-        return Choice(self.languages.currentData(), self.part.selection(), frozenset(hidden), place, full, self._period())
+        when = self._period()
+        return Choice(self.languages.currentData(), self.part.selection(), frozenset(hidden), place, full, when,
+                      self._compared(when))
 
     def _period(self) -> periods.Period | None:
         if not of_period(self.kind):
             return None
-        since, until = (date(d.year(), d.month(), d.day()) for d in (self.since.date(), self.until.date()))
-        return periods.period(self.period.currentData(), date.today(), since, until)
+        return periods.period(self.period.currentData(), date.today(), _day(self.since), _day(self.until))
+
+    def _compared(self, when: periods.Period | None) -> periods.Period | None:
+        if when is None or not compares(self.kind):
+            return None
+        return periods.compared(self.compare.currentData(), when, _day(self.since2), _day(self.until2))
+
+    def _compare_changed(self, _=None) -> None:
+        """Own dates start with those that were compared until now."""
+        kind, when = self.compare.currentData(), self._period()
+        if kind == "own" and self._comparing != "own" and when is not None:
+            _set_days(self.since2, self.until2, periods.compared(self._comparing, when))
+        self._comparing = kind
+        self._changed()
 
     def _kind_changed(self, _=None) -> None:
         """Another report starts with everything shown; the part and the language stay."""
@@ -321,6 +372,7 @@ class ReportPage(Page):
         self.version_field.setVisible(self.kind == "national")
         if of_period(self.kind):
             self.period.setCurrentIndex(self.period.findData(of_period(self.kind)))
+        self.compare.setCurrentIndex(0)
         self.view.verticalScrollBar().setValue(0)
         self.refresh()
 
@@ -340,6 +392,8 @@ class ReportPage(Page):
         self.place_field.setVisible("location" in concerns)
         self.period_field.setVisible(bool(of_period(self.kind)))
         self.dates.setVisible(bool(of_period(self.kind)) and self.period.currentData() == "own")
+        self.compare_field.setVisible(compares(self.kind))
+        self.dates2.setVisible(compares(self.kind) and self.compare.currentData() == "own")
         choice, items = self.choice(), self.win.items
         self.part.fill(items, choice.hidden)
         selection = self.part.selection()
@@ -398,7 +452,9 @@ class ReportPage(Page):
         self.place.setCurrentIndex(self.place.findData(choice.decimals if choice.shows("location") else "hidden"))
         if choice.period:
             self.period.setCurrentIndex(self.period.findData(choice.period.kind))
-            for day, value in ((self.since, choice.period.start), (self.until, choice.period.end)):
-                day.setDate(QDate(value.year, value.month, value.day))
+            _set_days(self.since, self.until, choice.period)
+        if choice.compare:
+            self.compare.setCurrentIndex(self.compare.findData(choice.compare.kind))
+            _set_days(self.since2, self.until2, choice.compare)
         self.part.set_selection(choice.selection)
         self._changed()

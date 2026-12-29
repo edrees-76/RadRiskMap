@@ -263,12 +263,6 @@ def _late(rep: Inspections, those: Sequence[Row]) -> str:
 def _missed(rep: Inspections, those: Sequence[tuple[Facility, FacilityRisk]]) -> str:
     show, places = rep.choice.shows, _places(rep)
 
-    def risk(f: Facility, r: FacilityRisk) -> str:
-        if not is_ranked(f):
-            return t("unranked")
-        return (f"<span style='background:{LEVEL_COLORS[r.level]};color:#111111'>&nbsp;{escape(level(r.level))}"
-                "&nbsp;</span>")
-
     def due(f: Facility) -> str:
         day = rep.due.get(f.id)
         if day is None:
@@ -279,11 +273,15 @@ def _missed(rep: Inspections, those: Sequence[tuple[Facility, FacilityRisk]]) ->
     return table([
         (t("c_facility"), 40, True, [places[f.id] for f, _ in those]),
         (tr("f_type").rstrip(":"), 15, True, [escape(enum(f.type)) for f, _ in those]),
-        (t("c_level"), 14, show("risk"), [risk(f, r) for f, r in those]),
+        (t("c_level"), 14, show("risk"), [level_mark(r.level) if is_ranked(f) else t("unranked") for f, r in those]),
         (t("c_last"), 14, True, [rep.last.get(f.id) or t("never") for f, _ in those]),
         # the time between the two follows from the risk and the security measures
         (t("c_next"), 17, show("risk") and show("security"), [due(f) for f, _ in those]),
     ])
+
+
+def level_mark(name: str) -> str:
+    return f"<span style='background:{LEVEL_COLORS[name]};color:#111111'>&nbsp;{escape(level(name))}&nbsp;</span>"
 
 
 Section = tuple[str, Callable[[Inspections, Sequence], str], Sequence]

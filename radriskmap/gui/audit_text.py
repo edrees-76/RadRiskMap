@@ -201,6 +201,7 @@ def _report(d: dict) -> list[str]:
         {"summary": tr("report_short"), "full": tr("report_full")}.get(d.get("part"), ""),
         LANGUAGES.get(d["language"], ""),
         word("period", a=d["period"][0], b=d["period"][1]) if "period" in d else "",
+        word("compared", a=d["compared"][0], b=d["compared"][1]) if "compared" in d else "",
         isolated(d["facility"]) if "facility" in d else counted(d["facilities"], "facility"),
         part_text(chosen) if chosen.used else "",
         _coordinates(d) if d.get("coordinates") in ("exact", "rounded") else "",

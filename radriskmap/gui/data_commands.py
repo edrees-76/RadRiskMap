@@ -261,6 +261,8 @@ class DataCommands:
             details["facility"] = items[0][0].name
         if choice.period:
             details["period"] = [choice.period.start.isoformat(), choice.period.end.isoformat()]
+        if choice.compare:
+            details["compared"] = [choice.compare.start.isoformat(), choice.compare.end.isoformat()]
         if kind == "national":
             details["part"] = "full" if choice.full else "summary"
         if "location" in report_module(kind).boxes(choice.full):

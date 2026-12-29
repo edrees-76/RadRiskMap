@@ -9,11 +9,12 @@ from .plan import add_months
 from .review import previous_quarter, quarter_bounds, quarter_of
 
 KINDS = ("quarter", "last_quarter", "year", "last_year", "months", "own")
+COMPARED = ("previous", "year_before", "own")  # what a period can be compared with
 
 
 @dataclass(frozen=True)
 class Period:
-    kind: str  # of KINDS: how it was chosen
+    kind: str  # of KINDS or COMPARED: how it was chosen
     start: date
     end: date  # the last day of it
 
@@ -38,3 +39,28 @@ def period(kind: str, today: date, start: date | None = None, end: date | None =
         raise ValueError(kind)
     start, end = min(start, end), max(start, end)  # the two dates in any order
     return Period(kind, min(start, today), min(end, today))
+
+
+def compared(kind: str, p: Period, start: date | None = None, end: date | None = None) -> Period:
+    """The period that ``p`` is compared with."""
+    if kind == "own" and start is not None and end is not None:
+        return Period(kind, min(start, end), max(start, end))
+    after = p.end + timedelta(days=1)
+    whole = p.start.day == 1 and after.day == 1  # one or more whole months
+    if kind == "year_before":
+        last = add_months(after, -12) - timedelta(days=1) if whole else add_months(p.end, -12)
+        return Period(kind, add_months(p.start, -12), last)
+    if kind != "previous":
+        raise ValueError(kind)
+    last = p.start - timedelta(days=1)
+    if p.kind in ("quarter", "last_quarter"):  # the whole quarter, also when this one is not over
+        first = quarter_bounds(*quarter_of(last))[0]
+    elif p.kind in ("year", "last_year"):
+        first = date(last.year, 1, 1)
+    elif p.kind == "months":
+        first = add_months(p.start, -12)
+    elif whole:
+        first = add_months(p.start, (p.start.year - after.year) * 12 + p.start.month - after.month)
+    else:
+        first = p.start - (after - p.start)
+    return Period(kind, first, last)

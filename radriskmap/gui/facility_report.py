@@ -13,7 +13,7 @@ from sqlite3 import Row
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QTextDocument
 
-from ..core.model import MISSING_STATUS, PENDING_ACTION, Facility, held, is_ranked
+from ..core.model import MISSING_STATUS, PENDING_ACTION, Facility, Source, held, is_ranked
 from ..core.risk import LEVEL_COLORS, FacilityRisk, RiskConfig
 from ..geo import nearest_place
 from . import actions_dialogs, incident_dialogs, paper, theme
@@ -315,13 +315,14 @@ def _incidents(file: File) -> str:
     ])
 
 
-def _events(file: File) -> list[tuple[Row, str, str]]:
-    """The recorded changes that may be told, each with what was before and after it."""
-    show, n, out = file.choice.shows, file.choice.decimals, []
+def told(events: Sequence[Row], sources: Sequence[Source], choice: Choice) -> list[tuple[Row, str, str]]:
+    """The changes recorded at a facility (the newest first) that may be told, each with what was before
+    and after it.  ``sources``: those it has now."""
+    show, n, out = choice.shows, choice.decimals, []
     # when incidents are not mentioned, nothing is told of a source that is gone: that it was added once
     # and is not in the list any more would give it away
-    gone = {(s.label.lower(), s.nuclide) for s in file.facility.sources if s.status in MISSING_STATUS}
-    for e in file.events:  # the newest first
+    gone = {(s.label.lower(), s.nuclide) for s in sources if s.status in MISSING_STATUS}
+    for e in events:
         old, new, source = e["old"], e["new"], (e["serial"].lower(), e["nuclide"])
         if not show("incidents"):
             if e["event"] == "removed" and old in MISSING_STATUS:
@@ -346,7 +347,7 @@ def _events(file: File) -> list[tuple[Row, str, str]]:
 
 
 def _history(file: File) -> str:
-    those, show = _events(file), file.choice.shows
+    those, show = told(file.events, file.facility.sources, file.choice), file.choice.shows
     if not those:
         return f"<p>{t('no_history')}</p>"
     notes = show("notes") and any(e["note"].strip() for e, _, _ in those)
