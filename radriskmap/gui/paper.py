@@ -35,7 +35,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QWidget
 
 from .. import __version__
 from . import theme
-from .i18n import is_rtl, rtl_html, shown_path, tr
+from .i18n import is_rtl, language, rtl_html, shown_path, speaking, tr
 from .progress import Step
 from .reasons import reason
 
@@ -61,10 +61,12 @@ Documents = QTextDocument | Sequence[QTextDocument]
 
 
 # ------------------------------------------------------------------ making a document
-def head(window) -> str:
-    """The first line of a document: who printed it, when and from which database."""
+def head(window, person: bool = True) -> str:
+    """The first line of a document: who printed it (unless no ``person`` is to be named), when and
+    from which database."""
     user = window.session.user
-    by = tr("print_by", name=escape(user.display or user.username), when=f"{datetime.now():%Y-%m-%d %H:%M}")
+    when = f"{datetime.now():%Y-%m-%d %H:%M}"
+    by = tr("print_by", name=escape(user.display or user.username), when=when) if person else tr("print_on", when=when)
     return f"<p class='small'>{by} · {escape(window.db.path.name)} · RadRiskMap {__version__}</p><hr>"
 
 
@@ -347,13 +349,20 @@ def write_pdf(
     path.write_bytes(memory.data().data())
 
 
-def preview(parent, title: str, heading: str, doc: QTextDocument, landscape: bool = False) -> str:
-    """The preview window with its print button; the printer used, nothing when it was closed."""
+def preview(
+    parent, title: str, heading: str, doc: Documents, landscape: bool = False, marking: str = "", lang: str = ""
+) -> str:
+    """The preview window with its print button; the printer used, nothing when it was closed.  ``lang``:
+    of the document, when it is not the one of the program."""
+    def paint(device) -> None:
+        with speaking(lang or language()):
+            draw(device, doc, heading, marking)
+
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     printer.setPageLayout(_a4(landscape))
     window = QPrintPreviewDialog(printer, parent)
     window.setWindowTitle(title)
-    window.paintRequested.connect(lambda device: draw(device, doc, heading))
+    window.paintRequested.connect(paint)
     printed = window.exec() == QDialog.DialogCode.Accepted
     return (printer.printerName() or "printer") if printed else ""
 

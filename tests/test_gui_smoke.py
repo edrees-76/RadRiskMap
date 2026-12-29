@@ -1174,7 +1174,7 @@ def test_report_page_previews_and_follows_permissions(window, qtbot):
     window.session.read_only = True  # what a viewer may do: read the report, not take it away
     window._apply_permissions()
     assert window.can("report") and window.a_report_page.isEnabled()
-    assert not any(b.isEnabled() for b in (page.b_save, *page.exports)) and not window.a_report.isEnabled()
+    assert not any(b.isEnabled() for b in (page.b_save, page.b_print, page.b_export)) and not window.a_report.isEnabled()
     assert page.b_save.toolTip()
     window.session.read_only = False
     window._apply_permissions()

@@ -9,13 +9,14 @@ import json
 import re
 from datetime import datetime
 
-from .i18n import counted, enum, is_rtl, isolated, language, level, tr
+from .i18n import LANGUAGES, counted, enum, is_rtl, isolated, language, level, tr
 
 _T = {
     "en": {
         "failure": "failed attempt no. {n} in a row",
         "exact": "exact coordinates",
         "rounded": "coordinates rounded to {n}",
+        "left_out": "not mentioned: {what}",
         "changed": "{what}: from “{a}” to “{b}”",
         "status": "from “{a}” to “{b}”",
         "nothing": "empty",
@@ -47,6 +48,7 @@ _T = {
         "failure": "المحاولة الفاشلة رقم {n} على التوالي",
         "exact": "الإحداثيات الدقيقة",
         "rounded": "إحداثيات مقرّبة إلى {n}",
+        "left_out": "غير مذكور: {what}",
         "changed": "{what}: من «{a}» إلى «{b}»",
         "status": "من «{a}» إلى «{b}»",
         "nothing": "فارغ",
@@ -143,6 +145,8 @@ def _words(action: str, target: str, data) -> list[str] | None:
         words = _DICTS.get(action)
         if words is not None:
             return words(data)
+        if "report" in data:  # saved or printed on the reports page
+            return _report(data)
         if "coordinates" in data or "part" in data:  # printed and exported files
             return [
                 {"summary": tr("report_short"), "full": tr("report_full")}.get(data.get("part"), ""),
@@ -182,6 +186,27 @@ def _words(action: str, target: str, data) -> list[str] | None:
     if action == "settings_change" and target == "risk_weights":
         return [("، " if is_rtl() else ", ").join(t(k) for k in text.split(", "))]
     return None
+
+
+def _report(d: dict) -> list[str]:
+    """What was given out: which report, about which part of the register, and what it did not mention."""
+    from ..core.selection import Selection
+    from .report_choice import hidden_names, part_text
+    from .report_choice import t as word
+    from .report_page import kind_name
+
+    chosen = Selection(**{k: frozenset(v) for k, v in d["selection"].items()})
+    return [
+        kind_name(d["report"]),
+        {"summary": tr("report_short"), "full": tr("report_full")}.get(d.get("part"), ""),
+        LANGUAGES.get(d["language"], ""),
+        word("period", a=d["period"][0], b=d["period"][1]) if "period" in d else "",
+        word("compared", a=d["compared"][0], b=d["compared"][1]) if "compared" in d else "",
+        isolated(d["facility"]) if "facility" in d else counted(d["facilities"], "facility"),
+        part_text(chosen) if chosen.used else "",
+        _coordinates(d) if d.get("coordinates") in ("exact", "rounded") else "",
+        t("left_out", what=hidden_names(d["hidden"])) if d["hidden"] else "",
+    ]
 
 
 def _coordinates(d: dict) -> str:

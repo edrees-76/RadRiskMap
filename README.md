@@ -41,8 +41,11 @@ Methodology and roadmap: [`docs/DESIGN_ar.md`](docs/DESIGN_ar.md).
   hand, go the other way.
 - Import of external registers (any Excel / CSV) by automatic column matching, with flexible radionuclide
   spellings and approximate city locations for rows without coordinates.
-- PDF report (Arabic or English): a summary for the leadership without coordinates or serial numbers, or the
-  full report with every facility and its sources; page numbers and marking on every page.
+- **Five reports** (PDF or printer, in Arabic or English whatever the language of the program), with a preview:
+  the national report (a summary for the leadership without coordinates or serial numbers, or the full report),
+  the source inventory, inspections and actions, what changed in a period compared with another one, and the file
+  of a facility. Each can cover a part of the register and leave out sensitive items, and says so; page numbers
+  and marking on every page.
 - Population estimates within each cordon radius and 1 / 5 km (WorldPop 2025, 100 m), a
   population-density map layer, and a suggested "surroundings" class.
 - Import of HotSpot dose / deposition contours (KML) and any KML / KMZ / GeoJSON layer, with the
@@ -79,7 +82,7 @@ bash build_exe/build.sh               # portable one-file exe -> build_exe/dist/
 python docs/tools/make_screenshots.py # manual screenshots (demo data, temporary database)
 python docs/tools/make_screenshots.py --samples  # docs/samples: reports, Excel templates, training files for RAIS+
 python docs/tools/build_manual.py     # docs/RadRiskMap_User_Manual_{AR,EN}.pdf (needs Chrome)
-bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.6.0.exe
+bash build_exe/build_installer.sh     # installer -> installer/Output/RadRiskMap_Setup_0.7.0.exe
 ```
 
 The installer (Inno Setup 6) installs for all users, offers a desktop shortcut and the `.rrm`
