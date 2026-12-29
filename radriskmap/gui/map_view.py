@@ -203,8 +203,8 @@ class RiskMapView(QGraphicsView):
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
         self._markers: dict[int, _Marker] = {}
         self._home_view: tuple[float, int, int] | None = None  # set while the whole country is shown
-        self._unseen = True  # not drawn yet since the map was last shown: it may still get another size
-        self._again: Callable[[], None] | None = None  # the last change of the view until then
+        self._again: Callable[[], None] | None = None  # what brought the present view, for another size
+        self._again_view: tuple[float, int, int] | None = None  # that view, to notice when it was moved
         self._has_empty_facilities = False
         self.legend = True  # the meaning of the colours, in a corner of the map
         self._cordons: list[QGraphicsItem] = []
@@ -492,9 +492,9 @@ class RiskMapView(QGraphicsView):
         self._view_changed()
 
     def _aim(self, view: Callable[[], None]) -> None:
-        """Move the view, and once more if the map gets its size only then: another page was shown."""
+        """Move the view, and again when the map gets another size, until the view is moved otherwise."""
         view()
-        self._again = view if self._unseen else None
+        self._again, self._again_view = view, self._view_key()
 
     def incident_ids(self) -> list[int]:
         return [it.incident_id for it in self._incidents]
@@ -799,12 +799,13 @@ class RiskMapView(QGraphicsView):
 
     def resizeEvent(self, ev):  # noqa: N802
         whole = self._home_view is not None and self._home_view == self._view_key()
+        again = self._again if self._again_view == self._view_key() else None
         super().resizeEvent(ev)
         self._place_buttons()
         if whole:  # the whole country keeps filling the map when the window or a panel changes size
             self.fit_country()
-        elif self._again:
-            self._again()
+        elif again:
+            self._aim(again)
         self._declutter_scale = None
         self._view_changed()
 
@@ -911,7 +912,6 @@ class RiskMapView(QGraphicsView):
 
     def hideEvent(self, ev):  # noqa: N802
         super().hideEvent(ev)
-        self._unseen = True
         if self._picking and self.window().isVisible():  # another page (not the screen lock)
             self._stop_picking()
 
@@ -1111,7 +1111,6 @@ class RiskMapView(QGraphicsView):
     def paintEvent(self, ev):  # noqa: N802
         """Scene from the cached pixmap (redrawn only when the view or the scene changed), then
         the legend, scale bar and crosshair on top."""
-        self._again, self._unseen = None, False
         if self._cache is None or (not self._moving
                                    and (self._cache_dirty or self._cache_key != self._view_position())):
             self._render_scene()
