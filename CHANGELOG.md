@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### English
+
+- **Nothing typed is lost without a word when another computer takes over the database.** A form that was open at that moment closed and said "saved", but the file did not have it. Now the program says that nothing was saved, and the form stays open with what you typed. This holds for facilities, incidents, inspections, places of sources, imports, layers, settings, notes and backups.
+- A backup is not restored over a database that someone else is editing now.
+- An incident or an inspection is no longer called recorded when its save failed.
+- A place picked on the map outside Libya is refused in the incident report. Before, it was moved to the edge of the area.
+- **RAIS+:** a later row that gives only the name of a facility keeps its number. Before, two facilities of one name became three.
+- **RAIS+:** when the dates of one file can be read in two ways, the program asks. Before, it took the order of the other file without asking. It still suggests that order.
+- The audit log says "Log out cancelled" when a log-out could not be saved and the user stayed.
+- The database stays at version 6. The risk calculation is unchanged.
+
+### العربية
+
+- **لا يضيع ما كتبته دون علمك عندما يأخذ جهاز آخر حجز القاعدة.** كانت النافذة المفتوحة في تلك اللحظة تُغلق وتقول إنها حفظت، والملف لا يحتوي شيئاً. الآن يخبرك البرنامج أنه لم يُحفظ شيء، وتبقى النافذة مفتوحة وفيها ما كتبته. يشمل ذلك المنشآت والحوادث والتفتيش وأماكن المصادر والاستيراد والطبقات والإعدادات والملاحظات والنسخ الاحتياطي.
+- لا تُستعاد نسخة احتياطية فوق قاعدة يعدّل فيها شخص آخر الآن.
+- لا يقول البرنامج إن الحادثة أو التفتيش سُجّل إذا فشل حفظه.
+- يُرفض في بلاغ الحادثة موقع خارج ليبيا اختير من الخريطة. كان يُنقل إلى حافة النطاق.
+- **RAIS+:** الصف اللاحق الذي يذكر اسم المنشأة فقط يحتفظ برقمها. كانت منشأتان باسم واحد تصبحان ثلاثاً.
+- **RAIS+:** إذا كانت تواريخ أحد الملفات تُقرأ بطريقتين يسألك البرنامج. كان يأخذ ترتيب الملف الآخر دون سؤال، وهو الآن يقترحه فقط.
+- يكتب سجل التدقيق «إلغاء تسجيل الخروج» إذا تعذّر حفظ الخروج وبقي المستخدم.
+- تبقى قاعدة البيانات في الإصدار 6، وحساب الخطر لم يتغير.
+
 ## v0.7.2 — Records of deleted facilities, passwords and exports (2026-12-29)
 
 ### English

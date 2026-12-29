@@ -74,7 +74,7 @@ class FarmerChart(QWidget):
         ydec = Y_DEC[1] - Y_DEC[0]
         # band k starts where floor(lf + lc + 7) >= threshold k, i.e. lf >= t - 7 - lc
         bands = [(theme.band(QColor(LEVEL_COLORS[lv])), t)
-                 for lv, t in zip(("medium", "high", "very_high"), self.cfg.thresholds)]
+                 for lv, t in zip(("medium", "high", "very_high"), self.cfg.thresholds, strict=True)]
         for px in range(w):
             lc = X_DEC[0] + (px + 0.5) / w * (X_DEC[1] - X_DEC[0])
             for color, t in bands:

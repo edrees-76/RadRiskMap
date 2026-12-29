@@ -21,7 +21,7 @@ from . import paper, risk_gauge, theme
 from .forms import Field, close_button, field_grid, form_card, form_layout
 from .i18n import counted, language, rtl_html, tr
 from .pages import heading_label, muted_label, plain_table, scaled, strong
-from .widgets import ResizableDialog, allow
+from .widgets import ResizableDialog, allow, may_save
 
 AREAS = ("map", "list", "entry", "import", "inspections", "actions", "plan", "emergency", "reports",
          "users", "help", "other")
@@ -151,6 +151,8 @@ class FeedbackDialog(QDialog):
         text = self.text.toPlainText().strip()
         if not text:
             QMessageBox.warning(self, t("send_title"), t("empty"))
+            return
+        if not may_save(self.win.session, self):
             return
         self.saved_id = self.win.db.add_feedback(self.kind.currentData(), self.area.currentData(),
                                                  "high" if self.high.isChecked() else "normal", text,
@@ -309,7 +311,7 @@ class FeedbackRegister(ResizableDialog):
 
     def save_answer(self) -> None:
         f = self.current()
-        if f is None or not self.admin:
+        if f is None or not self.admin or not may_save(self.win.session, self):
             return
         self.win.db.respond_feedback(f["id"], self.status.currentData(), self.response.toPlainText())
         self.win.flash(t("saved"))

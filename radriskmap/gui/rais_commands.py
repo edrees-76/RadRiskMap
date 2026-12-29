@@ -14,6 +14,7 @@ from ..rais.compare import pending
 from ..rais.reader import read
 from .i18n import counted, is_rtl, shown_path, tr
 from .progress import Step
+from .widgets import may_save
 
 FILES = {"facilities": "RAIS_Facility.xlsx", "sources": "RAIS_SealedSource.xlsx"}
 
@@ -48,7 +49,7 @@ class RaisCommands:
         day_first = str(self.settings.value("rais/day_first", "1")) == "1"
         with _waiting():
             data = read(paths)
-            if data.order_unclear:
+            if data.order_unclear and data.likely is None:  # else the other files suggest the answer
                 data = read(paths, day_first)
         names = ", ".join(p.name for p in paths)
         if not data.facilities and not data.sources:
@@ -59,8 +60,9 @@ class RaisCommands:
             QMessageBox.warning(self, title, "\n".join(why))
             return
         register = Register([f for f, _ in self.items], self.db.rais_records(), self.db.found_sources())
-        dialog = RaisImportDialog(self, paths, data, register, day_first)
-        if not dialog.exec():
+        dialog = RaisImportDialog(self, paths, data, register,
+                                  data.day_first if data.order_unclear else day_first)
+        if not dialog.exec() or not may_save(self.session, self):
             return
         if dialog.data.order_unclear:
             self.settings.setValue("rais/day_first", "1" if dialog.day_first else "0")
@@ -80,6 +82,8 @@ class RaisCommands:
         from ..rais.compare import Plan
         from .rais_dialog import t
 
+        if not may_save(self.session, self):
+            return
         self.db.save_many([], "import_rais", names, records=Plan(data).records())
         self.refresh()
         lists = "\n".join(f"{t(k)}: {len(v):,}" for k, v in data.lists.items())

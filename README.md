@@ -68,7 +68,7 @@ training facilities.
 
 ## Building
 
-Use a dedicated Windows Python 3.13 build environment and install
+Use a dedicated Windows Python 3.13 build environment (GitHub runs the tests with 3.13 and 3.14) and install
 `python -m pip install -r requirements-lock.txt`. Both executable build scripts
 check installed versions against that fully pinned lock before packaging.
 To refresh the lock intentionally, use `pip-tools` and the command recorded at

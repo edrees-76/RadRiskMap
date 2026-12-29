@@ -1215,7 +1215,7 @@ class RiskMapView(QGraphicsView):
             painter.setFont(small)
             painter.setPen(theme.color("legend_fg"))
             painter.drawText(QRectF(x + 8, yy, w - 16, 16 * k), flags, self._sites_title())
-            for i, (key, color) in enumerate(SITE_LEGEND):
+            for i, (key, _color) in enumerate(SITE_LEGEND):
                 ry = yy + (18 + i * 18) * k
                 sx = x + 12 if not rtl else x + w - 13 - 9 * k
                 painter.setPen(QPen(QColor("#ffffff")))

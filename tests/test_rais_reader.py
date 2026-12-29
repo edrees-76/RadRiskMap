@@ -72,7 +72,7 @@ def test_the_cells_are_read_as_a_real_rais_wrote_them(tmp_path):
     [s] = data.sources.values()
     assert (s.no, s.nuclide, s.activity, s.unit, s.day, s.current, s.status, s.since) == (
         "SS/0001", "Cs-137", 3700.0, "MBq", date(2016, 6, 10), False, "In Storage", date(2026, 12, 28))
-    assert not data.problems and not data.order_unclear
+    assert not data.problems and data.order_unclear and data.likely  # 10/06 is asked about, 28/12 suggests
 
 
 def test_the_order_of_the_files_makes_no_difference(tmp_path):
@@ -183,11 +183,45 @@ def test_dates_that_can_be_read_both_ways_are_asked_about(tmp_path):
     assert not same.order_unclear  # both ways give one day
 
 
-def test_a_file_without_an_order_follows_the_other_file(tmp_path):
-    clear = rf.sources(tmp_path / "s.xlsx", COBALT)
-    unclear = rf.history(tmp_path / "h.xlsx", state("SS/0001", "A", "In Use", "02/03/2021"))
+@pytest.mark.parametrize("told, day_first", [("25/03/2021", True), ("03/25/2021", False)])
+def test_a_file_without_an_order_is_asked_about_and_the_other_file_suggests_the_answer(tmp_path, told, day_first):
+    """It took the order of the other file without a word: 4 March became 3 April."""
+    clear = rf.history(tmp_path / "a.xlsx", state("SS/0003", "A", "In Use", "02/03/2021"),
+                       state("SS/0004", "A", "In Use", told, 22))
+    unclear = rf.history(tmp_path / "h.xlsx", state("SS/0001", "A", "In Use", "03/04/2020"))
     data = read([unclear, clear])
-    assert not data.order_unclear and [s.since for s in data.sources.values()] == [date(2021, 3, 2)]
+    assert data.order_unclear and data.example == "03/04/2020"
+    assert data.likely is data.day_first is day_first
+    for answer, day in ((True, date(2020, 4, 3)), (False, date(2020, 3, 4))):
+        data = read([unclear, clear], answer)
+        since = {s.no: s.since for s in data.sources.values()}
+        assert since["SS/0001"] == day
+        assert since["SS/0004"] == date(2021, 3, 25)  # its own file told it
+
+
+# ------------------------------------------------------------------ facilities of one name
+@pytest.mark.parametrize("last", ["", "FAC/0001"])
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_row_with_the_name_alone_keeps_the_number_of_the_facility(book, last, turned):
+    """Two hospitals of one name: a row without the number made a third one, and the source moved to it."""
+    head = ["Regulatory Authority Source No", "Nuclide", "Facility Name", "Source Status", "Status Date"]
+    first = ["SS/0001", "Cs-137", "City Hospital (FAC/0001)", "In Use", "25/03/2020"]
+    later = ["SS/0001", "Cs-137", "City Hospital" + (f" ({last})" if last else ""), "In Storage", "25/03/2021"]
+    other = ["SS/0002", "Cs-137", "City Hospital (FAC/0002)", "In Use", "25/03/2020"]
+    rows = [later, other, first] if turned else [first, other, later]
+    data = read([book("report.xlsx", head, *rows)])
+    assert sorted(f.no for f in data.facilities.values()) == ["FAC/0001", "FAC/0002"]
+    source = next(s for s in data.sources.values() if s.no == "SS/0001")
+    assert (source.facility_no, source.status) == ("FAC/0001", "In Storage")
+
+
+def test_a_source_that_moved_to_a_facility_named_alone_does_not_keep_the_old_number(book):
+    head = ["Regulatory Authority Source No", "Nuclide", "Facility Name", "Source Status", "Status Date"]
+    data = read([book("report.xlsx", head,
+                      ["SS/0001", "Cs-137", "City Hospital (FAC/0001)", "In Use", "25/03/2020"],
+                      ["SS/0001", "Cs-137", "Wells Co", "In Use", "25/03/2021"])])
+    [source] = data.sources.values()
+    assert (source.facility, source.facility_no) == ("Wells Co", "")
 
 
 @pytest.mark.parametrize("texts, order", [

@@ -16,7 +16,7 @@ from .forms import Field, field_grid, form_card, form_layout
 from .i18n import isolated, ltr_dates, shown_path, tr
 from .pages import muted_label, plain_table, scaled
 from .reasons import reason
-from .widgets import ResizableDialog, SpinBox, inputs_ok
+from .widgets import ResizableDialog, SpinBox, inputs_ok, may_save
 
 SETTING_KEY = "backup_policy"
 
@@ -145,7 +145,7 @@ class BackupDialog(ResizableDialog):
         if not inputs_ok(self):
             return
         folder = self._folder()
-        if folder is None:
+        if folder is None or not may_save(self.session, self):
             return
         pol = self._current()
         if folder.resolve() == self.session.path.parent.resolve():
@@ -157,7 +157,7 @@ class BackupDialog(ResizableDialog):
         QMessageBox.information(self, self.windowTitle(), tr("backup_saved"))
 
     def _backup_now(self) -> None:
-        if not inputs_ok(self) or self._folder() is None:
+        if not inputs_ok(self) or self._folder() is None or not may_save(self.session, self):
             return
         try:
             path = copy_and_log(self.session, self._current(), "backup_manual")
@@ -178,6 +178,8 @@ class BackupDialog(ResizableDialog):
             src = Path(p)
         if QMessageBox.warning(self, self.windowTitle(), tr("confirm_restore", name=isolated(src.name)),
                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        if not may_save(self.session, self):  # it would replace the file of whoever edits it now
             return
         folder = Path(self.folder.text().strip() or default_folder())
         db, saver, logged = self.session.db, self.session.db.on_change, False

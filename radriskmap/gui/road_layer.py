@@ -71,7 +71,7 @@ def tiles(x: np.ndarray, y: np.ndarray, edge_start: np.ndarray, edge_class: np.n
 
     bounds = np.append(np.flatnonzero(new_tile), len(x))
     built = []
-    for a, b in zip(bounds[:-1], bounds[1:]):
+    for a, b in zip(bounds[:-1], bounds[1:], strict=True):
         # A road shrunk to one point starts a line that has no second point. Such starts must go:
         # Qt never makes them itself and its line drawing reads outside the path (it crashed).
         used = ~move[a:b]

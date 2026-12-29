@@ -13,7 +13,7 @@ from ..core.risk import LEVELS, RiskConfig, assess
 from .forms import Field, FormScroll, field_grid, field_label, form_card, form_layout
 from .i18n import counted, enum, level, tr
 from .pages import heading_label, muted_label, scaled
-from .widgets import DateField, ResizableDialog, SpinBox, inputs_ok
+from .widgets import DateField, ResizableDialog, SpinBox, inputs_ok, may_save
 from .idle_lock import DEFAULT_MINUTES, SETTING_KEY, lock_minutes
 from .incident_dialogs import CONTACTS_KEY, contacts
 
@@ -130,7 +130,7 @@ class SettingsDialog(ResizableDialog):
         card, box = form_card()
         box.addWidget(heading_label(tr("w_thresholds")))
         self.thr = [_spin(v, 2, 10) for v in cfg.thresholds]
-        box.addLayout(_spin_row("", [(f"{level(name)} ≥", sb) for name, sb in zip(LEVELS[1:], self.thr)]))
+        box.addLayout(_spin_row("", [(f"{level(name)} ≥", sb) for name, sb in zip(LEVELS[1:], self.thr, strict=True)]))
         wl.addWidget(card)
 
         appr = load_approval(window.db)
@@ -254,7 +254,7 @@ class SettingsDialog(ResizableDialog):
             sb.setValue(d.threat_modifier[k])
         self.mobile.setValue(d.mobile_modifier)
         self.incident.setValue(d.incident_modifier)
-        for sb, v in zip(self.thr, d.thresholds):
+        for sb, v in zip(self.thr, d.thresholds, strict=True):
             sb.setValue(v)
         from ..core.plan import PlanConfig
         p = PlanConfig()
@@ -289,6 +289,8 @@ class SettingsDialog(ResizableDialog):
         cfg = self.config()
         if not (cfg.thresholds[0] < cfg.thresholds[1] < cfg.thresholds[2]):
             QMessageBox.warning(self, self.windowTitle(), tr("err_thresholds"))
+            return
+        if not may_save(self.window.session, self):
             return
         db = self.window.db
         if self.lock.value() != lock_minutes(db):

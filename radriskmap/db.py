@@ -248,6 +248,10 @@ def _status_change(action: dict | sqlite3.Row, status: str) -> dict:
     }
 
 
+class ReadOnlyError(RuntimeError):
+    """The database is open for viewing only: this change would never reach the file."""
+
+
 class Database:
     """Facilities, sources and the audit log.
 
@@ -264,6 +268,7 @@ class Database:
         on_change: Callable[[sqlite3.Connection], None] | None = None,
         user: str = "",
         label: Path | str | None = None,
+        read_only: bool = False,
     ):
         self.path = Path(label or path or ":memory:")
         self.con = con if con is not None else sqlite3.connect(path or ":memory:")
@@ -275,6 +280,7 @@ class Database:
         install_writer(self.con)
         self.on_change = on_change
         self.user = user
+        self.read_only = read_only  # nothing is written, not even in memory
         self._last_facility: int | None = None  # highest number ever given, once it was looked up
 
     def close(self) -> None:
@@ -287,6 +293,8 @@ class Database:
     @contextmanager
     def _transaction(self) -> Iterator[None]:
         """Composable transactions: nested saves must not commit a bulk operation."""
+        if self.read_only:
+            raise ReadOnlyError
         self.con.execute("SAVEPOINT rrm_write")
         try:
             yield
@@ -299,6 +307,8 @@ class Database:
 
     # ------------------------------------------------------------------ audit
     def log(self, action: str, target: str = "", details: str = "") -> None:
+        if self.read_only:
+            return  # the log is a part of the file: it belongs to whoever may write it
         with self._transaction():
             self.con.execute(
                 "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",

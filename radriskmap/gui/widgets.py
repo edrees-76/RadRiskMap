@@ -318,6 +318,15 @@ def inputs_ok(form: QWidget) -> bool:
     return True
 
 
+def may_save(session, parent: QWidget) -> bool:
+    """Whether a change can still reach the file; else says so.  Asked at the moment of saving: another
+    computer may have taken over the lock while the form was open."""
+    if not session.read_only:
+        return True
+    QMessageBox.warning(parent, parent.windowTitle(), tr("not_saved_read_only"))
+    return False
+
+
 def ask_unsaved(parent: QWidget, title: str, text: str) -> str:
     """What to do with text that was typed and not saved: "save", "discard" or "back"."""
     box = QMessageBox(QMessageBox.Warning, title, text, parent=parent)
