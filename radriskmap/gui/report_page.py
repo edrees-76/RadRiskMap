@@ -170,6 +170,7 @@ class ReportPage(Page):
 
         self._comparing = self.compare.currentData()
         self._shown: tuple | None = None  # what the preview was made from
+        self._waiting = False  # hidden before the last choice was drawn
         self._timer = QTimer(self)  # draws after the page itself is on screen
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._preview)
@@ -411,8 +412,15 @@ class ReportPage(Page):
         """Nothing is drawn for a page that was left: the window may close its database next.  When the
         page is opened again, ``refresh`` draws what was chosen last."""
         if not ev.spontaneous():  # a minimized window goes on
+            self._waiting = self._timer.isActive()
             self._timer.stop()
         super().hideEvent(ev)
+
+    def showEvent(self, ev) -> None:
+        super().showEvent(ev)
+        if self._waiting:  # back from the lock screen, where the page was not left: no ``refresh``
+            self._waiting = False
+            self._timer.start(0)
 
     def refresh(self) -> None:
         allow(self.b_export, self.win.why_not("export"), t("data_tip"))

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### English
+
+- **Lock screen:** "Log Out" followed by "Cancel" at the question about unsaved changes showed the data without a password. The password is now asked for again.
+- **Lock screen:** when the disk was full or the network folder was gone, the data stayed in view until the message was answered. The screen is now locked first, and the message comes after the unlock.
+- A form that was open when the program locked saves again after the unlock. Before, its OK button did nothing.
+- After a user was disabled and the change could not be saved, the lock screen refused the right password of everybody.
+- "The password was changed" and the message about the recovery question appear only when the file was really saved.
+- The users window changes nothing once the program has become read-only.
+- Choosing the database that is open already says so. Before, it was called open elsewhere, and was offered as read-only.
+- The preview of a report chosen right before the lock is drawn after the unlock.
+- A file or folder that cannot be read or written, a damaged old database, and a table that is open in Excel are explained in a message.
+- The database stays at version 6. The risk calculation is unchanged.
+
+### العربية
+
+- **شاشة القفل:** كان الضغط على «تسجيل الخروج» ثم «إلغاء» عند سؤال التعديلات غير المحفوظة يُظهر البيانات دون كلمة مرور. الآن تُطلب كلمة المرور من جديد.
+- **شاشة القفل:** عند امتلاء القرص أو انقطاع مجلد الشبكة كانت البيانات تبقى ظاهرة حتى يُجاب عن الرسالة. الآن تُقفل الشاشة أولاً، وتظهر الرسالة بعد فتح القفل.
+- النموذج المفتوح وقت القفل يُحفظ بعد فتحه. كان زر «موافق» فيه لا يفعل شيئاً.
+- بعد تعطيل مستخدم وتعذّر الحفظ، كانت شاشة القفل ترفض كلمة المرور الصحيحة من الجميع.
+- لا تظهر رسالة «تغيّرت كلمة المرور» ولا رسالة سؤال الاستعادة إلا بعد حفظ الملف فعلاً.
+- نافذة المستخدمين لا تغيّر شيئاً بعد أن يصبح البرنامج للقراءة فقط.
+- عند اختيار قاعدة البيانات المفتوحة نفسها يقول البرنامج إنها مفتوحة. كان يقول إنها مفتوحة لدى مستخدم آخر ويعرضها للقراءة فقط.
+- تُرسم معاينة التقرير المختار قبل القفل مباشرة بعد فتحه.
+- تظهر رسالة واضحة عند تعذّر قراءة ملف أو مجلد أو الكتابة فيه، وعند تلف قاعدة قديمة، وعندما يكون الجدول مفتوحاً في Excel.
+- تبقى قاعدة البيانات في الإصدار 6، وحساب الخطر لم يتغير.
+
 ## v0.7.0 — Five reports (2026-12-29)
 
 ### English

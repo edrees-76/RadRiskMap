@@ -7,10 +7,12 @@ their centre.  OpenStreetMap coverage is incomplete: a missing site is not proof
 What OpenStreetMap files as a hospital, fire station or police station is not always one: see
 ``data/clean_sites.py``.
 """
+
 from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -54,30 +56,38 @@ class SiteIndex:
         return len(self.names)
 
     def site(self, i: int) -> Site:
-        return Site(self.types[self.kind[i]], float(self.lat[i]), float(self.lon[i]), *self.names[i])
+        return Site(
+            self.types[self.kind[i]], float(self.lat[i]), float(self.lon[i]), *self.names[i]
+        )
 
     def _dist(self, lat: float, lon: float) -> np.ndarray:
         dy = (self.lat - lat) * M_PER_DEG
         dx = (self.lon - lon) * M_PER_DEG * math.cos(math.radians(lat))
         return np.hypot(dx, dy)
 
-    def _mask(self, types) -> np.ndarray:
+    def _mask(self, types: Iterable[str]) -> np.ndarray:
         codes = [self.types.index(t) for t in types]
         return np.isin(self.kind, codes)
 
-    def counts_within(self, lat: float, lon: float, radius_m: float, types=SENSITIVE) -> dict[str, int]:
+    def counts_within(
+        self, lat: float, lon: float, radius_m: float, types: tuple[str, ...] = SENSITIVE
+    ) -> dict[str, int]:
         inside = (self._dist(lat, lon) <= radius_m) & self._mask(types)
         out = {t: 0 for t in types}
         for k in self.kind[inside]:
             out[self.types[k]] += 1
         return out
 
-    def within(self, lat: float, lon: float, radius_m: float, types=SENSITIVE) -> list[tuple[Site, float]]:
+    def within(
+        self, lat: float, lon: float, radius_m: float, types: tuple[str, ...] = SENSITIVE
+    ) -> list[tuple[Site, float]]:
         d = self._dist(lat, lon)
         idx = np.nonzero((d <= radius_m) & self._mask(types))[0]
-        return sorted(((self.site(i), float(d[i])) for i in idx), key=lambda x: x[1])
+        return sorted(((self.site(int(i)), float(d[i])) for i in idx), key=lambda x: x[1])
 
-    def nearest(self, lat: float, lon: float, type_: str, named: bool = True) -> tuple[Site, float] | None:
+    def nearest(
+        self, lat: float, lon: float, type_: str, named: bool = True
+    ) -> tuple[Site, float] | None:
         """The nearest place of a kind that has a name (``named=False``: that has none)."""
         mask = self._mask((type_,)) & (self.named == named)
         if not mask.any():
@@ -86,7 +96,9 @@ class SiteIndex:
         i = int(np.argmin(d))
         return self.site(i), float(d[i])
 
-    def nearer_unnamed(self, lat: float, lon: float, type_: str, than_m: float) -> tuple[Site, float] | None:
+    def nearer_unnamed(
+        self, lat: float, lon: float, type_: str, than_m: float
+    ) -> tuple[Site, float] | None:
         """A place without a name, clearly (1 km) nearer than the one that has a name: worth a check,
         but nobody can be sent there on the word of the map alone."""
         hit = self.nearest(lat, lon, type_, named=False)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,8 +82,14 @@ class Session:
 
 def reauthenticate(session: Session, password: str) -> None:
     """Verify through the same throttle, retaining the session's current database."""
-    con, _ = session.store.login(session.user.username, password, upgrade=not session.read_only)
-    con.close()
+    try:
+        con, _ = session.store.login(session.user.username, password, upgrade=not session.read_only)
+        con.close()
+    except FileFormatError:
+        # The password did open the user's key.  Only the last saved contents do not open with it:
+        # the file was given a new key (a user was disabled or removed) and that is not saved yet.
+        if not session.store.dirty:
+            raise
     if not session.read_only:
         flush_login_failures(session.store, session.db)
 
@@ -95,11 +102,15 @@ def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | Non
     """(lock, read_only), or None if the user gives up.  A fresh lock held by someone else gives
     read-only access; a stale one (left by a crash) may be taken over."""
     lk = FileLock(path, user.username, user.display)
+
+    def unreadable(e: OSError) -> tuple[None, bool]:
+        QMessageBox.warning(parent, tr("lock_title"), tr("err_lock_unreadable", err=e))
+        return None, True
+
     try:
         holder = lk.acquire()
     except OSError as e:
-        QMessageBox.warning(parent, tr("lock_title"), tr("err_lock_unreadable", err=e))
-        return None, True
+        return unreadable(e)
     if holder is None:
         return lk, False
     who = ltr_dates(tr("lock_holder", name=holder.display or holder.user, host=holder.host,
@@ -109,8 +120,11 @@ def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | Non
                                    QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
         if ans == QMessageBox.Cancel:
             return None
-        if ans == QMessageBox.Yes and lk.acquire(force=True) is None:
-            return lk, False
+        try:
+            if ans == QMessageBox.Yes and lk.acquire(force=True) is None:
+                return lk, False
+        except OSError as e:
+            return unreadable(e)
         return None, True
     box = QMessageBox(QMessageBox.Information, tr("lock_title"), tr("lock_busy", who=who), parent=parent)
     ro = box.addButton(tr("btn_read_only"), QMessageBox.AcceptRole)
@@ -359,7 +373,11 @@ def _create(path: Path, parent, intro_key: str, con=None) -> Session | None:
     if not dlg.exec():
         return None
     username, display, _, pw = dlg.values()
-    store, con, user = SecureStore.create(path, username, display, pw, con=con)
+    try:
+        store, con, user = SecureStore.create(path, username, display, pw, con=con)
+    except OSError as e:  # a folder without permission, a disk that is not connected ...
+        QMessageBox.critical(parent, tr("create_title"), tr("err_save_failed", err=reason(e)))
+        return None
     db = Database(con=con, on_change=store.save, user=user.username, label=path)
     db.log("db_create" if intro_key == "create_intro" else "db_convert")
     lk = FileLock(path, user.username, user.display)
@@ -386,7 +404,11 @@ def _tell_first(parent, title: str, text: str) -> None:
 
 def open_session(path: Path, parent=None) -> Session | None:
     """Log in to ``path``; create it, or convert an old unencrypted database, as needed."""
-    kind = secure.kind(path)
+    try:
+        kind = secure.kind(path)
+    except OSError as e:
+        QMessageBox.critical(parent, tr("login_title"), tr("err_open_db", err=reason(e)))
+        return None
     if kind == "missing":
         return _create(path, parent, "create_intro")
     if kind == "plain":
@@ -394,12 +416,21 @@ def open_session(path: Path, parent=None) -> Session | None:
         if target.exists():
             QMessageBox.warning(parent, tr("create_title"), tr("err_target_exists", path=shown_path(target)))
             return None
-        session = _create(target, parent, "convert_intro", con=secure.import_plain(path))
+        try:
+            old = secure.import_plain(path)
+        except sqlite3.DatabaseError:
+            QMessageBox.critical(parent, tr("login_title"), tr("err_damaged"))
+            return None
+        session = _create(target, parent, "convert_intro", con=old)
         if session and QMessageBox.question(
                 parent, tr("create_title"), tr("convert_done", old=path, new=target),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
-            path.unlink()
-            session.db.log("db_plain_deleted", path.name)
+            try:
+                path.unlink()
+            except OSError as e:  # open in another program
+                QMessageBox.warning(parent, tr("create_title"), tr("plain_not_deleted", err=reason(e)))
+            else:
+                session.db.log("db_plain_deleted", path.name)
         return session
     if kind == "unknown":
         QMessageBox.critical(parent, tr("login_title"), tr("err_not_rrm", path=shown_path(path)))
@@ -408,6 +439,9 @@ def open_session(path: Path, parent=None) -> Session | None:
         store = SecureStore.read(path)
     except FileFormatError:
         QMessageBox.critical(parent, tr("login_title"), tr("err_damaged"))
+        return None
+    except OSError as e:
+        QMessageBox.critical(parent, tr("login_title"), tr("err_open_db", err=reason(e)))
         return None
     dlg = LoginDialog(store, parent)
     if not dlg.exec() or not dlg.result_session:
@@ -561,6 +595,9 @@ class UsersDialog(ResizableDialog):
         self._fill()
 
     def _guard(self, fn) -> bool:
+        if self.session.read_only:  # since this window was opened: nothing would reach the file
+            QMessageBox.warning(self, self.windowTitle(), tr("why_read_only"))
+            return False
         try:
             self._lost = fn() or []
             return True
@@ -690,12 +727,16 @@ class AuditDialog(ResizableDialog):
                                            "CSV (*.csv)")
         if not p:
             return
-        with open(p, "w", newline="", encoding="utf-8-sig") as fh:
-            from ..safe_cells import csv_row
-            w = csv.writer(fh)
-            # in words first, then exactly as stored
-            w.writerow([*(tr(c).rstrip(":") for c in self.COLS), "ts", "action", "target", "details"])
-            for row in self.rows:
-                words = [without_marks(v) for v in self._words(row)]
-                w.writerow(csv_row([*words, row["ts"], row["action"], row["target"], row["details"]]))
+        try:
+            with open(p, "w", newline="", encoding="utf-8-sig") as fh:
+                from ..safe_cells import csv_row
+                w = csv.writer(fh)
+                # in words first, then exactly as stored
+                w.writerow([*(tr(c).rstrip(":") for c in self.COLS), "ts", "action", "target", "details"])
+                for row in self.rows:
+                    words = [without_marks(v) for v in self._words(row)]
+                    w.writerow(csv_row([*words, row["ts"], row["action"], row["target"], row["details"]]))
+        except OSError as e:  # the file is open in Excel, the disk is full ...
+            QMessageBox.critical(self, self.windowTitle(), tr("export_failed", err=reason(e)))
+            return
         self.session.db.log("audit_export", Path(p).name)

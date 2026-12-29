@@ -5,29 +5,36 @@ Placemark becomes a :class:`Shape`; closed LineStrings / LinearRings (the usual 
 contour) are treated as areas, so the population, sensitive sites and facilities inside each
 contour can be counted.
 """
+
 from __future__ import annotations
 
 import json
 import math
 import re
 import zipfile
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
 
 import numpy as np
 
+if TYPE_CHECKING:
+    from ..core.model import Facility
+
 CLOSE_M = 50.0  # a line whose ends are this close is a closed contour
 # largest KML text read, directly or unpacked from a KMZ: a small KMZ can unpack to gigabytes
 MAX_KML_BYTES = 50 * 1024 * 1024
+Point = tuple[float, float]  # lon, lat
 PALETTE = ("#e03131", "#f08c00", "#fab005", "#2f9e44", "#1971c2", "#7048e8", "#c2255c")
 
 
 @dataclass
 class Shape:
     name: str
-    kind: str                                  # "area", "line" or "point"
-    parts: list[list[tuple[float, float]]]     # rings / lines of (lon, lat)
+    kind: str  # "area", "line" or "point"
+    parts: list[list[tuple[float, float]]]  # rings / lines of (lon, lat)
     color: str = ""
     description: str = ""
 
@@ -48,23 +55,32 @@ class Overlay:
         return json.dumps({"shapes": [asdict(s) for s in self.shapes]}, ensure_ascii=False)
 
     @classmethod
-    def from_json(cls, name: str, source: str, text: str, id: int | None = None,
-                  visible: bool = True) -> "Overlay":
+    def from_json(
+        cls, name: str, source: str, text: str, id: int | None = None, visible: bool = True
+    ) -> Overlay:
         d = json.loads(text)
-        shapes = [Shape(s["name"], s["kind"], [[tuple(p) for p in part] for part in s["parts"]],
-                        s.get("color", ""), s.get("description", "")) for s in d["shapes"]]
+        shapes = [
+            Shape(
+                s["name"],
+                s["kind"],
+                [[tuple(p) for p in part] for part in s["parts"]],
+                s.get("color", ""),
+                s.get("description", ""),
+            )
+            for s in d["shapes"]
+        ]
         return cls(name, source, shapes, id, visible)
 
     def bounds(self) -> tuple[float, float, float, float] | None:
         pts = [p for s in self.shapes for part in s.parts for p in part]
         if not pts:
             return None
-        lons, lats = zip(*pts)
+        lons, lats = zip(*pts, strict=False)
         return min(lons), min(lats), max(lons), max(lats)
 
 
 # ---------------------------------------------------------------------- reading
-def _dist_m(a, b) -> float:
+def _dist_m(a: Point, b: Point) -> float:
     dx = (a[0] - b[0]) * 111_320 * math.cos(math.radians((a[1] + b[1]) / 2))
     dy = (a[1] - b[1]) * 111_320
     return math.hypot(dx, dy)
@@ -94,7 +110,7 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def _find(el, name):
+def _find(el: ET.Element, name: str) -> Iterator[ET.Element]:
     for e in el.iter():
         if _local(e.tag) == name:
             yield e
@@ -117,9 +133,10 @@ def read_kml_bytes(data: bytes, name: str) -> Overlay:
     for sm in _find(root, "StyleMap"):  # normal style of a StyleMap
         for pair in _find(sm, "Pair"):
             key = next((k.text for k in _find(pair, "key")), "")
-            url = next((u.text for u in _find(pair, "styleUrl")), "")
-            if key == "normal" and sm.get("id"):
-                styles["#" + sm.get("id")] = styles.get(url, "")
+            url = next((u.text for u in _find(pair, "styleUrl")), "") or ""
+            sid = sm.get("id")
+            if key == "normal" and sid:
+                styles["#" + sid] = styles.get(url, "")
     ov = Overlay(name, "kml")
     for pm in _find(root, "Placemark"):
         pname = next((n.text or "" for n in pm if _local(n.tag) == "name"), "").strip()
@@ -130,12 +147,16 @@ def read_kml_bytes(data: bytes, name: str) -> Overlay:
                 color = styles.get((su.text or "").strip(), "")
         for c in _find(pm, "color"):
             color = _kml_color(c.text) or color
-        in_polygon = set()  # rings that belong to a Polygon (outer or inner boundary)
+        in_polygon: set[int] = set()  # rings of a Polygon (outer or inner boundary)
         for poly in _find(pm, "Polygon"):
             in_polygon.update(id(r) for r in _find(poly, "LinearRing"))
             # outer boundary and holes: the even-odd rule (analysis and drawing) leaves a hole out
-            rings = [_coords(c.text) for tag in ("outerBoundaryIs", "innerBoundaryIs")
-                     for boundary in _find(poly, tag) for c in _find(boundary, "coordinates")]
+            rings = [
+                _coords(c.text)
+                for tag in ("outerBoundaryIs", "innerBoundaryIs")
+                for boundary in _find(poly, tag)
+                for c in _find(boundary, "coordinates")
+            ]
             rings = [r for r in rings if len(r) >= 3]
             if rings:
                 ov.shapes.append(Shape(pname, "area", rings, color, desc))
@@ -155,12 +176,15 @@ def read_kml_bytes(data: bytes, name: str) -> Overlay:
     return ov
 
 
-def _gj_line(points) -> list[tuple[float, float]]:
+def _gj_line(points: object) -> list[tuple[float, float]]:
     """(lon, lat) pairs of a GeoJSON position list, skipping malformed positions."""
     if not isinstance(points, list):
         return []
-    return [(float(p[0]), float(p[1])) for p in points
-            if isinstance(p, list) and len(p) >= 2 and all(isinstance(v, (int, float)) for v in p[:2])]
+    return [
+        (float(p[0]), float(p[1]))
+        for p in points
+        if isinstance(p, list) and len(p) >= 2 and all(isinstance(v, (int, float)) for v in p[:2])
+    ]
 
 
 def read_geojson(data: dict, name: str) -> Overlay:
@@ -178,7 +202,13 @@ def read_geojson(data: dict, name: str) -> Overlay:
             if rings:
                 ov.shapes.append(Shape(pname, "area", rings, color))
         elif t == "MultiPolygon":
-            rings = [r for poly in c if isinstance(poly, list) for r in (_gj_line(ring) for ring in poly) if len(r) >= 3]
+            rings = [
+                r
+                for poly in c
+                if isinstance(poly, list)
+                for r in (_gj_line(ring) for ring in poly)
+                if len(r) >= 3
+            ]
             if rings:
                 ov.shapes.append(Shape(pname, "area", rings, color))
         elif t == "LineString":
@@ -235,15 +265,17 @@ def _looks_like_hotspot(ov: Overlay) -> bool:
 
 
 # ---------------------------------------------------------------------- analysis
-def points_in_rings(lon: np.ndarray, lat: np.ndarray, rings) -> np.ndarray:
+def points_in_rings(
+    lon: np.ndarray, lat: np.ndarray, rings: Sequence[Sequence[Point]]
+) -> np.ndarray:
     """Even-odd point-in-polygon for many points against one or more rings."""
     inside = np.zeros(lon.shape, dtype=bool)
     for ring in rings:
         xs = np.array([p[0] for p in ring])
         ys = np.array([p[1] for p in ring])
         xj, yj = np.roll(xs, 1), np.roll(ys, 1)
-        for x1, y1, x2, y2 in zip(xs, ys, xj, yj):
-            crosses = ((y1 > lat) != (y2 > lat))
+        for x1, y1, x2, y2 in zip(xs, ys, xj, yj, strict=True):
+            crosses = (y1 > lat) != (y2 > lat)
             with np.errstate(divide="ignore", invalid="ignore"):
                 xcross = (x2 - x1) * (lat - y1) / (y2 - y1) + x1
             inside ^= crosses & (lon < xcross)
@@ -257,10 +289,11 @@ class AreaStats:
     facilities: list[str]
 
 
-def area_stats(shape: Shape, facilities=()) -> AreaStats:
+def area_stats(shape: Shape, facilities: Sequence[Facility] = ()) -> AreaStats:
     """People (WorldPop), sensitive sites and registered facilities inside an area shape."""
     from .population import grid
     from .sites import SENSITIVE, index
+
     rings = shape.parts
     lons = [p[0] for r in rings for p in r]
     lats = [p[1] for r in rings for p in r]
@@ -290,7 +323,7 @@ def area_stats(shape: Shape, facilities=()) -> AreaStats:
     if facilities:
         flon = np.array([f.lon for f in facilities])
         flat = np.array([f.lat for f in facilities])
-        for f, ok in zip(facilities, points_in_rings(flon, flat, rings)):
+        for f, ok in zip(facilities, points_in_rings(flon, flat, rings), strict=True):
             if ok:
                 names.append(f.name)
     return AreaStats(pop, counts, names)

@@ -16,6 +16,7 @@ from . import theme
 from .forms import close_button, form_card, form_layout
 from .i18n import counted, fmt_pop, is_rtl, tr
 from .pages import muted_label, plain_table, scaled
+from .reasons import reason
 from .widgets import ResizableDialog, allow
 
 COLS = ("ov_col_area", "ov_col_kind", "ov_col_pop", "ov_col_sites", "ov_col_facilities")
@@ -166,12 +167,16 @@ class OverlayDialog(ResizableDialog):
                                            str(self.window.db.path.with_name(f"{ov.name}_stats.csv")), "CSV (*.csv)")
         if not p:
             return
-        with open(p, "w", newline="", encoding="utf-8-sig") as fh:
-            from ..safe_cells import csv_row
-            w = csv.writer(fh)
-            w.writerow([tr(c) for c in COLS])
-            for row in self._rows:
-                w.writerow(csv_row(row[:5]))
+        try:
+            with open(p, "w", newline="", encoding="utf-8-sig") as fh:
+                from ..safe_cells import csv_row
+                w = csv.writer(fh)
+                w.writerow([tr(c) for c in COLS])
+                for row in self._rows:
+                    w.writerow(csv_row(row[:5]))
+        except OSError as e:  # the file is open in Excel, the disk is full ...
+            QMessageBox.critical(self, self.windowTitle(), tr("export_failed", err=reason(e)))
+            return
         self.window.db.log("overlay_export", ov.name, Path(p).name)
 
     def _delete(self) -> None:

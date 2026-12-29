@@ -11,6 +11,7 @@ This is a stopgap: an official list from the authorities should replace these en
 
     python clean_sites.py            # rewrites libya_sites.json (running it again changes nothing)
 """
+
 import json
 import re
 import unicodedata
@@ -22,12 +23,17 @@ NOTE = "; hospitals, fire and police stations checked by name (clean_sites.py)"
 LETTERS = str.maketrans("أإآةىئیک", "اااهيييك", "ـًٌٍَُِّْ")  # one spelling, no vowel marks
 # what the name must say, and what it must not say (the Arabic name when there is one)
 NAMES = {
-    "hospital": (r"مستش[فغق]|مشف[يا]|مركز (طرابلس|بنغازي|مصراته|سبها|طبرق|الخمس|يفرن) الطبي|الكويفيه الصدريه|hospital|hopital",
-                 r"صحي|مستوصف|عياد|تحت الانشا|قديم\b|بيطر|اسنان|طبيعي|تاهيل|احتياجات|معاق|عيون|جلدي|سكر|الكلي\b"
-                 r"|عقلي|نفسي|درن|نساء|كبريتي"),
+    "hospital": (
+        r"مستش[فغق]|مشف[يا]|مركز (طرابلس|بنغازي|مصراته|سبها|طبرق|الخمس|يفرن) الطبي|الكويفيه الصدريه|hospital|hopital",
+        r"صحي|مستوصف|عياد|تحت الانشا|قديم\b|بيطر|اسنان|طبيعي|تاهيل|احتياجات|معاق|عيون|جلدي|سكر|الكلي\b"
+        r"|عقلي|نفسي|درن|نساء|كبريتي",
+    ),
     "fire_station": (r"اطفا(?!ل)|مطافي|الدفاع المدني|السلام|fire", r"foam"),
-    "police": (r"مر?كز (ال)?شرطه|مدي?ريه (ال)?امن|^شرطه|شرطه النجده|قسم النجده|مكتب (شرطه|امن)|نقطه الامن الوطني"
-               r"|^مركز (السبيعه|الحي الصناعي|حي الزهور)|police station|commissariat", r"مرور|بواب"),
+    "police": (
+        r"مر?كز (ال)?شرطه|مدي?ريه (ال)?امن|^شرطه|شرطه النجده|قسم النجده|مكتب (شرطه|امن)|نقطه الامن الوطني"
+        r"|^مركز (السبيعه|الحي الصناعي|حي الزهور)|police station|commissariat",
+        r"مرور|بواب",
+    ),
 }
 
 
@@ -51,7 +57,8 @@ def kind_of(kind: str, name: str) -> str | None:
 
 def main() -> None:
     data = json.loads(DATA.read_text(encoding="utf-8"))
-    types, rows, moves = data["types"], [], Counter()
+    types, rows = data["types"], []
+    moves: Counter[tuple[str, str | None]] = Counter()
     for code, lat, lon, ar, en in data["sites"]:
         old, new = types[code], kind_of(types[code], plain(ar or en))
         moves[old, new] += 1
