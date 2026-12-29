@@ -6,12 +6,14 @@ mapping before the import.  The activity unit can come from a column, from the h
 ("Activity (GBq)") or from a default.  Rows without coordinates can be placed at the centre of
 their city (marked as approximate).
 """
+
 from __future__ import annotations
 
 import csv
 import io
 import re
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -22,25 +24,101 @@ from .geo import Place, places
 
 # field -> header spellings (compared after _norm, i.e. lower-case, unified Arabic letters)
 SYNONYMS = {
-    "name": ["facility", "facility name", "installation", "site", "site name", "licensee", "authorization holder",
-             "authorisation holder", "organization", "organisation", "owner", "user", "holder",
-             "المنشأة", "اسم المنشأة", "الجهة", "المرخص له", "الجهة المرخص لها", "المستخدم", "الموقع"],
+    "name": [
+        "facility",
+        "facility name",
+        "installation",
+        "site",
+        "site name",
+        "licensee",
+        "authorization holder",
+        "authorisation holder",
+        "organization",
+        "organisation",
+        "owner",
+        "user",
+        "holder",
+        "المنشأة",
+        "اسم المنشأة",
+        "الجهة",
+        "المرخص له",
+        "الجهة المرخص لها",
+        "المستخدم",
+        "الموقع",
+    ],
     "operator": ["operator", "licensee", "company", "الجهة المشغلة", "الشركة", "المشغل"],
-    "type": ["facility type", "practice", "practices", "application", "sector", "نوع المنشأة", "الممارسة", "الممارسات",
-             "الاستخدام", "القطاع"],
-    "city": ["city", "town", "municipality", "address city", "location", "district", "address", "region", "المدينة",
-             "البلدية", "الحي", "العنوان", "المنطقة"],
+    "type": [
+        "facility type",
+        "practice",
+        "practices",
+        "application",
+        "sector",
+        "نوع المنشأة",
+        "الممارسة",
+        "الممارسات",
+        "الاستخدام",
+        "القطاع",
+    ],
+    "city": [
+        "city",
+        "town",
+        "municipality",
+        "address city",
+        "location",
+        "district",
+        "address",
+        "region",
+        "المدينة",
+        "البلدية",
+        "الحي",
+        "العنوان",
+        "المنطقة",
+    ],
     "lat": ["latitude", "lat", "y", "gps latitude", "خط العرض"],
     "lon": ["longitude", "lon", "long", "lng", "x", "gps longitude", "خط الطول"],
-    "nuclide": ["radionuclide", "nuclide", "isotope", "radioisotope", "radionuclide name", "النظير",
-                "النويدة", "النظير المشع"],
-    "activity": ["activity", "initial activity", "original activity", "reference activity", "current activity",
-                 "النشاط", "النشاط الاشعاعي", "النشاط الحالي"],
+    "nuclide": [
+        "radionuclide",
+        "nuclide",
+        "isotope",
+        "radioisotope",
+        "radionuclide name",
+        "النظير",
+        "النويدة",
+        "النظير المشع",
+    ],
+    "activity": [
+        "activity",
+        "initial activity",
+        "original activity",
+        "reference activity",
+        "current activity",
+        "النشاط",
+        "النشاط الاشعاعي",
+        "النشاط الحالي",
+    ],
     "unit": ["unit", "activity unit", "units", "الوحدة", "وحدة النشاط"],
-    "ref_date": ["reference date", "activity date", "calibration date", "date of activity", "manufacture date",
-                 "manufacturing date", "تاريخ المرجع", "تاريخ النشاط", "تاريخ المعايرة", "تاريخ الصنع"],
-    "serial": ["serial", "serial number", "serial no", "source serial number", "source id", "source number",
-               "الرقم التسلسلي", "رقم المصدر"],
+    "ref_date": [
+        "reference date",
+        "activity date",
+        "calibration date",
+        "date of activity",
+        "manufacture date",
+        "manufacturing date",
+        "تاريخ المرجع",
+        "تاريخ النشاط",
+        "تاريخ المعايرة",
+        "تاريخ الصنع",
+    ],
+    "serial": [
+        "serial",
+        "serial number",
+        "serial no",
+        "source serial number",
+        "source id",
+        "source number",
+        "الرقم التسلسلي",
+        "رقم المصدر",
+    ],
     "status": ["status", "source status", "state", "الحالة", "حالة المصدر"],
     "form": ["form", "physical form", "source type", "الشكل", "الشكل الفيزيائي"],
     "mobile": ["mobile", "portable", "متنقل"],
@@ -48,10 +126,20 @@ SYNONYMS = {
     "security": ["security", "security measures", "إجراءات الأمن"],
     "threat": ["threat", "threat level", "مستوى التهديد"],
     "notes": ["notes", "remarks", "comments", "ملاحظات"],
-    "rais_facility": ["facility no in rais+", "facility no. in rais+", "regulatory authority number",
-                      "رقم المنشأة في rais+", "رقم هيئة التنظيم"],
-    "rais_source": ["source no in rais+", "source no. in rais+", "regulatory authority source no",
-                    "رقم المصدر في rais+", "هيئة التنظيم المصدر رقم"],
+    "rais_facility": [
+        "facility no in rais+",
+        "facility no. in rais+",
+        "regulatory authority number",
+        "رقم المنشأة في rais+",
+        "رقم هيئة التنظيم",
+    ],
+    "rais_source": [
+        "source no in rais+",
+        "source no. in rais+",
+        "regulatory authority source no",
+        "رقم المصدر في rais+",
+        "هيئة التنظيم المصدر رقم",
+    ],
 }
 FIELDS = [k for k, *_ in COLUMNS if k in SYNONYMS]
 REQUIRED = ("name", "nuclide", "activity")
@@ -99,6 +187,7 @@ def read_table(path: Path) -> Table:
         rows = csv_rows(path)
     else:
         from openpyxl import load_workbook
+
         wb = load_workbook(path, data_only=True, read_only=True)
         try:  # read-only keeps the file open (locked on Windows) until closed
             rows = [list(r) for r in wb.active.iter_rows(values_only=True)]
@@ -107,7 +196,7 @@ def read_table(path: Path) -> Table:
     for i, r in enumerate(rows):
         if sum(1 for v in r if v not in (None, "")) >= 2:
             headers = [str(v).strip() if v is not None else "" for v in r]
-            body = [list(x) + [None] * (len(headers) - len(x)) for x in rows[i + 1:]]
+            body = [list(x) + [None] * (len(headers) - len(x)) for x in rows[i + 1 :]]
             return Table(headers, body, i + 1)
     return Table([], [], 1)
 
@@ -134,9 +223,17 @@ def guess_mapping(headers: list[str]) -> Mapping:
                 continue
             for syn in SYNONYMS[f]:
                 s = _norm(syn)
-                hit = next((i for i, h in enumerate(norm) if i not in used and h and
-                            (h == s if exact else (len(s) > 3 and s in h))
-                            and not (f == "status" and _NOT_OF_A_SOURCE.search(h))), None)
+                hit = next(
+                    (
+                        i
+                        for i, h in enumerate(norm)
+                        if i not in used
+                        and h
+                        and (h == s if exact else (len(s) > 3 and s in h))
+                        and not (f == "status" and _NOT_OF_A_SOURCE.search(h))
+                    ),
+                    None,
+                )
                 if hit is not None:
                     m.columns[f] = hit
                     used.add(hit)
@@ -149,18 +246,40 @@ def guess_mapping(headers: list[str]) -> Mapping:
     return m
 
 
-_ARTICLES = {"al", "el", "ar", "er", "as", "es", "ash", "esh", "at", "et", "ad", "ed", "az", "ez", "an", "en"}
+_ARTICLES = {
+    "al",
+    "el",
+    "ar",
+    "er",
+    "as",
+    "es",
+    "ash",
+    "esh",
+    "at",
+    "et",
+    "ad",
+    "ed",
+    "az",
+    "ez",
+    "an",
+    "en",
+}
 _CITY_WORDS = {"city", "town", "municipality", "libya", "مدينه", "بلديه", "ليبيا"}
 _BETWEEN_NAMES = re.compile(r"[,،;؛/|()–—-]")
 # A street, a basin, a gulf, a company or the district of Zuwara called after a town, which is somewhere else.
-_CALLED_AFTER = re.compile(r"(?:شارع|طريق|حوض|خليج|شركة|النقاط|\bgulf of)\s+\w+"
-                           r"|\w+\s+(?:street|st|road|rd|basin|oil co(?:mpany)?)\b", re.I)
+_CALLED_AFTER = re.compile(
+    r"(?:شارع|طريق|حوض|خليج|شركة|النقاط|\bgulf of)\s+\w+"
+    r"|\w+\s+(?:street|st|road|rd|basin|oil co(?:mpany)?)\b",
+    re.I,
+)
 
 
 def _words(name: str) -> list[str]:
     """The words of a place name without what makes no other place of it: capitals, accents, hyphens, the English
     article (El-Beida) and the habits of transcription (ou / oo / u, ee / i, doubled letters, a final h)."""
-    s = "".join(c for c in unicodedata.normalize("NFKD", name.lower()) if not unicodedata.combining(c))
+    s = "".join(
+        c for c in unicodedata.normalize("NFKD", name.lower()) if not unicodedata.combining(c)
+    )
     s = re.sub("['’‘`ʼʿʾءـ]", "", s).replace("ة", "ه").replace("ى", "ي")
     words = [w for w in re.findall(r"[^\W_]+", s) if w not in _CITY_WORDS]
     if len(words) > 1:
@@ -188,18 +307,24 @@ def locate_city(name: str) -> tuple[float, float] | None:
     whole = "".join(_words(name))
     parts = {"".join(_words(p)) for p in _BETWEEN_NAMES.split(name)}
     said = f" {' '.join(_words(_CALLED_AFTER.sub(' ', name)))} "
-    ways = (lambda p, n: "".join(n) == whole,
-            lambda p, n: not p.alone and "".join(n) in parts,
-            lambda p, n: not p.alone and f" {' '.join(n)} " in said)
-    hit = next((p for way in ways for p, names in _known_names() if any(way(p, n) for n in names)), None)
+    ways = (
+        lambda p, n: "".join(n) == whole,
+        lambda p, n: not p.alone and "".join(n) in parts,
+        lambda p, n: not p.alone and f" {' '.join(n)} " in said,
+    )
+    hit = next(
+        (p for way in ways for p, names in _known_names() if any(way(p, n) for n in names)), None
+    )
     return (hit.lat, hit.lon) if hit else None
 
 
-def convert(table: Table, mapping: Mapping, default_unit: str = "TBq", use_city: bool = True) -> ImportResult:
+def convert(
+    table: Table, mapping: Mapping, default_unit: str = "TBq", use_city: bool = True
+) -> ImportResult:
     unit = mapping.unit_from_header or default_unit
     cols = {f: i for f, i in mapping.columns.items() if i is not None}
 
-    def records():
+    def records() -> Iterator[tuple[int, dict]]:
         for n, row in enumerate(table.rows, start=table.header_row + 1):
             yield n, {f: row[i] if i < len(row) else None for f, i in cols.items()}
 

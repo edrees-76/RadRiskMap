@@ -94,8 +94,8 @@ databases or backups on uninstall.
 Install `requirements-dev.txt`, then run the same checks used by Windows CI:
 
 ```bash
-python -m ruff check radriskmap/core radriskmap/rais radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
-python -m ruff format --check radriskmap/core radriskmap/rais radriskmap/secure.py radriskmap/db.py radriskmap/lock.py radriskmap/backup.py
+python -m ruff check radriskmap --exclude radriskmap/gui
+python -m ruff format --check radriskmap --exclude radriskmap/gui
 python -m mypy
 python -m pytest tests -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json
 ```

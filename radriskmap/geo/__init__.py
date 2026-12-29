@@ -9,6 +9,7 @@ Data (``data/``):
 Libya's former districts (sha'biyat) are no longer an administrative level, so
 the map uses cities rather than internal boundaries.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,8 +38,18 @@ class Place(NamedTuple):
 @lru_cache(maxsize=1)
 def places() -> list[Place]:
     data = json.loads((DATA / "libya_places.json").read_text(encoding="utf-8"))
-    return [Place(p["en"], p["ar"], p["lat"], p["lon"], p["rank"], tuple(p.get("aka", ())), p.get("alone", False))
-            for p in data["places"]]
+    return [
+        Place(
+            p["en"],
+            p["ar"],
+            p["lat"],
+            p["lon"],
+            p["rank"],
+            tuple(p.get("aka", ())),
+            p.get("alone", False),
+        )
+        for p in data["places"]
+    ]
 
 
 @lru_cache(maxsize=1)

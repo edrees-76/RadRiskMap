@@ -1,4 +1,5 @@
 """Deterministic audit hash chain; evidence of alteration, not an external signature."""
+
 from __future__ import annotations
 
 import hashlib
@@ -11,7 +12,7 @@ BROKEN_KEY = "_audit_chain_broken"
 FIELDS = ("id", "ts", "user", "action", "target", "details")
 
 
-def digest(previous: str, *values) -> str:
+def digest(previous: str, *values: object) -> str:
     content = json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(previous.encode("ascii") + content).hexdigest()
 
@@ -19,12 +20,16 @@ def digest(previous: str, *values) -> str:
 def migrate_audit_chain(con: sqlite3.Connection) -> None:
     con.execute("ALTER TABLE audit ADD COLUMN chain_hash TEXT NOT NULL DEFAULT ''")
     previous, last_id = GENESIS, 0
-    for row in con.execute("SELECT id,ts,user,action,target,details FROM audit ORDER BY id").fetchall():
+    for row in con.execute(
+        "SELECT id,ts,user,action,target,details FROM audit ORDER BY id"
+    ).fetchall():
         previous = digest(previous, *row)
         last_id = row[0]
         con.execute("UPDATE audit SET chain_hash=? WHERE id=?", (previous, last_id))
-    con.execute("INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)",
-                (HEAD_KEY, json.dumps([last_id, previous], separators=(",", ":"))))
+    con.execute(
+        "INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)",
+        (HEAD_KEY, json.dumps([last_id, previous], separators=(",", ":"))),
+    )
 
 
 def install_writer(con: sqlite3.Connection) -> None:
@@ -59,7 +64,9 @@ def install_writer(con: sqlite3.Connection) -> None:
 def verify(con: sqlite3.Connection) -> int | None:
     """First broken row ID, or None. The stored head also detects tail deletion."""
     previous, last_id = GENESIS, 0
-    for row in con.execute("SELECT id,ts,user,action,target,details,chain_hash FROM audit ORDER BY id"):
+    for row in con.execute(
+        "SELECT id,ts,user,action,target,details,chain_hash FROM audit ORDER BY id"
+    ):
         try:
             expected = digest(previous, *tuple(row)[:6])
         except (TypeError, ValueError, UnicodeError):

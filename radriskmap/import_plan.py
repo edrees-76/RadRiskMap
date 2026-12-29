@@ -70,16 +70,18 @@ class ImportPlan:
             taken += [r.source for r in approved if r.known is k]
             if not taken:
                 continue
-            notes = [k.registered.notes] if k.registered.notes else []
+            lines_now = [k.registered.notes] if k.registered.notes else []
             for s in taken:  # only what was assumed about the source: the facility keeps its data
                 values = assumed.get(rows[id(s)], {})
                 values = {key: v for key, v in values.items() if key in SOURCE_FIELDS}
                 if values:
-                    notes.append(assumption_note(rows[id(s)], values))
+                    lines_now.append(assumption_note(rows[id(s)], values))
             taken = [again.get(id(s), s) for s in taken]
             out.append(
                 replace(
-                    k.registered, sources=[*k.registered.sources, *taken], notes="\n".join(notes)
+                    k.registered,
+                    sources=[*k.registered.sources, *taken],
+                    notes="\n".join(lines_now),
                 )
             )
         return out
@@ -179,9 +181,9 @@ def make_plan(result: ImportResult, registered: Iterable[Facility]) -> ImportPla
         distance, _, r = min(
             (haversine_m(f.lat, f.lon, r.lat, r.lon), n, r) for n, r in enumerate(there)
         )
-        k = of_registered.setdefault(id(r), Known(r, distance))
-        k.distance = max(k.distance, distance)
-        known_of[id(f)] = k
+        its = of_registered.setdefault(id(r), Known(r, distance))
+        its.distance = max(its.distance, distance)
+        known_of[id(f)] = its
     plan.known = list(of_registered.values())
 
     # sources of the registered facilities found again in the file: numbers of RAIS+ first, then serial

@@ -8,6 +8,7 @@ https://data.worldpop.org/GIS/Population/Global_2015_2030/R2025A/2025/LBY/v1/100
 Only the populated cells are kept (row, column, people) with the georeference of the upper-left
 corner (x0, y0) and the cell size (res); see geo/population.py.
 """
+
 from __future__ import annotations
 
 import sys
@@ -31,14 +32,22 @@ def build(tif: Path) -> dict:
         bad |= a == float(nodata.value.strip("\x00"))
     a[bad] = 0
     rows, cols = np.nonzero(a > 0)
-    return {"rows": rows.astype(np.int32), "cols": cols.astype(np.int32), "vals": a[rows, cols],
-            "x0": np.float64(tie[3] - tie[0] * scale[0]), "y0": np.float64(tie[4] + tie[1] * scale[1]),
-            "res": np.float64(scale[0]), "shape": np.array(a.shape, np.int64)}
+    return {
+        "rows": rows.astype(np.int32),
+        "cols": cols.astype(np.int32),
+        "vals": a[rows, cols],
+        "x0": np.float64(tie[3] - tie[0] * scale[0]),
+        "y0": np.float64(tie[4] + tie[1] * scale[1]),
+        "res": np.float64(scale[0]),
+        "shape": np.array(a.shape, np.int64),
+    }
 
 
 if __name__ == "__main__":
     data = build(Path(sys.argv[1]))
     out = Path(__file__).with_name(f"libya_pop_{sys.argv[2]}.npz")
     np.savez_compressed(out, **data)
-    print(f"{len(data['vals'])} populated cells, total {data['vals'].sum():,.0f} people, "
-          f"x0={data['x0']} y0={data['y0']} res={data['res']} -> {out} ({out.stat().st_size // 1024} KB)")
+    print(
+        f"{len(data['vals'])} populated cells, total {data['vals'].sum():,.0f} people, "
+        f"x0={data['x0']} y0={data['y0']} res={data['res']} -> {out} ({out.stat().st_size // 1024} KB)"
+    )

@@ -6,7 +6,9 @@ import re
 from datetime import date, time
 
 _LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "0123456789" * 2)
-_MARKS = str.maketrans("\u066b\u066c\u060c", ".,,")  # Arabic decimal and thousands signs, Arabic comma
+_MARKS = str.maketrans(
+    "\u066b\u066c\u060c", ".,,"
+)  # Arabic decimal and thousands signs, Arabic comma
 # direction marks that come along when text is copied from an Arabic document
 _UNSEEN = dict.fromkeys(
     (0x061C, 0x200E, 0x200F, 0xFEFF, *range(0x202A, 0x202F), *range(0x2066, 0x206A))

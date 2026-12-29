@@ -5,19 +5,30 @@ rows with the same facility name and location are grouped into one facility.
 Headers and list values are accepted in English or Arabic (codes, English
 labels or Arabic labels), so a template filled in either language imports.
 """
+
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from .core.model import (FACILITY_TYPES, FORMS, SECURITY_STATUS, SETTINGS, SOURCE_STATUS,
-                         THREAT_LEVELS, Facility, Source)
+from .core.model import (
+    FACILITY_TYPES,
+    FORMS,
+    SECURITY_STATUS,
+    SETTINGS,
+    SOURCE_STATUS,
+    THREAT_LEVELS,
+    Facility,
+    Source,
+)
 from .core.nuclides import NUCLIDES, UNITS, unit_code
 from .core.validate import ValidationError, validate_facility
 from .gui.i18n import ENUMS, language, tr
@@ -53,13 +64,23 @@ COLUMNS = [
 ]
 REQUIRED = ("name", "lat", "lon", "nuclide", "activity")
 # the columns about the source of the row; the others describe its facility
-SOURCE_FIELDS = ("nuclide", "activity", "unit", "ref_date", "form", "mobile", "serial", "status", "rais_source")
+SOURCE_FIELDS = (
+    "nuclide",
+    "activity",
+    "unit",
+    "ref_date",
+    "form",
+    "mobile",
+    "serial",
+    "status",
+    "rais_source",
+)
 _YES_NO = {"yes": ("Yes", "نعم"), "no": ("No", "لا")}
 _TRUE = {"yes", "y", "true", "1", "نعم", "x", "✓"}
 _FALSE = {"no", "n", "false", "0", "لا", ""}
 
 
-def _norm(s) -> str:
+def _norm(s: object) -> str:
     s = re.sub("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", str(s or "")).strip().lower()
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
     return re.sub(r"\s+", " ", s)
@@ -78,7 +99,7 @@ def _label(value: str, lang: str) -> str:
     return pair[1] if lang == "ar" else pair[0]
 
 
-def _enum(raw, allowed) -> str | None:
+def _enum(raw: object, allowed: Iterable[str]) -> str | None:
     """Code for ``raw`` given as a code, English label or Arabic label."""
     n = _norm(raw)
     for code in allowed:
@@ -88,20 +109,23 @@ def _enum(raw, allowed) -> str | None:
     return None
 
 
-def _is_sealed(raw) -> bool:
+def _is_sealed(raw: object) -> bool:
     """Register wordings of a sealed source ("Sealed radioactive source", "sealed (Cat. 3)" ...);
     "unsealed" / "non-sealed" mean the opposite and are left for the user to classify."""
     n = _norm(raw)
     return "seal" in n and not re.search(r"\b(un|non|not)[\s-]*seal", n)
 
 
-def _number(raw) -> float | None:
+def _number(raw: object) -> float | None:
     if isinstance(raw, bool):  # a ticked box is not a number
         return None
     if isinstance(raw, (int, float)):
         return float(raw)
     s = plain_decimal(str(raw or "")).strip()
-    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*[°º]\s*(\d+(?:\.\d+)?)?\s*['′]?\s*(\d+(?:\.\d+)?)?\s*[\"″]?\s*[NEشق]?", s)
+    m = re.fullmatch(
+        r"(\d+(?:\.\d+)?)\s*[°º]\s*(\d+(?:\.\d+)?)?\s*['′]?\s*(\d+(?:\.\d+)?)?\s*[\"″]?\s*[NEشق]?",
+        s,
+    )
     if m:  # degrees / minutes / seconds
         d, mi, se = (float(x) if x else 0.0 for x in m.groups())
         return d + mi / 60 + se / 3600
@@ -111,7 +135,7 @@ def _number(raw) -> float | None:
         return None
 
 
-def _date(raw) -> date | None:
+def _date(raw: object) -> date | None:
     if isinstance(raw, datetime):
         return raw.date()
     if isinstance(raw, date):
@@ -128,11 +152,14 @@ class ImportResult:
     approximate: int = 0  # facilities placed at their city because coordinates were missing
     warnings: list[tuple[int, str]] = field(default_factory=list)
     assumptions: list[tuple[int, dict[str, str]]] = field(default_factory=list)
-    origin: list[tuple[int, Facility, Source]] = field(default_factory=list)  # each source and its row
+    origin: list[tuple[int, Facility, Source]] = field(
+        default_factory=list
+    )  # each source and its row
 
     def review_lines(self) -> list[str]:
-        return ([assumption_note(row, values) for row, values in self.assumptions]
-                + [tr("import_warning", row=row, warning=tr(key)) for row, key in self.warnings])
+        return [assumption_note(row, values) for row, values in self.assumptions] + [
+            tr("import_warning", row=row, warning=tr(key)) for row, key in self.warnings
+        ]
 
     @property
     def n_sources(self) -> int:
@@ -148,27 +175,62 @@ def assumption_note(row: int, values: dict[str, str]) -> str:
     return tr("import_assumptions", row=row, detail=assumption_text(values))
 
 
-def _missing(value) -> bool:
+def _missing(value: object) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
 # element names / spellings met in registers -> library symbol
 _ELEMENTS = {
-    "americium": "Am", "barium": "Ba", "cadmium": "Cd", "californium": "Cf", "carbon": "C", "cesium": "Cs",
-    "caesium": "Cs", "cobalt": "Co", "curium": "Cm", "gadolinium": "Gd", "germanium": "Ge", "gold": "Au",
-    "iodine": "I", "iridium": "Ir", "iron": "Fe", "krypton": "Kr", "molybdenum": "Mo", "nickel": "Ni",
-    "palladium": "Pd", "phosphorus": "P", "plutonium": "Pu", "polonium": "Po", "promethium": "Pm",
-    "radium": "Ra", "ruthenium": "Ru", "selenium": "Se", "strontium": "Sr", "technetium": "Tc",
-    "thallium": "Tl", "thulium": "Tm", "tritium": "H", "ytterbium": "Yb",
-    "سيزيوم": "Cs", "كوبالت": "Co", "إيريديوم": "Ir", "ايريديوم": "Ir", "أمريسيوم": "Am", "امريسيوم": "Am",
-    "راديوم": "Ra", "سترونشيوم": "Sr", "سيلينيوم": "Se", "يود": "I", "تكنيشيوم": "Tc",
+    "americium": "Am",
+    "barium": "Ba",
+    "cadmium": "Cd",
+    "californium": "Cf",
+    "carbon": "C",
+    "cesium": "Cs",
+    "caesium": "Cs",
+    "cobalt": "Co",
+    "curium": "Cm",
+    "gadolinium": "Gd",
+    "germanium": "Ge",
+    "gold": "Au",
+    "iodine": "I",
+    "iridium": "Ir",
+    "iron": "Fe",
+    "krypton": "Kr",
+    "molybdenum": "Mo",
+    "nickel": "Ni",
+    "palladium": "Pd",
+    "phosphorus": "P",
+    "plutonium": "Pu",
+    "polonium": "Po",
+    "promethium": "Pm",
+    "radium": "Ra",
+    "ruthenium": "Ru",
+    "selenium": "Se",
+    "strontium": "Sr",
+    "technetium": "Tc",
+    "thallium": "Tl",
+    "thulium": "Tm",
+    "tritium": "H",
+    "ytterbium": "Yb",
+    "سيزيوم": "Cs",
+    "كوبالت": "Co",
+    "إيريديوم": "Ir",
+    "ايريديوم": "Ir",
+    "أمريسيوم": "Am",
+    "امريسيوم": "Am",
+    "راديوم": "Ra",
+    "سترونشيوم": "Sr",
+    "سيلينيوم": "Se",
+    "يود": "I",
+    "تكنيشيوم": "Tc",
 }
 
 
 _BY_NAME = {_norm(n): n for n in NUCLIDES}
 
 
-def nuclide_code(raw) -> str | None:
+def nuclide_code(raw: object) -> str | None:
     """Library name for spellings such as 'Cs-137', 'Cs137', '137Cs', 'Cesium 137', 'Am-Be', 'Am-241/Be'."""
     text = str(raw or "").strip()
     if not text:
@@ -178,8 +240,9 @@ def nuclide_code(raw) -> str | None:
         return direct
     t = text.lower().replace("ـ", "")
     be = bool(re.search(r"(/|-|\s)be\b|\bbe\b|beryllium|\b(am|pu)be\b", t))
-    m = re.search(r"([a-z\u0600-\u06ff]+)\s*-?\s*(\d{1,3})(m?)\b", t) or \
-        re.search(r"(\d{1,3})(m?)\s*-?\s*([a-z\u0600-\u06ff]+)", t)
+    m = re.search(r"([a-z\u0600-\u06ff]+)\s*-?\s*(\d{1,3})(m?)\b", t) or re.search(
+        r"(\d{1,3})(m?)\s*-?\s*([a-z\u0600-\u06ff]+)", t
+    )
     if not m:
         if be and t.startswith("am"):
             return "Am-241/Be"
@@ -199,7 +262,7 @@ def nuclide_code(raw) -> str | None:
     return name if name in NUCLIDES else None
 
 
-def nuclides_in(raw) -> tuple[list[str], list[str]]:
+def nuclides_in(raw: object) -> tuple[list[str], list[str]]:
     """The radionuclides of a cell, and the names that are not in the library.
 
     Commas separate the radionuclides of one source; "Cs-137/Ba-137m" is one with its daughter."""
@@ -219,17 +282,30 @@ def most_dangerous(nuclides: list[str]) -> str:
     return min(nuclides, key=lambda n: NUCLIDES[n].d_value_tbq)
 
 
-_STATUS_ALIASES = {"in storage": "stored", "storage": "stored", "spent": "disused", "waste": "disused",
-                   "managed as waste": "disused", "in service": "in_use", "active": "in_use", "used": "in_use"}
+_STATUS_ALIASES = {
+    "in storage": "stored",
+    "storage": "stored",
+    "spent": "disused",
+    "waste": "disused",
+    "managed as waste": "disused",
+    "in service": "in_use",
+    "active": "in_use",
+    "used": "in_use",
+}
 
 
-def _type_code(raw) -> str | None:
+def _type_code(raw: object) -> str | None:
     """The facility type of a practice, as registers name it (Radiotherapy, Well Logging ...)."""
     from .rais.lists import facility_type
+
     return facility_type(re.split(r"[,;،؛\n]", str(raw)))
 
 
-def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportResult:
+def build_facilities(
+    records: Iterable[tuple[int, dict[str, Any]]],
+    default_unit: str = "TBq",
+    locate: Callable[[str], tuple[float, float] | None] | None = None,
+) -> ImportResult:
     """Facilities from row records ``(row_number, {field: raw value})``.
 
     ``locate(city) -> (lat, lon) | None`` places a row that has no coordinates at its city;
@@ -290,22 +366,48 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
         if errs:
             res.errors.extend((r, e) for e in errs)
             continue
+        assert lat is not None and lon is not None and ref is not None  # or it is in ``errs``
         candidate = Facility(
-            name=name, lat=lat, lon=lon, type=vals.get("type") or "other",
-            setting=vals.get("setting") or "urban", security=vals.get("security") or "partial",
-            threat=vals.get("threat") or "low", sources=[] if bare else [Source(
-                nuclide=nuc, activity=act, unit=vals.get("unit") or default_unit, ref_date=ref,
-                form=vals.get("form") or "sealed", mobile=vals.get("mobile") == "yes",
-                serial=str(rec.get("serial") or "").strip(), status=vals.get("status") or "in_use",
-                rais_no=str(rec.get("rais_source") or "").strip())])
+            name=name,
+            lat=lat,
+            lon=lon,
+            type=vals.get("type") or "other",
+            setting=vals.get("setting") or "urban",
+            security=vals.get("security") or "partial",
+            threat=vals.get("threat") or "low",
+            sources=[]
+            if nuc is None or act is None  # ``bare``, or it is in ``errs``
+            else [
+                Source(
+                    nuclide=nuc,
+                    activity=act,
+                    unit=vals.get("unit") or default_unit,
+                    ref_date=ref,
+                    form=vals.get("form") or "sealed",
+                    mobile=vals.get("mobile") == "yes",
+                    serial=str(rec.get("serial") or "").strip(),
+                    status=vals.get("status") or "in_use",
+                    rais_no=str(rec.get("rais_source") or "").strip(),
+                )
+            ],
+        )
         try:
             res.warnings.extend((r, warning) for warning in validate_facility(candidate))
         except ValidationError as e:
             res.errors.extend((r, error) for error in e.errors)
             continue
-        defaults = {"type": "other", "setting": "urban", "security": "partial", "threat": "low",
-                    "incidents": "no", "unit": default_unit, "ref_date": date.today().isoformat(),
-                    "form": "sealed", "mobile": "no", "status": "in_use"}
+        defaults = {
+            "type": "other",
+            "setting": "urban",
+            "security": "partial",
+            "threat": "low",
+            "incidents": "no",
+            "unit": default_unit,
+            "ref_date": date.today().isoformat(),
+            "form": "sealed",
+            "mobile": "no",
+            "status": "in_use",
+        }
         if bare:  # no source on this row, so no source value was assumed
             for k in ("unit", "ref_date", "form", "mobile", "status"):
                 defaults.pop(k)
@@ -324,12 +426,19 @@ def build_facilities(records, default_unit: str = "TBq", locate=None) -> ImportR
                 notes = (notes + "\n" if notes else "") + approx_note
                 res.approximate += 1
             fac = Facility(
-                name=name, lat=lat, lon=lon, type=vals.get("type") or "other",
+                name=name,
+                lat=lat,
+                lon=lon,
+                type=vals.get("type") or "other",
                 operator=str(rec.get("operator") or "").strip(),
-                city=str(rec.get("city") or "").strip(), setting=vals.get("setting") or "urban",
-                security=vals.get("security") or "partial", threat=vals.get("threat") or "low",
-                incidents=vals.get("incidents") == "yes", notes=notes,
-                rais_no=str(rec.get("rais_facility") or "").strip())
+                city=str(rec.get("city") or "").strip(),
+                setting=vals.get("setting") or "urban",
+                security=vals.get("security") or "partial",
+                threat=vals.get("threat") or "low",
+                incidents=vals.get("incidents") == "yes",
+                notes=notes,
+                rais_no=str(rec.get("rais_facility") or "").strip(),
+            )
             groups[key] = fac
         for k in ("type", "setting", "security", "threat"):
             if k in assumed:
@@ -360,14 +469,16 @@ def read_workbook(path: Path) -> ImportResult:
             res = ImportResult()
             res.errors.append((1, "missing_columns:" + ",".join(missing)))
             return res
-        records = ((r, {cols[i]: v for i, v in enumerate(values) if cols.get(i)})
-                   for r, values in enumerate(rows, start=2))
+        records = (
+            (r, {column: v for i, v in enumerate(values) if (column := cols.get(i))})
+            for r, values in enumerate(rows, start=2)
+        )
         return build_facilities(records)
     finally:
         wb.close()
 
 
-def _header_row(ws, lang: str) -> None:
+def _header_row(ws: Any, lang: str) -> None:
     ws.append([ar if lang == "ar" else en for _, en, ar, _ in COLUMNS])
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
@@ -375,32 +486,59 @@ def _header_row(ws, lang: str) -> None:
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws.row_dimensions[1].height = 30
     for i, (key, *_rest) in enumerate(COLUMNS, start=1):
-        ws.column_dimensions[ws.cell(1, i).column_letter].width = 26 if key in ("name", "operator", "notes") else 15
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = (
+            26 if key in ("name", "operator", "notes") else 15
+        )
     ws.freeze_panes = "A2"
     ws.sheet_view.rightToLeft = lang == "ar"
 
 
-def _rows(fac: Facility, lang: str):
+def _rows(fac: Facility, lang: str) -> Iterator[dict[str, Any]]:
     base = {
-        "name": fac.name, "type": _label(fac.type, lang), "operator": fac.operator,
-        "city": fac.city, "lat": fac.lat, "lon": fac.lon,
-        "setting": _label(fac.setting, lang), "security": _label(fac.security, lang),
-        "threat": _label(fac.threat, lang), "incidents": _label("yes" if fac.incidents else "no", lang),
-        "notes": fac.notes, "rais_facility": fac.rais_no,
+        "name": fac.name,
+        "type": _label(fac.type, lang),
+        "operator": fac.operator,
+        "city": fac.city,
+        "lat": fac.lat,
+        "lon": fac.lon,
+        "setting": _label(fac.setting, lang),
+        "security": _label(fac.security, lang),
+        "threat": _label(fac.threat, lang),
+        "incidents": _label("yes" if fac.incidents else "no", lang),
+        "notes": fac.notes,
+        "rais_facility": fac.rais_no,
     }
     if not fac.sources:  # a facility with no sources yet is still part of the register
-        yield {**base, "nuclide": None, "activity": None, "unit": None, "ref_date": None,
-               "form": None, "mobile": None, "serial": None, "status": None, "rais_source": None}
+        yield {
+            **base,
+            "nuclide": None,
+            "activity": None,
+            "unit": None,
+            "ref_date": None,
+            "form": None,
+            "mobile": None,
+            "serial": None,
+            "status": None,
+            "rais_source": None,
+        }
     for s in fac.sources:
         yield {
             **base,
-            "nuclide": s.nuclide, "activity": s.activity, "unit": s.unit, "ref_date": s.ref_date,
-            "form": _label(s.form, lang), "mobile": _label("yes" if s.mobile else "no", lang),
-            "serial": s.serial, "status": _label(s.status, lang), "rais_source": s.rais_no,
+            "nuclide": s.nuclide,
+            "activity": s.activity,
+            "unit": s.unit,
+            "ref_date": s.ref_date,
+            "form": _label(s.form, lang),
+            "mobile": _label("yes" if s.mobile else "no", lang),
+            "serial": s.serial,
+            "status": _label(s.status, lang),
+            "rais_source": s.rais_no,
         }
 
 
-def write_workbook(path: Path, facilities: list[Facility], lang: str, template: bool = False) -> None:
+def write_workbook(
+    path: Path, facilities: list[Facility], lang: str, template: bool = False
+) -> None:
     """The register (or, with ``template``, an empty sheet with drop-down lists)."""
     wb = Workbook()
     ws = wb.active
@@ -412,13 +550,14 @@ def write_workbook(path: Path, facilities: list[Facility], lang: str, template: 
     for row in ws.iter_rows(min_row=2):
         row[[k for k, *_ in COLUMNS].index("ref_date")].number_format = "yyyy-mm-dd"
     from .safe_cells import xlsx_as_text
+
     xlsx_as_text(ws, min_row=2)
 
     # drop-down lists from a separate sheet
     lists = wb.create_sheet("Lists" if lang != "ar" else "القوائم")
     last = max(ws.max_row, 500 if template else ws.max_row)
     col = 1
-    for i, (key, en, ar, allowed) in enumerate(COLUMNS, start=1):
+    for i, (_key, en, ar, allowed) in enumerate(COLUMNS, start=1):
         if allowed is None:
             continue
         labels = [_label(v, lang) for v in allowed]
@@ -426,8 +565,11 @@ def write_workbook(path: Path, facilities: list[Facility], lang: str, template: 
         for j, lab in enumerate(labels, start=2):
             lists.cell(j, col, lab)
         letter = lists.cell(1, col).column_letter
-        dv = DataValidation(type="list", formula1=f"'{lists.title}'!${letter}$2:${letter}${len(labels) + 1}",
-                            allow_blank=True)
+        dv = DataValidation(
+            type="list",
+            formula1=f"'{lists.title}'!${letter}$2:${letter}${len(labels) + 1}",
+            allow_blank=True,
+        )
         ws.add_data_validation(dv)
         target = ws.cell(2, i).column_letter
         dv.add(f"{target}2:{target}{last}")

@@ -6,13 +6,16 @@
 counted as a straight line.  OpenStreetMap is incomplete and does not know closures or check
 points, so a road distance is an estimate for planning, not a navigation result.
 """
+
 from __future__ import annotations
 
 import heapq
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -20,13 +23,14 @@ DATA = Path(__file__).with_name("data") / "libya_roads.npz"
 M_PER_DEG = 111_320.0
 SOURCE = "OpenStreetMap (HOT export, HDX) - © OpenStreetMap contributors, ODbL 1.0"
 FAR_SNAP_M = 2_000  # a point farther than this from a main road: the result is rough
-CANDIDATES = 8      # sites tried by road, picked by straight-line distance
+Steps = dict[int, tuple[int, int]]  # node -> (the node before it, the edge between them)
+CANDIDATES = 8  # sites tried by road, picked by straight-line distance
 
 
 @dataclass
 class Route:
-    metres: float                        # total: snap at both ends + along the road
-    snap_m: float                        # straight-line part (point <-> road, both ends)
+    metres: float  # total: snap at both ends + along the road
+    snap_m: float  # straight-line part (point <-> road, both ends)
     path: list[tuple[float, float]] = field(default_factory=list)  # (lat, lon) for drawing
 
     @property
@@ -38,10 +42,10 @@ class Route:
 class StagingPoint:
     lat: float
     lon: float
-    distance_m: float     # straight line from the facility
-    bearing: float        # degrees from north, facility -> point
-    upwind: bool | None   # None when no wind direction was given
-    route: Route | None   # by road from the facility's road access
+    distance_m: float  # straight line from the facility
+    bearing: float  # degrees from north, facility -> point
+    upwind: bool | None  # None when no wind direction was given
+    route: Route | None  # by road from the facility's road access
 
 
 class RoadNetwork:
@@ -60,7 +64,11 @@ class RoadNetwork:
         order = np.argsort(a, kind="stable")
         self._ptr = np.searchsorted(a[order], np.arange(len(self.node_lat) + 1)).tolist()
         # plain lists: the searches read them one number at a time, which numpy does slowly
-        self._to, self._edge, self._metres = b[order].tolist(), e[order].tolist(), m[e[order]].tolist()
+        self._to, self._edge, self._metres = (
+            b[order].tolist(),
+            e[order].tolist(),
+            m[e[order]].tolist(),
+        )
         self._south_north = np.argsort(self.node_lat, kind="stable")
         self._sorted_lat = self.node_lat[self._south_north]
         self._sorted_lon = self.node_lon[self._south_north]
@@ -74,7 +82,7 @@ class RoadNetwork:
         e = self.edge_start[i + 1] if i + 1 < len(self.edge_start) else len(self.lat)
         return self.lat[s:e], self.lon[s:e]
 
-    def _dist(self, lat, lon, lats, lons) -> np.ndarray:
+    def _dist(self, lat: float, lon: float, lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
         dy = (lats - lat) * M_PER_DEG
         dx = (lons - lon) * M_PER_DEG * math.cos(math.radians(lat))
         return np.hypot(dx, dy)
@@ -84,7 +92,9 @@ class RoadNetwork:
         the point is measured; it grows until the nearest one in it is nearer than its edge."""
         reach = 5_000.0
         while True:
-            strip = np.array([lat - reach / M_PER_DEG, lat + reach / M_PER_DEG], dtype=self._sorted_lat.dtype)
+            strip = np.array(
+                [lat - reach / M_PER_DEG, lat + reach / M_PER_DEG], dtype=self._sorted_lat.dtype
+            )
             a, b = np.searchsorted(self._sorted_lat, strip)
             everything = b - a == len(self._sorted_lat)
             if b > a:
@@ -94,7 +104,9 @@ class RoadNetwork:
                     return int(self._south_north[a:b][d == best].min()), best
             reach *= 4
 
-    def _dijkstra(self, src: int, targets: set[int] | None = None, limit_m: float = math.inf):
+    def _dijkstra(
+        self, src: int, targets: set[int] | None = None, limit_m: float = math.inf
+    ) -> tuple[dict[int, float], Steps]:
         """Shortest road distances from src; stops when every target is settled or beyond limit_m."""
         dist = {src: 0.0}
         prev: dict[int, tuple[int, int]] = {}
@@ -122,13 +134,13 @@ class RoadNetwork:
                     heapq.heappush(heap, (nd, t))
         return {n: dist[n] for n in done}, prev
 
-    def _path(self, prev, src: int, dst: int) -> list[tuple[float, float]]:
+    def _path(self, prev: Steps, src: int, dst: int) -> list[tuple[float, float]]:
         pts: list[tuple[float, float]] = []
         n = dst
         while n != src:
             p, e = prev[n]
             la, lo = self.edge_shape(e)
-            seg = list(zip(la.tolist(), lo.tolist()))
+            seg = list(zip(la.tolist(), lo.tolist(), strict=True))
             if self.edge_u[e] != p:  # edge stored as n -> p
                 seg = seg[::-1]
             pts = seg[:-1] + pts if pts else seg
@@ -141,9 +153,13 @@ class RoadNetwork:
         dist, prev = self._dijkstra(a, {b})
         if b not in dist:
             return None
-        return Route(dist[b] + sa + sb, sa + sb, [(lat1, lon1)] + self._path(prev, a, b) + [(lat2, lon2)])
+        return Route(
+            dist[b] + sa + sb, sa + sb, [(lat1, lon1)] + self._path(prev, a, b) + [(lat2, lon2)]
+        )
 
-    def nearest_by_road(self, lat: float, lon: float, places: list[tuple[object, float, float]]):
+    def nearest_by_road(
+        self, lat: float, lon: float, places: list[tuple[Any, float, float]]
+    ) -> tuple[Any, Route] | None:
         """places: (anything, lat, lon).  -> (that thing, Route) nearest by road, or None."""
         return self.nearest_by_road_many(lat, lon, {0: places}).get(0)
 
@@ -157,7 +173,7 @@ class RoadNetwork:
         nearer (a candidate's total is its road distance plus its snap, never less than the road
         distance).  Ties go, as before, to the candidate nearer in a straight line."""
         a, sa = self.nearest_node(lat, lon)
-        cands: dict = {}                       # key -> [(rank, i, node, snap)]
+        cands: dict = {}  # key -> [(rank, i, node, snap)]
         coords: dict = {}
         by_node: dict[int, list] = {}
         for key, places in groups.items():
@@ -173,7 +189,7 @@ class RoadNetwork:
                 by_node.setdefault(n, []).append((key, rank, int(i), sb))
         if not cands:
             return {}
-        best: dict = {}                        # key -> (total along road + far snap, rank, i, node, snap)
+        best: dict = {}  # key -> (total along road + far snap, rank, i, node, snap)
 
         def settle(n: int, d: float) -> None:
             for key, rank, i, sb in by_node.get(n, ()):
@@ -192,7 +208,13 @@ class RoadNetwork:
             out[key] = (groups[key][i][0], Route(total + sa, sa + sb, path))
         return out
 
-    def _dijkstra_bounded(self, src: int, targets: set[int], on_settle, beyond):
+    def _dijkstra_bounded(
+        self,
+        src: int,
+        targets: set[int],
+        on_settle: Callable[[int, float], None],
+        beyond: Callable[[float], bool],
+    ) -> Steps:
         """Like _dijkstra, and also stops when ``beyond(distance)`` is true for the next node."""
         dist = {src: 0.0}
         prev: dict[int, tuple[int, int]] = {}
@@ -220,8 +242,9 @@ class RoadNetwork:
                     heapq.heappush(heap, (nd, t))
         return prev
 
-    def staging_points(self, lat: float, lon: float, cordon_m: float, wind_from: float | None = None,
-                       n: int = 3) -> list[StagingPoint]:
+    def staging_points(
+        self, lat: float, lon: float, cordon_m: float, wind_from: float | None = None, n: int = 3
+    ) -> list[StagingPoint]:
         """Candidate staging points for responders: on a main road, outside the cordon.
 
         The points are road nodes between 1.5 and ~3 x the cordon radius (at least 150 m beyond
@@ -241,7 +264,10 @@ class RoadNetwork:
         if not len(cand):
             return []
         coslat = math.cos(math.radians(lat))
-        bearings = np.degrees(np.arctan2((self.node_lon[cand] - lon) * coslat, self.node_lat[cand] - lat)) % 360
+        bearings = (
+            np.degrees(np.arctan2((self.node_lon[cand] - lon) * coslat, self.node_lat[cand] - lat))
+            % 360
+        )
         score = d[cand] / r_max  # nearer is better ...
         upwind = None
         if wind_from is not None:
@@ -260,8 +286,16 @@ class RoadNetwork:
             if any(abs((b - p.bearing + 180) % 360 - 180) < 60 for p in out):
                 continue  # keep the points apart (different access directions)
             route = Route(reach[node] + snap, snap, [(lat, lon)] + self._path(prev, a, node))
-            out.append(StagingPoint(float(self.node_lat[node]), float(self.node_lon[node]), float(d[node]), b,
-                                    None if upwind is None else bool(upwind[k]), route))
+            out.append(
+                StagingPoint(
+                    float(self.node_lat[node]),
+                    float(self.node_lon[node]),
+                    float(d[node]),
+                    b,
+                    None if upwind is None else bool(upwind[k]),
+                    route,
+                )
+            )
             if len(out) == n:
                 break
         return out
@@ -282,6 +316,7 @@ def nearest_responders(lat: float, lon: float) -> dict:
     """type -> (Site, Route) for the hospital, fire station and police station nearest by road,
     among those that have a name."""
     from .sites import RESPONDERS, index
+
     idx = index()
     net = network()
     groups = {}

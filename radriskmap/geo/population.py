@@ -7,6 +7,7 @@ WorldPop raster (row, column, people per cell) and its georeference: cell
 Source: WorldPop (www.worldpop.org), Global2 release R2025A, Libya 2025 constrained
 population at 100 m, CC BY 4.0.
 """
+
 from __future__ import annotations
 
 import math
@@ -58,7 +59,7 @@ class PopulationGrid:
         frac = ((dx * dx + dy * dy) <= radius_m * radius_m).mean(axis=(1, 2))
         return float((vals * frac).sum())
 
-    def density_grid(self, block: int):
+    def density_grid(self, block: int) -> tuple[np.ndarray, float, float, float]:
         """People per (block x block) cells as a dense array, plus its georeference."""
         nr = int(self.rows.max()) // block + 1
         nc = int(self.cols.max()) // block + 1

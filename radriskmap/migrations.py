@@ -1,4 +1,5 @@
 """Ordered, transactional SQLite migrations for encrypted and plain stores."""
+
 from __future__ import annotations
 
 import sqlite3
@@ -57,8 +58,12 @@ def rais_numbers(con: sqlite3.Connection) -> None:
 
 
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
-    source_identity_baseline, migrate_audit_chain, incident_register, inspection_actions,
-    feedback_and_reviews, rais_numbers,
+    source_identity_baseline,
+    migrate_audit_chain,
+    incident_register,
+    inspection_actions,
+    feedback_and_reviews,
+    rais_numbers,
 )
 
 
@@ -78,8 +83,10 @@ def outdated(con: sqlite3.Connection) -> bool:
     return older and con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is not None
 
 
-def migrate(con: sqlite3.Connection,
-            migrations: Sequence[Callable[[sqlite3.Connection], None]] | None = None) -> None:
+def migrate(
+    con: sqlite3.Connection,
+    migrations: Sequence[Callable[[sqlite3.Connection], None]] | None = None,
+) -> None:
     steps = MIGRATIONS if migrations is None else migrations
     version = con.execute("PRAGMA user_version").fetchone()[0]
     if version > len(steps):
