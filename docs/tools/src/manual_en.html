@@ -82,18 +82,29 @@ must approve the assessment weights and inspection intervals before official use
 (<a href="#security">more about this</a>). Before it does, the program keeps a copy by itself and tells you where.</div>
 
 <h3>How do I create the administrator account on the first run?</h3>
-<p>On the first run the program creates a new encrypted database in
-<span class="path">%APPDATA%\RadRiskMap\RadRiskMap\radriskmap.rrm</span> and asks you to create the <b>administrator</b> account:</p>
+<p>On the first run the program creates a new encrypted database. You choose its place, and then create the <b>administrator</b> account:</p>
 {{IMG:create_admin}}
 <ol class="steps">
+  <li>Look at <b>Place of the database</b>. If you want another place, press <b>Change...</b> and choose the folder.</li>
   <li>Keep the proposed user name <code>admin</code>, or type another.</li>
   <li>Type a password of at least 8 characters.</li>
   <li>Type the same password again to confirm it.</li>
   <li>Press <b>OK</b>.</li>
 </ol>
+<p>The proposed place is <span class="path">%APPDATA%\RadRiskMap\RadRiskMap\radriskmap.rrm</span>. You can change it later (<a href="#place">chapter 20</a>).</p>
+<div class="note"><b>Is the database already on another computer?</b> Press <b>Change...</b> and choose the shared folder that holds it. The program says: "This folder already has a database: …".
+Press <b>Open This Database</b> and log in with your account there. No new file is made.</div>
 <div class="warn"><b>Very important:</b> your password is the key that decrypts the data, and nobody can read it back for you.
 If every administrator forgets their password and none of them set a <a href="#recovery">recovery question</a>, the data can never be opened. Create <b>at least two administrators</b>
 and turn on backups.</div>
+
+<h3 id="uninstall">What happens to my data if I uninstall the program?</h3>
+<p>The database and the backups are not deleted. At the end of the uninstallation a message says "Your database was not deleted" and shows the place of the file.</p>
+<ul>
+  <li>Press <b>Open the place of the database</b> to see the file in its folder.</li>
+  <li>Or press <b>Close</b>.</li>
+</ul>
+<p>If you install the program again on the same computer, it opens the same database.</p>
 
 <h3>I have an old unencrypted database</h3>
 <p>If an old <code>.db</code> file from an earlier trial version is found, the program offers to convert it to an encrypted
@@ -1201,8 +1212,21 @@ backups and failed backups, incidents, notes and reviews.</p>
   <tr><td>Inspection Plan</td><td>Inspection intervals by level and the cases that shorten them (<a href="#plan">chapter 12</a>).</td></tr>
   <tr><td>Security</td><td>Auto-lock time (15 minutes by default; 0 = never).</td></tr>
   <tr><td>Emergency</td><td>The telephone numbers printed on the incident sheet (<a href="#calls">chapter 13</a>).</td></tr>
+  <tr><td>Database</td><td>The place of the database file; open its folder or move it (<a href="#place">see below</a>).</td></tr>
 </table>
 {{IMG:settings_security}}
+
+<h3 id="place">How do I change the place of the database?</h3>
+<ol class="steps">
+  <li>Make a backup first: <span class="menu">Administration › Backups</span>, then <b>Back Up Now</b>.</li>
+  <li>Open <span class="menu">Administration › Settings</span>, then <b>Database</b>.</li>
+  <li>Press <b>Change...</b> and choose the new folder.</li>
+  <li>Read the old and the new place, then press <b>Move the Database</b>.</li>
+  <li>On every other computer that uses the database, open it from its new place.</li>
+</ol>
+{{IMG:settings_place}}
+<p>The old file stays where it was, under a name that ends with <code>_moved.rrm</code>. Delete it when you are sure that everything works.
+If the move fails, the database stays in its old place as it was. <b>Open Folder</b> opens the folder where the database is now.</p>
 
 <h3>How do I set up backups?</h3>
 <ol class="steps">
@@ -1334,6 +1358,13 @@ the reservation ends after two minutes.</p>
   <li>Close the window and log out.</li>
   <li>Open the database again for editing, and enter what you copied.</li>
 </ol>
+<h4>"The database is not in its place: …"</h4>
+<p>The program did not find the file that you opened last time.</p>
+<ul>
+  <li>If it is on an external drive or on the network, connect it and press <b>Try Again</b>.</li>
+  <li>If it was moved, press <b>Open Another Database...</b> and choose the file in its new place.</li>
+  <li>Press <b>New Database...</b> only if you want an empty register.</li>
+</ul>
 <h4>"The database could not be saved: …"</h4>
 <p>Check the connection to the network folder or the free disk space, then repeat the change.</p>
 <h4 id="city">"the program does not know the city «…», and the row has no coordinates"</h4>

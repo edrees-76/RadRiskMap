@@ -21,8 +21,8 @@ from .lock import replace_retrying
 
 FREQUENCIES = ("off", "daily", "weekly", "monthly")
 _INTERVAL = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "monthly": timedelta(days=30)}
-_STAMP = "%Y-%m-%d_%H%M%S"
-_WAYS_BACK = ("_prerestore", "_preupgrade")
+STAMP = "%Y-%m-%d_%H%M%S"
+_WAYS_BACK = ("_prerestore", "_preupgrade", "_moved")
 
 
 class CopyDiffersError(OSError):
@@ -67,7 +67,7 @@ def list_backups(folder: Path, stem: str) -> list[BackupFile]:
         m = pat.match(p.name)
         with contextlib.suppress(OSError):  # OneDrive or another computer removed it just now
             if m and p.is_file():
-                out.append(BackupFile(p, datetime.strptime(m.group(1), _STAMP), p.stat().st_size))
+                out.append(BackupFile(p, datetime.strptime(m.group(1), STAMP), p.stat().st_size))
     return sorted(out, key=lambda b: b.time, reverse=True)
 
 
@@ -83,7 +83,7 @@ def is_due(policy: BackupPolicy, db_path: Path, now: datetime | None = None) -> 
     return last is None or (now or datetime.now()) - last >= _INTERVAL[policy.frequency]
 
 
-def _sha256(path: Path) -> str:
+def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -95,12 +95,12 @@ def make_backup(db_path: Path, folder: Path, now: datetime | None = None, tag: s
     """Copy the database into ``folder`` and verify the copy; returns its path."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    stamp = (now or datetime.now()).strftime(_STAMP)
+    stamp = (now or datetime.now()).strftime(STAMP)
     target = folder / f"{db_path.stem}_{stamp}{'_' + tag if tag else ''}.rrm"
     tmp = target.with_suffix(".part")
     try:
         shutil.copyfile(db_path, tmp)
-        if _sha256(tmp) != _sha256(db_path):
+        if sha256(tmp) != sha256(db_path):
             raise CopyDiffersError("backup verification failed")
         replace_retrying(tmp, target)
     finally:  # no piece of a copy stays behind when the disk is full
@@ -148,7 +148,7 @@ def restore(backup: Path, db_path: Path, folder: Path) -> Path:
     tmp = db_path.with_suffix(".restore-part")
     try:
         shutil.copyfile(backup, tmp)
-        if _sha256(tmp) != _sha256(backup):
+        if sha256(tmp) != sha256(backup):
             raise CopyDiffersError("restored copy differs from the backup")
         replace_retrying(tmp, db_path)
     finally:

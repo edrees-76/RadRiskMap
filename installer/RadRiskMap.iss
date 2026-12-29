@@ -1,11 +1,11 @@
-﻿; RadRiskMap 0.7.3 - Windows installer (Inno Setup 6.6+)
+﻿; RadRiskMap 0.7.4 - Windows installer (Inno Setup 6.6+)
 ; Designer / publisher: Edrees F. Hery
 ;
 ; Build:  bash build_exe/build_installer.sh          (PyInstaller one-folder build + this script)
 ;         "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\RadRiskMap.iss
 ;                                                    (only the installer, from an existing build)
 ; Input:  build_exe\dist_onedir\RadRiskMap\  (RadRiskMap.exe + _internal\)  -> {app}
-; Output: installer\Output\RadRiskMap_Setup_0.7.3.exe
+; Output: installer\Output\RadRiskMap_Setup_0.7.4.exe
 ;
 ; IAEA references: build_installer.sh copies the six PDFs from a local folder into
 ; build_exe\references\ and passes /DWithReferences; they are never kept in the repository.
@@ -16,7 +16,7 @@
 ; This file is UTF-8 with BOM (Arabic custom messages).
 
 #define AppName      "RadRiskMap"
-#define AppVersion   "0.7.3"
+#define AppVersion   "0.7.4"
 #define AppPublisher "Edrees F. Hery"
 #define AppExe       "RadRiskMap.exe"
 #define ProgID       "RadRiskMap.Database"
@@ -85,8 +85,8 @@ Name: "arabic";  MessagesFile: "compiler:Languages\Arabic.isl";  LicenseFile: "L
 Name: "english"; MessagesFile: "compiler:Default.isl";           LicenseFile: "LICENSE_en.txt"
 
 [Messages]
-english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nOn first start the program asks you to create the administrator account of the encrypted database. Keep that password safe, and set a recovery question afterwards (File > Recovery Question): without one, a forgotten password cannot be recovered.
-arabic.FinishedLabel=اكتمل تثبيت [name] على جهازك.%n%nعند التشغيل الأول يطلب البرنامج إنشاء حساب المدير لقاعدة البيانات المشفّرة. احتفظ بكلمة المرور في مكان آمن، ثم اضبط سؤال الاسترجاع (ملف ← سؤال استرجاع كلمة المرور): فبدونه لا يمكن استرجاع كلمة المرور إذا نسيتها.
+english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nOn first start the program asks where to keep the encrypted database, and you create its administrator account. Keep that password safe, and set a recovery question afterwards (File > Recovery Question): without one, a forgotten password cannot be recovered.
+arabic.FinishedLabel=اكتمل تثبيت [name] على جهازك.%n%nعند التشغيل الأول تختار مكان قاعدة البيانات المشفّرة، وتنشئ حساب المدير. احتفظ بكلمة المرور في مكان آمن، ثم اضبط سؤال الاسترجاع (ملف ← سؤال استرجاع كلمة المرور): فبدونه لا يمكن استرجاع كلمة المرور إذا نسيتها.
 
 [CustomMessages]
 english.TypeFull=Full installation
@@ -106,7 +106,11 @@ english.Samples=Samples
 english.Licenses=Licenses
 english.ViewReleaseNotes=View release notes
 english.AppDescription=National radiological risk map (Libya)
-english.DataKept=Your encrypted databases and backups were NOT removed:%n%n  %1%n  and your backup folder.%n%nDelete them yourself only if you are sure they are no longer needed.
+english.DataKeptTitle=Your database was not deleted
+english.DataKept=It is here:%n%n%1%n%nYour backups were not deleted either. Delete these files yourself only if you are sure that they are no longer needed.
+english.DataKeptLast=The last database that was opened is not there now. The disk or the network may not be connected, or the file was moved. Its place was:%n%n%1
+english.OpenDataPlace=Open the place of the database
+english.CloseMessage=Close
 english.RaisSupports=Supports
 english.RaisTitle=Working with RAIS+
 english.RaisSubTitle=RadRiskMap supports RAIS+, the register program of the IAEA.
@@ -130,7 +134,11 @@ arabic.Samples=نماذج
 arabic.Licenses=التراخيص
 arabic.ViewReleaseNotes=عرض ملاحظات الإصدار
 arabic.AppDescription=الخريطة الوطنية للمخاطر الإشعاعية — ليبيا
-arabic.DataKept=لم يتم حذف قواعد البيانات المشفّرة ولا النسخ الاحتياطية:%n%n  %1%n  ومجلد النسخ الاحتياطية.%n%nلا تحذفها إلا إذا كنت متأكداً من عدم الحاجة إليها.
+arabic.DataKeptTitle=لم تُحذف قاعدة البيانات
+arabic.DataKept=مكانها:%n%n%1%n%nولم تُحذف النسخ الاحتياطية أيضاً. لا تحذف هذه الملفات بنفسك إلا إذا كنت متأكداً من عدم الحاجة إليها.
+arabic.DataKeptLast=آخر قاعدة بيانات فُتحت ليست في مكانها الآن. قد يكون القرص أو الشبكة غير موصول، أو نُقل الملف. كان مكانها:%n%n%1
+arabic.OpenDataPlace=فتح مكان قاعدة البيانات
+arabic.CloseMessage=إغلاق
 arabic.RaisSupports=يدعم منظومة
 arabic.RaisTitle=العمل مع منظومة RAIS+‎
 arabic.RaisSubTitle=يدعم RadRiskMap منظومة RAIS+‎، وهي برنامج السجل الرقابي من الوكالة الدولية للطاقة الذرية.
@@ -299,15 +307,67 @@ begin
   AddRaisText(Page, Next, CustomMessage('RaisNote'), True);
 end;
 
+{ the database that the program opened last, from the settings of one user }
+function SavedPlace(const RootKey: Integer; const User: String; var Path: String): Boolean;
+begin
+  Result := RegQueryStringValue(RootKey, User + 'Software\{#AppName}\{#AppName}\db', 'path', Path) and (Path <> '');
+end;
+
+function DatabasePlace: String;
+var
+  Users: TArrayOfString;
+  I: Integer;
+begin
+  if SavedPlace(HKEY_CURRENT_USER, '', Result) then
+    Exit;
+  { the password of another administrator was given: look at the users who are logged in }
+  if RegGetSubkeyNames(HKEY_USERS, '', Users) then
+    for I := 0 to GetArrayLength(Users) - 1 do
+      if SavedPlace(HKEY_USERS, Users[I] + '\', Result) then
+        Exit;
+  Result := '';
+end;
+
+{ never delete the user's databases or backups; say where they are, and open the place if asked }
+procedure TellDatabasePlace(const Path: String);
+var
+  Text, Arguments: String;
+  Code: Integer;
+begin
+  if FileExists(Path) then
+  begin
+    Text := 'DataKept';
+    Arguments := '/select,"' + Path + '"';
+  end
+  else if DirExists(Path) then
+  begin
+    Text := 'DataKept';
+    Arguments := '"' + Path + '"';
+  end
+  else
+  begin
+    { also a network drive, which this program cannot see: the Explorer of the user may }
+    Text := 'DataKeptLast';
+    Arguments := '"' + ExtractFileDir(Path) + '"';
+  end;
+  if SuppressibleTaskDialogMsgBox(CustomMessage('DataKeptTitle'), FmtMessage(CustomMessage(Text), [Path]),
+    mbInformation, MB_YESNO, [CustomMessage('OpenDataPlace'), CustomMessage('CloseMessage')], 0, IDNO) = IDYES then
+    Exec(ExpandConstant('{win}\explorer.exe'), Arguments, '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDir: String;
+  Path: String;
 begin
-  { never delete the user's databases or backups; just say where they are }
   if CurUninstallStep = usPostUninstall then
   begin
-    DataDir := ExpandConstant('{userappdata}\{#AppName}');
-    if DirExists(DataDir) then
-      SuppressibleMsgBox(FmtMessage(CustomMessage('DataKept'), [DataDir]), mbInformation, MB_OK, IDOK);
+    Path := DatabasePlace;
+    if Path = '' then
+    begin
+      Path := ExpandConstant('{userappdata}\{#AppName}');
+      if not DirExists(Path) then
+        Exit;
+    end;
+    TellDatabasePlace(Path);
   end;
 end;

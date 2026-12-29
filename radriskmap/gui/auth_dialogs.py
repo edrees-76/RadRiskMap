@@ -24,6 +24,7 @@ from ..login_state import flush_login_failures
 from ..migrations import SchemaVersionError, outdated
 from . import login_background, theme
 from .audit_text import action_name, details_text, local_time, target_text, without_marks
+from .database_place import PlaceRow, choose_folder, existing_ancestor
 from .forms import (ErrorLabel, Field, WideButtonBox, brand_head, close_button, field_grid, form_card,
                     form_layout)
 from .i18n import counted, ltr_dates, shown_path, tr
@@ -149,11 +150,17 @@ def password_error(e: ValueError) -> str:
 class NewAccountDialog(QDialog):
     """User name, display name and a confirmed password (first admin, or a new user)."""
 
-    def __init__(self, title: str, intro: str, parent=None, with_role: bool = False):
+    def __init__(self, title: str, intro: str, parent=None, with_role: bool = False, place: Path | None = None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumWidth(scaled(520))
         lay = form_layout(self, title, intro)
+        self.existing: Path | None = None  # a database that is in the chosen folder already: open it instead
+        self.place = None
+        if place is not None:
+            self.place = PlaceRow(place)
+            self.place.change.clicked.connect(self._change_place)
+            lay.addWidget(self.place)
         self.username = QLineEdit()
         self.display = QLineEdit()
         self.pw1 = PasswordEdit()
@@ -180,8 +187,26 @@ class NewAccountDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
+    def _change_place(self) -> None:
+        folder = choose_folder(self, existing_ancestor(self.place.path.parent))
+        if folder is None:
+            return
+        path = folder / self.place.path.name
+        if not path.exists():
+            self.place.set_path(path)
+            return
+        box = QMessageBox(QMessageBox.Question, self.windowTitle(), tr("place_taken", path=shown_path(path)), parent=self)
+        opened = box.addButton(tr("btn_place_open"), QMessageBox.AcceptRole)
+        box.addButton(tr("btn_cancel"), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is opened:
+            self.existing = path
+            self.reject()
+
     def _ok(self) -> None:
-        if not self.username.text().strip():
+        if self.place is not None and self.place.path.exists():  # it came there meanwhile: never written over
+            self.error.setText(tr("err_target_exists", path=shown_path(self.place.path)))
+        elif not self.username.text().strip():
             self.error.setText(tr("err_username"))
         elif self.pw1.text() != self.pw2.text():
             self.error.setText(tr("err_mismatch"))
@@ -371,9 +396,15 @@ class LoginDialog(QDialog):
 
 
 def _create(path: Path, parent, intro_key: str, con=None) -> Session | None:
-    dlg = NewAccountDialog(tr("create_title"), tr(intro_key, path=shown_path(path)), parent)
-    if not dlg.exec():
+    dlg = NewAccountDialog(tr("create_title"), tr(intro_key, path=shown_path(path)), parent,
+                           place=path if intro_key == "create_intro" else None)
+    accepted = dlg.exec()
+    if dlg.existing is not None:
+        return open_session(dlg.existing, parent)
+    if not accepted:
         return None
+    if dlg.place is not None:
+        path = dlg.place.path
     username, display, _, pw = dlg.values()
     try:
         store, con, user = SecureStore.create(path, username, display, pw, con=con)

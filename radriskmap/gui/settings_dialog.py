@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QDialogButtonBox, QGridLayout, QHBoxLayout, QLabe
 
 from ..core.model import is_ranked
 from ..core.risk import LEVELS, RiskConfig, assess
+from .database_place import PlacePage
 from .forms import Field, FormScroll, field_grid, field_label, form_card, form_layout
 from .i18n import counted, enum, level, tr
 from .pages import heading_label, muted_label, scaled
@@ -210,6 +211,10 @@ class SettingsDialog(ResizableDialog):
         pl.addWidget(card)
         pl.addStretch()
         tabs.addTab(page, tr("tab_calls"))
+
+        # ------------------------------------------------------------ place of the database
+        self.place = PlacePage(window)
+        tabs.addTab(self.place, tr("tab_place"))
 
         for sb in self._spins():
             sb.valueChanged.connect(self._update_preview)

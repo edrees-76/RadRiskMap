@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.7.4 — The place of the database (2026-12-29)
+
+### English
+
+- **Choose where the database is kept.** On the first start the window that creates the administrator account shows the place of the database, with a button to choose another folder. If that folder already has a database, the program offers to open it.
+- **Change the place later:** Administration > Settings > Database. The file is copied, checked and then used from its new place. The old file is kept under another name. If a step fails, nothing changes.
+- **Uninstalling** says that the database was not deleted, shows where it really is, and has a button that opens that place. Before, it named a fixed folder.
+- If the database is not in its place at the start, the program asks what to do. Before, it offered to create a new, empty one without saying why.
+- The database stays at version 6. The risk calculation does not change.
+
+### العربية
+
+- **اختر مكان قاعدة البيانات.** في أول تشغيل تعرض نافذة إنشاء حساب المدير مكان القاعدة، ومعه زر لاختيار مجلد آخر. إذا كان في المجلد قاعدة بيانات يعرض البرنامج فتحها.
+- **غيّر المكان لاحقاً:** الإدارة ← الإعدادات ← قاعدة البيانات. يُنسخ الملف ويُفحص ثم يُستخدم من مكانه الجديد. يبقى الملف القديم باسم آخر. وإذا فشلت خطوة لا يتغيّر شيء.
+- **إلغاء التثبيت** يبيّن أن قاعدة البيانات لم تُحذف، ويعرض مكانها الفعلي، وفيه زر يفتح هذا المكان. كان يذكر مجلداً ثابتاً.
+- إذا لم تكن القاعدة في مكانها عند التشغيل يسألك البرنامج ماذا تفعل. كان يعرض إنشاء قاعدة جديدة فارغة دون أن يذكر السبب.
+- تبقى قاعدة البيانات على الإصدار 6. ولا يتغيّر حساب الخطر.
+
 ## v0.7.3 — Saving when another computer takes over the database (2026-12-29)
 
 ### English

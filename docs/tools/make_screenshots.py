@@ -182,7 +182,8 @@ def shoot(lang: str) -> None:
     # start-up
     if lang == "en":
         splash_pixmap().save(str(IMG / "splash.png"))
-    dlg = NewAccountDialog(tr("create_title"), tr("create_intro", path=r"C:\Users\...\RadRiskMap\radriskmap.rrm"))
+    shown = Path(r"C:\Users\Public\Documents\RadRiskMap\radriskmap.rrm")  # never the one of this computer
+    dlg = NewAccountDialog(tr("create_title"), tr("create_intro"), place=shown)
     dlg.display.setText(tr("manual_admin_name"))
     dlg.adjustSize()
     dlg.show()
@@ -322,6 +323,9 @@ def shoot(lang: str) -> None:
     save(d, lang, "settings_weights")
     d.findChild(QTabWidget).setCurrentIndex(0)
     save(d, lang, "settings_security")
+    d.findChild(QTabWidget).setCurrentWidget(d.place)
+    d.place.row.set_path(shown)
+    save(d, lang, "settings_place")
     d.close()
 
     # roads and the response plan (wind from the west)
