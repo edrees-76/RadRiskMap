@@ -67,7 +67,7 @@ def boxes(full: bool) -> tuple[str, ...]:
 
 def activity_text(tbq: float) -> str:
     """An activity in the unit that keeps the number short: "3.2 GBq"."""
-    for unit, size in (("TBq", 1.0), ("GBq", 1e-3), ("MBq", 1e-6), ("kBq", 1e-9)):
+    for unit, size in (("TBq", 1.0), ("GBq", 1e-3), ("MBq", 1e-6), ("kBq", 1e-9)):  # noqa: B007 - used below
         if tbq >= size:
             break
     # more than three digits stay as they are: "12000 TBq", not "1.2e+04 TBq"

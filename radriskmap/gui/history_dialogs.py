@@ -16,7 +16,7 @@ from .i18n import counted, enum, ltr_dates, tr
 from .pages import heading_label, muted_label, plain_table, scaled
 from .reasons import reason
 from .widgets import (DateField, DoubleSpinBox, ResizableDialog, align_text, allow, ask_unsaved, bulk_fill,
-                      inputs_ok)
+                      inputs_ok, may_save)
 
 
 def _qdate(text: str) -> QDate:
@@ -126,11 +126,14 @@ class HistoryDialog(ResizableDialog):
     def _add_location(self) -> None:
         fac = self._facility()
         dlg = LocationDialog(fac, self)
-        if dlg.exec():
+        while dlg.exec():
+            if not may_save(self.window.session, self):
+                continue  # the form comes back with what was typed
             src = fac.sources[dlg.source.currentData()]
             self.window.db.add_location(src, fac, dlg.lat.value(), dlg.lon.value(), dlg.note.text().strip())
             self.window.map.set_mobile_locations(self.window.db.last_locations())
             self._fill()
+            return
 
     def _export(self) -> None:
         p, _ = QFileDialog.getSaveFileName(self, tr("btn_ov_csv"),
@@ -336,6 +339,8 @@ class InspectionDialog(ResizableDialog):
         if why := self.editor.problem():
             QMessageBox.warning(self, self.windowTitle(), why)
             return False
+        if not may_save(self.window.session, self):
+            return False
         rec = {"id": self.editing, "facility_id": self.fac.id, "facility": self.fac.name,
                "date": self.date.date().toString("yyyy-MM-dd"), "inspector": self.inspector.text().strip(),
                "security_found": self.security.currentData(), "findings": self.findings.toPlainText().strip()}
@@ -347,7 +352,8 @@ class InspectionDialog(ResizableDialog):
             self.changed_facility = True
         self._fill()
         self._clear()
-        self.done_note.setText(ltr_dates(tr("insp_saved", d=rec["date"])))
+        if not self.window.session.store.dirty:  # else the user was told that it is not in the file
+            self.done_note.setText(ltr_dates(tr("insp_saved", d=rec["date"])))
         return True
 
     def _delete(self) -> None:
@@ -362,7 +368,7 @@ class InspectionDialog(ResizableDialog):
         if actions:
             ask += "\n" + tr("insp_confirm_actions", n=counted(len(actions), "action"))
         if QMessageBox.question(self, self.windowTitle(), ltr_dates(ask), QMessageBox.Yes | QMessageBox.No,
-                                QMessageBox.No) == QMessageBox.Yes:
+                                QMessageBox.No) == QMessageBox.Yes and may_save(self.window.session, self):
             self.window.db.delete_inspection(self.editing, self.fac.name)
             self._fill()
             self._clear()

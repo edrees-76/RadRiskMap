@@ -463,7 +463,8 @@ def open_session(path: Path, parent=None) -> Session | None:
             copying = True
             kept = before_upgrade(path)
             copying = False
-        db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path)
+        db = Database(con=con, on_change=None if read_only else store.save, user=user.username, label=path,
+                      read_only=read_only)
         if not read_only:
             if kept:
                 db.log("db_upgrade", kept.name)

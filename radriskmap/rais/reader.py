@@ -204,8 +204,9 @@ class RaisData:
     problems: list[Problem] = field(default_factory=list)
     refused: set[str] = field(default_factory=set)  # sources of rows that could not be used
     all_sources: bool = False  # the list of all sources was read, not only a report about some
-    order_unclear: bool = False  # no date tells whether the day or the month comes first
+    order_unclear: bool = False  # in some file no date tells whether the day or the month is first
     example: str = ""  # such a date
+    likely: bool | None = None  # the order in the other files: a suggestion, not an answer
     day_first: bool = True
 
 
@@ -414,8 +415,10 @@ def read(paths: Iterable[Path], day_first: bool | None = None) -> RaisData:
             if orders[s.file] is None:
                 data.example = data.example or both_ways[0]
     told = {o for o in orders.values() if o is not None}
-    data.order_unclear = len(told) != 1 and None in orders.values()
-    general = day_first if day_first is not None else told.pop() if len(told) == 1 else None
+    # another file may have been made with other settings: it suggests an answer, no more
+    data.order_unclear = None in orders.values()
+    data.likely = told.pop() if len(told) == 1 else None
+    general = day_first if day_first is not None else data.likely
     data.day_first = True if general is None else general
     for s in opened:
         own = orders.get(s.file)
@@ -540,15 +543,23 @@ def _read_sources(s: _Sheet, data: RaisData, day_first: bool) -> None:
         data.sources[r.key] = _merged(old, r) if old else r
 
 
+def _number_of(place: RaisSource, other: RaisSource) -> str:
+    """The number of the facility in ``place``; a row that gives only its name has it from ``other``."""
+    same = _plain(place.facility) == _plain(other.facility)
+    return place.facility_no or (other.facility_no if same else "")
+
+
 def _merged(old: RaisSource, new: RaisSource) -> RaisSource:
     state = ("status", "since", "facility", "facility_no")
     amount = ("activity", "unit", "day", "current")
     if _newer(old, new):
         old = replace(old, status=new.status, since=new.since)
         if new.facility or new.facility_no:
-            old = replace(old, facility=new.facility, facility_no=new.facility_no)
+            old = replace(old, facility=new.facility, facility_no=_number_of(new, old))
     elif not old.home and new.home:
         old = replace(old, facility=new.facility, facility_no=new.facility_no)
+    else:
+        old = replace(old, facility_no=_number_of(old, new))
     # the activity of the certificate is worth more than a calculated one
     if new.activity is not None and (old.activity is None or (old.current and not new.current)):
         old = replace(old, **{k: getattr(new, k) for k in amount})

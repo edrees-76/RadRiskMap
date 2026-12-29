@@ -28,7 +28,7 @@ from .i18n import counted, enum, is_rtl, language, ltr_dates, rtl_html, tr
 from .forms import Field, FormScroll, field_grid, field_label, form_card, form_layout, plain_number
 from .map_view import RiskMapView
 from .pages import Page, SidePanel, heading_label, muted_label, plain_table, scaled, strong
-from .widgets import DateField, DoubleSpinBox, ResizableDialog, align_text, allow, bulk_fill, inputs_ok
+from .widgets import DateField, DoubleSpinBox, ResizableDialog, align_text, allow, bulk_fill, inputs_ok, may_save
 
 BANNER_BG = "#a92a25"
 STATE_TONES = {"open": "danger", "found": "ok", "written_off": "neutral"}
@@ -406,6 +406,10 @@ class ReportIncidentDialog(ResizableDialog):
         self.win.start_pick(self.set_location, t("pick_status"), self._come_back)
 
     def set_location(self, lat: float, lon: float) -> None:
+        if not (self.lat.minimum() <= lat <= self.lat.maximum() and self.lon.minimum() <= lon <= self.lon.maximum()):
+            self._come_back()  # the fields would take the nearest place inside the area, without a word
+            QMessageBox.warning(self, t("rep_title"), tr("err_coords"))
+            return
         self.where.setCurrentIndex(self.where.count() - 1)
         self.lat.setValue(round(lat, 5))
         self.lon.setValue(round(lon, 5))
@@ -419,6 +423,8 @@ class ReportIncidentDialog(ResizableDialog):
     def accept(self) -> None:
         f, s = self.fac(), self.src()
         if not self.ok.isEnabled() or f is None or s is None or not inputs_ok(self):
+            return
+        if not may_save(self.win.session, self):
             return
         kind = MISSING_STATUS[self.kind.checkedId()]
         when = self.discovered.dateTime().toPython()
@@ -434,7 +440,8 @@ class ReportIncidentDialog(ResizableDialog):
             return
         self.incident_id = iid
         self.win.refresh(select_id=f.id)
-        self.win.flash(t("reported", ref=f"INC-{iid:04d}"), 15000)
+        if not self.win.session.store.dirty:  # else the user was told that it is not in the file
+            self.win.flash(t("reported", ref=f"INC-{iid:04d}"), 15000)
         super().accept()
 
 
@@ -491,7 +498,7 @@ class CloseIncidentDialog(ResizableDialog):
         if not note:
             QMessageBox.warning(self, self.windowTitle(), t("cl_note_missing"))
             return
-        if not inputs_ok(self):
+        if not inputs_ok(self) or not may_save(self.win.session, self):
             return
         found = self.found.isChecked()
         self.win.db.close_incident(
@@ -499,7 +506,8 @@ class CloseIncidentDialog(ResizableDialog):
             found_lat=self.lat.value() if found else None, found_lon=self.lon.value() if found else None,
             status_after=self.status_after.currentData())
         self.win.refresh()
-        self.win.flash(t("closed_msg", ref=ref(self.inc)), 10000)
+        if not self.win.session.store.dirty:
+            self.win.flash(t("closed_msg", ref=ref(self.inc)), 10000)
         super().accept()
 
 

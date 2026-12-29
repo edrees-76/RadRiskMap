@@ -14,6 +14,7 @@ from ..rais.reader import is_rais_file
 from .i18n import counted, isolated, language, shown_path, speaking, tr
 from .progress import Cancelled, Step, progress
 from .reasons import reason
+from .widgets import may_save
 from .report_choice import Choice
 
 MANY = 20  # files: more than that are written only after a question
@@ -73,6 +74,8 @@ class DataCommands:
                 tr("ov_unreadable", err=e),
             )
             return None
+        if not may_save(self.session, self):
+            return None
         self.db.save_overlay(ov, f"{Path(p).name} · {len(ov.shapes)}")
         self.overlays.append(ov)
         self.map.set_overlays(self.overlays)
@@ -97,6 +100,8 @@ class DataCommands:
             != QMessageBox.Yes
         ):
             return
+        if not may_save(self.session, self):
+            return
         self.db.save_many(demo_facilities(tr("demo_suffix"), language() == "ar"), "demo_load")
         self.refresh()
         self.map.fit_country()
@@ -104,7 +109,7 @@ class DataCommands:
     def _write(self, title: str, name: str, filters: str, write: Callable[[Path, Step], None]) -> Path | None:
         """Ask where, write with a progress bar, and say so when it fails or is cancelled."""
         p, _ = QFileDialog.getSaveFileName(self, title, str(self.db.path.with_name(name)), filters)
-        if not p:
+        if not p or not may_save(self.session, self):  # the export belongs in the audit log
             return None
         path = Path(p)
         try:
@@ -328,7 +333,7 @@ class DataCommands:
             QMessageBox.warning(self, title, "\n".join(why))
             return
         dlg = ImportReviewDialog(self, title, make_plan(res, [f for f, _ in self.items]), filename)
-        if not dlg.exec():
+        if not dlg.exec() or not may_save(self.session, self):
             return
         rows = dlg.approved_rows()
         notes = [("import_repeats", filename, ", ".join(map(str, rows)))] if rows else []

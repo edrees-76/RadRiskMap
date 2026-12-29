@@ -30,7 +30,7 @@ from .i18n import (POP_RADII, counted, enum, fmt_ad, fmt_pop, is_rtl, isolated, 
 from .map_view import RiskMapView
 from .pages import Page
 from .shell import plain
-from .widgets import allow, bulk_fill, keep_on_screen
+from .widgets import allow, bulk_fill, keep_on_screen, may_save
 
 from .window_actions import WindowActions
 from .session_commands import SessionCommands
@@ -887,9 +887,12 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, RaisCommands, QMa
     def _edit(self, fac: Facility | None) -> None:
         dlg = FacilityDialog(fac, self.cfg, self,
                              lambda number, source: self.db.rais_holder(number, source, fac and fac.id))
-        if dlg.exec():
-            saved = self.db.save(dlg.result_facility)
-            self.refresh(select_id=saved.id)
+        while dlg.exec():
+            if may_save(self.session, self):
+                saved = self.db.save(dlg.result_facility)
+                self.refresh(select_id=saved.id)
+                return
+            # the form comes back with what was typed, to be copied
 
     def add_facility(self) -> None:
         self._edit(None)
@@ -931,7 +934,8 @@ class MainWindow(WindowActions, SessionCommands, DataCommands, RaisCommands, QMa
         if not found:
             return
         if QMessageBox.question(self, tr("act_delete").replace("&", ""),
-                                tr("confirm_delete", name=found[0].name)) == QMessageBox.Yes:
+                                tr("confirm_delete", name=found[0].name)) == QMessageBox.Yes \
+                and may_save(self.session, self):
             self.db.delete(found[0].id)
             self.refresh()
 

@@ -453,3 +453,41 @@ def test_the_log_says_it_in_words(lang):  # noqa: F811
     assert target_text("import_rais", "2") == ("منشأتان" if ar else "2 facilities")
     for action in ("import_rais", "rais_changes", "export_rais", "rais_numbers"):
         assert "RAIS+" in tr(f"audit_{action}")
+
+
+def test_another_file_suggests_the_order_and_the_user_decides(window, tmp_path, monkeypatch, told, qtbot):  # noqa: F811
+    import rais_files as rf
+
+    def state(source, day, n):
+        return {"SealedSource": source, "Facility": "City Hospital (FAC/1)", "SourceStatus": "In Use",
+                "StatusDate": day, "Id": rf.rid(n)}
+    clear = rf.history(tmp_path / "a.xlsx", state("SS/3", "02/03/2021", 1), state("SS/4", "03/25/2021", 2))
+    unclear = rf.history(tmp_path / "b.xlsx", state("SS/1", "03/04/2020", 3))
+    seen = []
+
+    def shown(d):
+        qtbot.addWidget(d)
+        d.show()
+        seen.append((d.order_card.isHidden(), d.day_first, d.data.sources[next(
+            k for k, s in d.data.sources.items() if s.no == "SS/1")].since))
+        d.order.button(1).click()
+        seen.append(next(s.since for s in d.data.sources.values() if s.no == "SS/1"))
+        d.paths.append(clear)
+        d._read()
+        seen.append(d.day_first)
+        return False
+    monkeypatch.setattr(RaisImportDialog, "exec", shown)
+    window.settings.setValue("rais/day_first", "1")  # the last answer counts less than the files at hand
+    window.import_rais([unclear, clear])
+    assert seen == [(False, False, date(2020, 3, 4)), date(2020, 4, 3), True]
+
+    def added(d):
+        qtbot.addWidget(d)
+        d.show()
+        assert d.day_first
+        monkeypatch.setattr(rais_dialog, "choose_files", lambda *a: [clear])
+        d._add_files()
+        assert not d.day_first and not d.order_card.isHidden()
+        return False
+    monkeypatch.setattr(RaisImportDialog, "exec", added)
+    window.import_rais([unclear])

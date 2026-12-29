@@ -422,6 +422,7 @@ class RaisImportDialog(ResizableDialog):
             if kind == "place"
         }
         self._known_places = set(self.places)
+        self._answered = False  # the question about the order in the dates
         self._said: dict[tuple[str, object], bool] = {}  # boxes that the user changed
         self.setWindowTitle(t("title"))
         lay = form_layout(self, t("title"), t("intro"))
@@ -516,8 +517,12 @@ class RaisImportDialog(ResizableDialog):
             row.addWidget(button)
         box.addLayout(row)
         self.order.button(int(day_first)).setChecked(True)
-        self.order.idClicked.connect(lambda _: self._read())
+        self.order.idClicked.connect(self._order_chosen)
         return card
+
+    def _order_chosen(self, _id: int) -> None:
+        self._answered = True
+        self._read()
 
     @property
     def day_first(self) -> bool:
@@ -546,6 +551,8 @@ class RaisImportDialog(ResizableDialog):
         try:
             self.data = read(self.paths)
             if self.data.order_unclear:
+                if self.data.likely is not None and not self._answered:  # a file added now suggests it
+                    self.order.button(int(self.data.likely)).setChecked(True)
                 self.data = read(self.paths, self.day_first)
             self._fill()
         finally:

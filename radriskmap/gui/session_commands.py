@@ -67,8 +67,7 @@ class SessionCommands:
     def set_session(self, session: Session) -> None:
         if self.session and self.session is not session:
             self._keep_month(save=False)  # the entry below writes the file
-            self.session.db.log("logout")
-            if not self._allow_leave():
+            if not self._log_logout():
                 session.close()
                 return
             self.session.close()
@@ -127,6 +126,9 @@ class SessionCommands:
         s = self.session
         s.read_only = True
         s.db.on_change = None
+        # Edits that a failed save left in memory can still be saved as a copy, and leaving asks about
+        # them.  Without any, nothing more is taken in: it would be lost without a word.
+        s.db.read_only = not s.store.dirty
         if s.lock:
             s.lock.release()
         self._apply_permissions()
@@ -200,6 +202,18 @@ class SessionCommands:
             return True
         self._recover_save(not self.session.read_only, leaving=discard)
         return not self.session.store.dirty
+
+    def _log_logout(self) -> bool:
+        """Write the end of the session in the audit log.  False when that cannot be saved and the user
+        stays: then the log says so too."""
+        db = self.session.db
+        db.log("logout")
+        if self._allow_leave():
+            return True
+        saver, db.on_change = db.on_change, None  # no second question about the same fault
+        db.log("logout_cancelled")
+        db.on_change = saver
+        return False
 
     def _leave_pages(self) -> bool:
         """False when the user wants to keep text that is not saved yet (quarterly review)."""
@@ -331,8 +345,7 @@ class SessionCommands:
         self.idle.stop()
         self._closing_for = "logout"
         self._keep_month(save=False)
-        self.session.db.log("logout")
-        if not self._allow_leave():
+        if not self._log_logout():
             self._closing_for = None
             self.idle.restart()
             return False
@@ -425,8 +438,7 @@ class SessionCommands:
             self.idle.stop()
         if self.session and self._closing_for is None:
             self._keep_month(save=False)  # the entry below writes the file
-            self.session.db.log("logout")
-            if not self._allow_leave():
+            if not self._log_logout():
                 self.idle.restart()
                 ev.ignore()
                 return

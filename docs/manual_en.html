@@ -564,7 +564,8 @@ nothing into it, and your register does not change before you have seen the chan
   <li><b>Why three files?</b> The list of sources in RAIS+ does not say where a source is, nor its state. Both are in the history of the sources.
       RAIS+ has no export button for that list, so use the one in RadRiskMap.</li>
   <li><b>The question about dates:</b> the program may ask: “The files have dates such as …, which can be read in two ways. Which one is right?”
-      Open that source in RAIS+ and look at its date, then choose <b>The day first</b> or <b>The month first</b>.</li>
+      Open that source in RAIS+ and look at its date, then choose <b>The day first</b> or <b>The month first</b>.
+      When another file has a clear date, the program chooses its order for you: check it.</li>
   <li>Choose the files as they were downloaded, and do not change them in Excel.</li>
 </ul>
 
@@ -1486,6 +1487,13 @@ the reservation ends after two minutes.</p>
 <p>You chose the file of the database that you are working on. There is no need to open it again. If you want another database, choose its file.</p>
 <h4>"The database file was saved by another user since you opened it…" or "Another user has taken over the editing lock…"</h4>
 <p>Your last change was not saved, so as not to overwrite someone else's work. Log out, open the database again, and repeat the change.</p>
+<h4>"Nothing was saved: the database is open read-only now. …"</h4>
+<p>Someone else took over the reservation for editing while your window was open. The window stays as it is, and what you typed is not lost.</p>
+<ol>
+  <li>Copy what you typed to another file.</li>
+  <li>Close the window and log out.</li>
+  <li>Open the database again for editing, and enter what you copied.</li>
+</ol>
 <h4>"The database could not be saved: …"</h4>
 <p>Check the connection to the network folder or the free disk space, then repeat the change.</p>
 <h4 id="city">"the program does not know the city «…», and the row has no coordinates"</h4>

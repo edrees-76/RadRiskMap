@@ -18,7 +18,7 @@ from .forms import close_button, form_card, form_layout
 from .i18n import counted, fmt_pop, is_rtl, tr
 from .pages import muted_label, plain_table, scaled
 from .reasons import reason
-from .widgets import ResizableDialog, allow
+from .widgets import ResizableDialog, allow, may_save
 
 COLS = ("ov_col_area", "ov_col_kind", "ov_col_pop", "ov_col_sites", "ov_col_facilities")
 
@@ -140,13 +140,14 @@ class OverlayDialog(ResizableDialog):
                 it = QTableWidgetItem(str(v))
                 it.setToolTip(str(v))
                 if c == 0:
-                    it.setForeground(QBrush((QColor(row[5]).lighter(140) if theme.is_dark() else QColor(row[5]).darker(150))))
+                    it.setForeground(QBrush(QColor(row[5]).lighter(140) if theme.is_dark() else QColor(row[5]).darker(150)))
                 self.table.setItem(r, c, it)
 
     def _toggled(self, item: QListWidgetItem) -> None:
         ov = next(o for o in self.overlays if o.id == item.data(Qt.UserRole))
         ov.visible = item.checkState() == Qt.Checked
-        self.window.db.save_overlay(ov)
+        if not self.window.session.read_only:  # else only for this session
+            self.window.db.save_overlay(ov)
         self.window.map.set_overlays(self.overlays)
 
     def _import(self) -> None:
@@ -183,7 +184,7 @@ class OverlayDialog(ResizableDialog):
     def _delete(self) -> None:
         ov = self._current()
         if ov and QMessageBox.question(self, self.windowTitle(), tr("ov_confirm_delete", name=ov.name)) \
-                == QMessageBox.Yes:
+                == QMessageBox.Yes and may_save(self.window.session, self):
             self.window.db.delete_overlay(ov.id, ov.name)
             self.window.overlays = [o for o in self.overlays if o.id != ov.id]
             self.window.map.set_overlays(self.window.overlays)
