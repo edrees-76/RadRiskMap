@@ -243,6 +243,8 @@ class DataCommands:
 
     @staticmethod
     def _report_name(kind: str, choice: Choice) -> str:
+        if choice.period:
+            return f"{kind}_{choice.period.start}_{choice.period.end}"
         return kind if kind != "national" else "report" if choice.full else "summary"
 
     def _log_report(self, action: str, target: str, kind: str, choice: Choice, items: list) -> None:
@@ -257,6 +259,8 @@ class DataCommands:
         }
         if one_each(kind) and len(items) == 1:
             details["facility"] = items[0][0].name
+        if choice.period:
+            details["period"] = [choice.period.start.isoformat(), choice.period.end.isoformat()]
         if kind == "national":
             details["part"] = "full" if choice.full else "summary"
         if "location" in report_module(kind).boxes(choice.full):

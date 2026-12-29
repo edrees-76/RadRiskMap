@@ -192,6 +192,7 @@ def _report(d: dict) -> list[str]:
     """What was given out: which report, about which part of the register, and what it did not mention."""
     from ..core.selection import Selection
     from .report_choice import hidden_names, part_text
+    from .report_choice import t as word
     from .report_page import kind_name
 
     chosen = Selection(**{k: frozenset(v) for k, v in d["selection"].items()})
@@ -199,6 +200,7 @@ def _report(d: dict) -> list[str]:
         kind_name(d["report"]),
         {"summary": tr("report_short"), "full": tr("report_full")}.get(d.get("part"), ""),
         LANGUAGES.get(d["language"], ""),
+        word("period", a=d["period"][0], b=d["period"][1]) if "period" in d else "",
         isolated(d["facility"]) if "facility" in d else counted(d["facilities"], "facility"),
         part_text(chosen) if chosen.used else "",
         _coordinates(d) if d.get("coordinates") in ("exact", "rounded") else "",

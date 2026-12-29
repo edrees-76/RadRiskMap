@@ -161,13 +161,13 @@ def _name(key: str) -> str:
     return tr(key).rstrip(":")
 
 
-def _text(text: str) -> str:
+def typed(text: str) -> str:
     """What somebody typed, in its own direction and with its lines."""
     text = _TIME.sub(r"\1 \2", text.strip())
     return "<br>".join(escape(isolated(line)) for line in text.splitlines())
 
 
-def _table(columns: Iterable[tuple[str, float, bool, list[str]]]) -> str:
+def table(columns: Iterable[tuple[str, float, bool, list[str]]]) -> str:
     """A table from its columns: heading, width, whether it is shown, and the cells."""
     shown = [c for c in columns if c[2]]
     whole = sum(c[1] for c in shown)
@@ -195,7 +195,8 @@ def _facts(file: File) -> str:
         (t("held"), str(len(held(f.sources))), True),
         (t("rais"), isolated(f.rais_no), bool(f.rais_no)),
         (t("last"), last, True),
-        (t("next"), due, True),
+        # the time between the two follows from them
+        (t("next"), due, all(show(box) for box in ("risk", "security", "incidents"))),
     ]
     cells = [_cell(f"<b>{escape(name)}</b>", _side()) + _cell(escape(value) or "—", _side())
              for name, value, shown in known if shown]
@@ -205,7 +206,7 @@ def _facts(file: File) -> str:
     if show("location") and file.choice.decimals is not None:
         out += f"<p class='small'>{t('rounded', n=counted(file.choice.decimals, 'place'))}</p>"
     if show("notes") and f.notes.strip():
-        out += f"<p><b>{escape(tr('f_notes'))}</b> {_text(f.notes)}</p>"
+        out += f"<p><b>{escape(tr('f_notes'))}</b> {typed(f.notes)}</p>"
     return out
 
 
@@ -237,17 +238,17 @@ def _visits(file: File) -> str:
     if not those:
         return f"<p>{t('no_visits')}</p>"
     asked = {v["id"]: [a for a in file.actions if a["inspection_id"] == v["id"]] for v in those}
-    return _table([
+    return table([
         (tr("insp_date"), 13, True, [v["date"] for v in those]),
-        (tr("insp_inspector"), 19, show("people"), [_text(v["inspector"]) for v in those]),
+        (tr("insp_inspector"), 19, show("people"), [typed(v["inspector"]) for v in those]),
         (tr("insp_security"), 15, show("security"),
          [escape(enum(v["security_found"])) if v["security_found"] else "" for v in those]),
-        (tr("insp_findings"), 33, show("notes"), [_text(v["findings"]) for v in those]),
+        (tr("insp_findings"), 33, show("notes"), [typed(v["findings"]) for v in those]),
         (tr("insp_actions"), 20, True, [escape(actions_dialogs.summary(asked[v["id"]])) for v in those]),
     ])
 
 
-def _status(a: Row, people: bool) -> str:
+def action_status(a: Row, people: bool) -> str:
     out = [f"<b>{escape(status_text(a['status']))}</b>"]
     late = days_late(a)
     if late:
@@ -271,13 +272,13 @@ def _actions(file: File) -> str:
     word = actions_dialogs.t
     pending = sum(a["status"] in PENDING_ACTION for a in those)
     line = f"<p>{escape(actions_dialogs.summary(those))}</p>" if pending else ""
-    return line + _table([
-        (word("a_desc"), 34, True, [_text(a["description"]) for a in those]),
-        (word("a_resp"), 20, show("people"), [_text(a["responsible"]) for a in those]),
+    return line + table([
+        (word("a_desc"), 34, True, [typed(a["description"]) for a in those]),
+        (word("a_resp"), 20, show("people"), [typed(a["responsible"]) for a in those]),
         (t("c_visit"), 12, True, [a["inspection_date"] for a in those]),
         (word("a_due"), 12, True, [a["due"] for a in those]),
-        (word("a_status"), 18, True, [_status(a, show("people")) for a in those]),
-        (word("a_note"), 22, notes, [_text(a["note"]) for a in those]),
+        (word("a_status"), 18, True, [action_status(a, show("people")) for a in those]),
+        (word("a_note"), 22, notes, [typed(a["note"]) for a in those]),
     ])
 
 
@@ -303,7 +304,7 @@ def _incidents(file: File) -> str:
         return f"<p>{t('no_incidents')}</p>"
     serials = file.choice.shows("serials")
     details = [_incident_details(x, file.choice) for x in those]
-    return _table([
+    return table([
         (word("c_ref"), 11, True, [incident_dialogs.ref(x) for x in those]),
         (word("c_kind"), 10, True, [escape(enum(x["kind"])) for x in those]),
         (t("c_source"), 17, True,
@@ -349,7 +350,7 @@ def _history(file: File) -> str:
     if not those:
         return f"<p>{t('no_history')}</p>"
     notes = show("notes") and any(e["note"].strip() for e, _, _ in those)
-    return _table([
+    return table([
         (tr("insp_date"), 12, True, [e["ts"][:10] for e, _, _ in those]),
         (tr("hist_col_event"), 13, True, [escape(tr("ev_" + e["event"])) for e, _, _ in those]),
         (tr("s_nuclide"), 13, True, [escape(e["nuclide"]) for e, _, _ in those]),
@@ -357,7 +358,7 @@ def _history(file: File) -> str:
         (tr("hist_col_from"), 17, True, [escape(isolated(old)) for _, old, _ in those]),
         (tr("hist_col_to"), 17, True, [escape(isolated(new)) for _, _, new in those]),
         (t("c_user"), 11, show("people"), [escape(isolated(e["user"])) for e, _, _ in those]),
-        (_name("f_notes"), 22, notes, [_text(e["note"]) for e, _, _ in those]),
+        (_name("f_notes"), 22, notes, [typed(e["note"]) for e, _, _ in those]),
     ])
 
 

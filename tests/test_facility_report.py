@@ -11,6 +11,7 @@ from radriskmap.core.model import Source
 from radriskmap.core.selection import Selection
 from radriskmap.gui import audit_text, data_commands, facility_report, i18n, report, report_choice
 from radriskmap.gui.report_choice import Choice
+from radriskmap.gui.report_page import KINDS as KINDS_ON_PAGE
 from test_gui_smoke import _three_facilities, window  # noqa: F401
 
 TODAY = date.today()
@@ -182,7 +183,7 @@ def test_one_facility_is_saved_and_printed_by_name(window, plant, tmp_path, monk
     monkeypatch.setattr(paper, "preview", lambda *a, **kw: names.append(a[2]) or "Office printer")
     window.show_report()
     page = window.pages["report"]
-    page.kinds.setCurrentIndex(2)
+    page.kinds.setCurrentIndex(KINDS_ON_PAGE.index("facility"))
     assert not page.b_print.isEnabled() and page.b_save.isEnabled()  # three facilities: a PDF for each
     page.part.set_selection(Selection(facilities=frozenset({plant.id})))
     page._changed()

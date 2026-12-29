@@ -3,9 +3,10 @@ language, with a preview that follows every choice; saving, printing and the exp
 
 from __future__ import annotations
 
+from datetime import date
 from types import ModuleType
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core import period as periods
 from ..core.selection import Selection
 from .forms import Field
 from .i18n import LANGUAGES, counted, language, speaking, tr
@@ -28,19 +30,25 @@ from .pages import Page, Segments, heading_label, muted_label, scaled, section
 from .report_choice import BOXES, Choice
 from .report_choice import t as box_name
 from .report_filter import PartFields
-from .widgets import allow
+from .widgets import DateField, allow
 
-KINDS = ("national", "inventory", "facility")  # in the order of the bar
+KINDS = ("national", "inventory", "inspections", "facility")  # in the order of the bar
 SOON = 250  # ms after a choice: a few ticks in a row are drawn once
 
 _T = {
     "en": {
         "kind": "Kind of report",
         "national": "National report", "inventory": "Source inventory", "facility": "Facility file",
+        "inspections": "Inspections and actions",
         "national_tip": "Risk assessment of the register: the summary for the leadership or the full report",
         "inventory_tip": "All sources with their activity today, by city and facility, and the totals",
+        "inspections_tip": "What was inspected and found in a period, the actions done and overdue, and the "
+                           "facilities not inspected",
         "facility_tip": "Everything recorded about a facility; a PDF of its own for every facility",
         "preview_name": "Report preview",
+        "period": "Period", "quarter": "This quarter", "last_quarter": "Last quarter", "year": "This year",
+        "last_year": "Last year", "months": "Last 12 months", "own": "From one date to another",
+        "from": "From", "to": "To",
         "version": "Content", "short": "Summary", "full": "Full",
         "part": "Part of the register", "reset": "Whole register",
         "count": "In the report: {n} of {all}", "none": "No facility meets all of these conditions.",
@@ -59,10 +67,15 @@ _T = {
     "ar": {
         "kind": "نوع التقرير",
         "national": "التقرير الوطني", "inventory": "جرد المصادر", "facility": "ملف المنشأة",
+        "inspections": "التفتيش والإجراءات",
         "national_tip": "تقييم مخاطر السجل: ملخص للقيادة أو التقرير الكامل",
         "inventory_tip": "كل المصادر ونشاطها اليوم حسب المدينة والمنشأة، مع المجاميع",
+        "inspections_tip": "ما فُتّش وما وُجد في فترة تختارها، والإجراءات المنجزة والمتأخرة، والمنشآت التي لم تُفتَّش",
         "facility_tip": "كل ما هو مسجّل عن المنشأة، ولكل منشأة ملف PDF مستقل",
         "preview_name": "معاينة التقرير",
+        "period": "الفترة", "quarter": "الربع الحالي", "last_quarter": "الربع الماضي", "year": "السنة الحالية",
+        "last_year": "السنة الماضية", "months": "آخر 12 شهراً", "own": "من تاريخ إلى تاريخ",
+        "from": "من", "to": "إلى",
         "version": "المحتوى", "short": "ملخص للقيادة", "full": "كامل",
         "part": "أي جزء من السجل؟", "reset": "السجل كله",
         "count": "في التقرير: {n} من {all}", "none": "لا توجد منشأة تحقق كل هذه الشروط.",
@@ -92,10 +105,16 @@ def kind_name(kind: str) -> str:
 def report_module(kind: str) -> ModuleType:
     """Every report is a module with ``boxes``, ``DECIMALS``, ``chosen``, ``documents``, ``save_pdf``
     and ``fill_preview``; loaded when it is first needed.  One with ``ONE_EACH`` makes a PDF for every
-    facility, with ``save_one``."""
-    from . import facility_report, inventory_report, report
+    facility, with ``save_one``; one with ``PERIOD`` is about a period."""
+    from . import facility_report, inspections_report, inventory_report, report
 
-    return {"national": report, "inventory": inventory_report, "facility": facility_report}[kind]
+    return {"national": report, "inventory": inventory_report, "inspections": inspections_report,
+            "facility": facility_report}[kind]
+
+
+def of_period(kind: str) -> str:
+    """The period a report about one starts with, nothing for the others."""
+    return getattr(report_module(kind), "PERIOD", "")
 
 
 def one_each(kind: str) -> bool:
@@ -134,6 +153,9 @@ class ReportPage(Page):
         self.versions.currentIndexChanged.connect(self._changed)
         self.languages.currentIndexChanged.connect(self._changed)
         self.part.changed.connect(self._changed)
+        self.period.currentIndexChanged.connect(self._changed)
+        for day in (self.since, self.until):
+            day.dateChanged.connect(self._changed)
         self.place.currentIndexChanged.connect(self._changed)
         for box in self.boxes.values():
             box.toggled.connect(self._changed)
@@ -150,6 +172,21 @@ class ReportPage(Page):
         self.versions.add(t("full"), tr("report_full"), True)
         self.version_field = Field(t("version"), self.versions)
         lay.addWidget(self.version_field)
+
+        self.period = QComboBox()
+        for name in periods.KINDS:
+            self.period.addItem(t(name), name)
+        self.period_field = Field(t("period"), self.period)
+        lay.addWidget(self.period_field)
+        today = date.today()
+        self.since, self.until = DateField(QDate(today.year, 1, 1)), DateField(QDate(today.year, today.month, today.day))
+        dates = QHBoxLayout()
+        dates.setContentsMargins(0, 0, 0, 0)
+        for name, day in (("from", self.since), ("to", self.until)):
+            dates.addWidget(Field(t(name), day), 1)
+        self.dates = QWidget()
+        self.dates.setLayout(dates)
+        lay.addWidget(self.dates)
 
         self.reset = QPushButton(t("reset"))
         self.reset.setObjectName("Chip")
@@ -268,7 +305,13 @@ class ReportPage(Page):
             place = None
             if "location" in concerns:
                 hidden.add("location")
-        return Choice(self.languages.currentData(), self.part.selection(), frozenset(hidden), place, full)
+        return Choice(self.languages.currentData(), self.part.selection(), frozenset(hidden), place, full, self._period())
+
+    def _period(self) -> periods.Period | None:
+        if not of_period(self.kind):
+            return None
+        since, until = (date(d.year(), d.month(), d.day()) for d in (self.since.date(), self.until.date()))
+        return periods.period(self.period.currentData(), date.today(), since, until)
 
     def _kind_changed(self, _=None) -> None:
         """Another report starts with everything shown; the part and the language stay."""
@@ -276,6 +319,8 @@ class ReportPage(Page):
             box.setChecked(True)
         self.place.setCurrentIndex(self.place.findData(report_module(self.kind).DECIMALS))
         self.version_field.setVisible(self.kind == "national")
+        if of_period(self.kind):
+            self.period.setCurrentIndex(self.period.findData(of_period(self.kind)))
         self.view.verticalScrollBar().setValue(0)
         self.refresh()
 
@@ -293,6 +338,8 @@ class ReportPage(Page):
         for name, box in self.boxes.items():
             box.setVisible(name in concerns)
         self.place_field.setVisible("location" in concerns)
+        self.period_field.setVisible(bool(of_period(self.kind)))
+        self.dates.setVisible(bool(of_period(self.kind)) and self.period.currentData() == "own")
         choice, items = self.choice(), self.win.items
         self.part.fill(items, choice.hidden)
         selection = self.part.selection()
@@ -349,5 +396,9 @@ class ReportPage(Page):
         for name, box in self.boxes.items():
             box.setChecked(choice.shows(name))
         self.place.setCurrentIndex(self.place.findData(choice.decimals if choice.shows("location") else "hidden"))
+        if choice.period:
+            self.period.setCurrentIndex(self.period.findData(choice.period.kind))
+            for day, value in ((self.since, choice.period.start), (self.until, choice.period.end)):
+                day.setDate(QDate(value.year, value.month, value.day))
         self.part.set_selection(choice.selection)
         self._changed()
