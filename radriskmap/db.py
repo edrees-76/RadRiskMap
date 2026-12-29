@@ -6,13 +6,14 @@ import json
 import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .audit import install_writer, verify
 from .core.model import ACTION_STATUS, MISSING_STATUS, SOURCE_STATUS, Facility, Source
+from .core.months import MonthFigure
 from .core.validate import validate_facility
 from .migrations import check_version, migrate
 
@@ -161,6 +162,23 @@ CREATE TABLE IF NOT EXISTS reviews (
     ts TEXT NOT NULL,
     UNIQUE (year, quarter)
 );
+CREATE TABLE IF NOT EXISTS months (  -- when the figures of a month were last taken, with which weights
+    month TEXT PRIMARY KEY,         -- 2026-12
+    taken TEXT NOT NULL,
+    weights TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS month_figures (  -- every facility as it was then, for comparison later
+    month TEXT NOT NULL,
+    facility_id INTEGER NOT NULL,
+    facility TEXT NOT NULL,
+    city TEXT NOT NULL,
+    type TEXT NOT NULL,
+    level TEXT NOT NULL,            -- empty: no sources
+    score INTEGER NOT NULL,
+    category INTEGER NOT NULL,
+    sources INTEGER NOT NULL,
+    PRIMARY KEY (month, facility_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS overlays (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
@@ -986,6 +1004,41 @@ class Database:
             )
         self._changed()
         return rid
+
+    # ------------------------------------------------------------------ figures of the months
+    def keep_month(
+        self, month: str, figures: Sequence[MonthFigure], weights: str, save: bool = True
+    ) -> bool:
+        """Keep the figures of ``month`` ("2026-12") in place of those taken earlier in it; False when
+        nothing changed.  ``save=False``: the caller writes something else right after.  Not a new
+        schema version: older programs open the file and leave the two tables as they are."""
+        row = self.con.execute("SELECT weights FROM months WHERE month=?", (month,)).fetchone()
+        if row and row["weights"] == weights and self.month_figures(month) == list(figures):
+            return False
+        with self._transaction():
+            self.con.execute("DELETE FROM month_figures WHERE month=?", (month,))
+            self.con.executemany(
+                f"INSERT INTO month_figures VALUES ({','.join('?' * 9)})",
+                [(month, *astuple(f)) for f in figures],
+            )
+            self.con.execute(
+                "INSERT OR REPLACE INTO months VALUES (?,?,?)",
+                (month, date.today().isoformat(), weights),
+            )
+        if save:
+            self._changed()
+        return True
+
+    def month_figures(self, month: str) -> list[MonthFigure] | None:
+        """Every facility as it was in ``month``; None when the program was not used in it."""
+        if not self.con.execute("SELECT 1 FROM months WHERE month=?", (month,)).fetchone():
+            return None
+        rows = self.con.execute(
+            "SELECT facility_id, facility, city, type, level, score, category, sources"
+            " FROM month_figures WHERE month=? ORDER BY facility_id",
+            (month,),
+        )
+        return [MonthFigure(*row) for row in rows]
 
     def period_counts(self, start: str, end: str) -> dict[str, int]:
         """What happened between ``start`` and ``end`` (ISO dates, both included)."""

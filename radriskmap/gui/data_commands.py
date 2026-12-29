@@ -11,9 +11,22 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from .. import excel_io, export
 from ..demo import demo_facilities
 from ..rais.reader import is_rais_file
-from .i18n import counted, isolated, language, shown_path, tr
+from .i18n import counted, isolated, language, shown_path, speaking, tr
 from .progress import Cancelled, Step, progress
 from .reasons import reason
+from .report_choice import Choice
+
+
+def _in_language(step: Step) -> Step:
+    """The progress bar lets the window live on: that happens in the language of the program, not in
+    the one of the report."""
+    lang = language()
+
+    def own(done: int, of: int) -> None:
+        with speaking(lang):
+            step(done, of)
+
+    return own
 
 
 class DataCommands:
@@ -115,6 +128,69 @@ class DataCommands:
         else:
             self.db.log("report_pdf", path.name, json.dumps({"facilities": len(self.items), "part": "summary"}))
         QMessageBox.information(self, options.windowTitle(), tr("file_saved", path=shown_path(path)))
+
+    def save_chosen_report(self, kind: str, choice: Choice) -> None:
+        """A report as it was put together on the reports page, as PDF."""
+        if not self.can("export"):
+            return
+        from .report_page import kind_name, report_module
+
+        title, module, made = kind_name(kind), report_module(kind), []
+
+        def write(path: Path, step: Step) -> None:
+            step = _in_language(step)
+            with speaking(choice.lang):
+                made.append(module.chosen(self, choice))
+                module.save_pdf(path, made[0], step)
+
+        path = self._write(title, f"radriskmap_{self._report_name(kind, choice)}_{choice.lang}.pdf", "PDF (*.pdf)", write)
+        if path is None:
+            return
+        self._log_report("report_pdf", path.name, kind, choice, len(made[0].items))
+        QMessageBox.information(self, title, tr("file_saved", path=shown_path(path)))
+
+    def print_chosen_report(self, kind: str, choice: Choice) -> None:
+        if not self.can("export"):
+            return
+        from . import paper
+        from .report_page import kind_name, report_module
+
+        title, module = kind_name(kind), report_module(kind)
+        try:
+            with progress(self, title, tr("report_making")) as bar:
+                step = _in_language(bar)
+                with speaking(choice.lang):
+                    rep = module.chosen(self, choice)
+                    docs = module.documents(rep, step)
+                    heading, marking = rep.title, tr("rep_marking")
+        except Cancelled:
+            return
+        printer = paper.preview(self, title, heading, docs, marking=marking, lang=choice.lang)
+        if printer:
+            self._log_report("report_print", printer, kind, choice, len(rep.items))
+
+    @staticmethod
+    def _report_name(kind: str, choice: Choice) -> str:
+        return kind if kind != "national" else "report" if choice.full else "summary"
+
+    def _log_report(self, action: str, target: str, kind: str, choice: Choice, facilities: int) -> None:
+        from .report_page import report_module
+
+        details = {
+            "report": kind,
+            "language": choice.lang,
+            "facilities": facilities,
+            "selection": {k: sorted(getattr(choice.selection, k)) for k in choice.selection.used},
+            "hidden": sorted(choice.hidden),
+        }
+        if kind == "national":
+            details["part"] = "full" if choice.full else "summary"
+        if "location" in report_module(kind).boxes(choice.full):
+            details["coordinates"] = (
+                "hidden" if not choice.shows("location") else "exact" if choice.decimals is None else "rounded"
+            )
+            details["decimal_places"] = choice.decimals
+        self.db.log(action, target, json.dumps(details, sort_keys=True, ensure_ascii=False))
 
     def save_template(self) -> None:
         title = tr("act_template_xlsx").replace("&", "").rstrip(".")

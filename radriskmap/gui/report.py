@@ -2,7 +2,8 @@
 
 Sections 1 to 4 are the summary for the leadership: key numbers, the facilities with the highest
 risk, the Farmer chart and the map, without coordinates or serial numbers.  The full report goes on
-with the whole ranking, a section for every facility, the imported layers and the method."""
+with the whole ranking, a section for every facility, the imported layers and the method.  It can be
+about a part of the register, and the full report can leave out what the reader is not to know."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from html import escape
 from itertools import zip_longest
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QTextDocument
 
 from ..core.model import Facility, held, is_ranked
@@ -50,22 +51,34 @@ from .i18n import (
 )
 from .map_view import RiskMapView
 from .progress import Step, part
+from .report_choice import Choice, left_out, part_text
 
 ASSETS = Path(__file__).with_name("assets")
 Items = list[tuple[Facility, FacilityRisk]]
 TOP = 25  # facilities in the summary
 CITIES = 15
 TOGETHER = 20  # facilities laid out at a time
+SAMPLE = 5  # facilities with their section in the preview of the full report
 WIDTH = 688  # of the text on an A4 page, in pixels of a screen
 PICTURE = 620
+DECIMALS = 2  # of the coordinates, until another choice is made
+
+
+def boxes(full: bool) -> tuple[str, ...]:
+    """What this report may leave out; the summary holds no serial numbers and no places anyway, and
+    the risk is what the report is about."""
+    return ("serials", "location", "threat", "security", "incidents") if full else ("incidents",)
+
 
 _T = {
     "en": {
         "full": "Full report", "short": "Summary for the leadership",
         "intro": "The register holds {f} with {s}, as on {date}.",
+        "intro_part": "This part of the register holds {f} with {s}, as on {date}.",
+        "sample": "The preview shows the first {n}. The PDF holds all of them.",
         "levels": "Facilities by risk level", "numbers": "Key numbers", "cities": "By city",
         "item": "Item", "number": "Number", "c_facilities": "Facilities",
-        "facilities": "Facilities in the register", "sources": "Sources held",
+        "facilities": "Facilities in the register", "facilities_part": "Facilities in this part", "sources": "Sources held",
         "unranked": "Facilities without sources", "incidents_open": "Open incidents of lost or stolen sources",
         "due_now": "Inspections due now or overdue", "never": "Facilities never inspected",
         "actions_pending": "Corrective actions pending", "actions_overdue": "Corrective actions overdue",
@@ -82,9 +95,11 @@ _T = {
     "ar": {
         "full": "التقرير الكامل", "short": "ملخص للقيادة",
         "intro": "في السجل {f} فيها {s}، حسب البيانات في {date}.",
+        "intro_part": "في هذا الجزء من السجل {f} فيها {s}، حسب البيانات في {date}.",
+        "sample": "تعرض المعاينة أول {n}. أما ملف PDF ففيه كل المنشآت.",
         "levels": "المنشآت حسب مستوى الخطر", "numbers": "الأرقام الرئيسية", "cities": "حسب المدينة",
         "item": "البند", "number": "العدد", "c_facilities": "المنشآت",
-        "facilities": "المنشآت في السجل", "sources": "المصادر الموجودة",
+        "facilities": "المنشآت في السجل", "facilities_part": "المنشآت في هذا الجزء", "sources": "المصادر الموجودة",
         "unranked": "منشآت بلا مصادر", "incidents_open": "حوادث مفتوحة لمصادر مفقودة أو مسروقة",
         "due_now": "تفتيش مستحق الآن أو متأخر", "never": "منشآت لم تُفتَّش أبداً",
         "actions_pending": "إجراءات تصحيحية قائمة", "actions_overdue": "إجراءات تصحيحية متأخرة",
@@ -123,30 +138,65 @@ class Report:
     head: str = ""  # who prints it, when and from which database
     full: bool = True
     decimals: int | None = None  # of the coordinates; None: as registered
+    choice: Choice = field(default_factory=lambda: Choice(language()))  # the part and what is left out
+    names: dict[int, str] = field(default_factory=dict)  # of the facilities chosen by name
 
     @classmethod
-    def of(cls, window, full: bool = True, decimals: int | None = None) -> Report:
+    def chosen(cls, window, choice: Choice) -> Report:
+        return cls.of(window, choice.full, choice.decimals if choice.full else None, choice)
+
+    @classmethod
+    def of(cls, window, full: bool = True, decimals: int | None = None, choice: Choice | None = None) -> Report:
         """The register of the main window; everything is calculated at the rounded coordinates."""
         from .review_dialog import register_now
         from .settings_dialog import load_approval
 
         items = window.items
+        now = None
+        choice = choice or Choice(language())
+        if choice.selection.used:
+            items = choice.selection.of(items)
+            now = register_now(window, items=items)
         if decimals is not None:
             items = [(replace(f, lat=round(f.lat, decimals), lon=round(f.lon, decimals)), r) for f, r in items]
         overlays = [ov for ov in window.overlays if ov.visible]
-        return cls(items, window.cfg, overlays, load_approval(window.db), register_now(window), paper.head(window),
-                   full, decimals)
+        return cls(items, window.cfg, overlays, load_approval(window.db),
+                   register_now(window) if now is None else now, paper.head(window), full, decimals, choice,
+                   {f.id: f.name for f, _ in items if f.id in choice.selection.facilities})
+
+    @property
+    def name(self) -> str:
+        return tr("rep_title")
+
+    @property
+    def about(self) -> str:
+        """The version, and the part of the register if it is not the whole of it."""
+        version = t("full" if self.full else "short")
+        used = self.choice.selection.used
+        return f"{version} · {part_text(self.choice.selection, self.names)}" if used else version
 
     @property
     def title(self) -> str:
-        return f"{tr('rep_title')} — {t('full' if self.full else 'short')}"
+        return f"{self.name} — {t('full' if self.full else 'short')}"
+
+    @property
+    def has_map(self) -> bool:
+        return not self.full or self.choice.shows("location")
+
+    @property
+    def details(self) -> int:
+        """The number of the first section after the summary."""
+        return 5 if self.has_map else 4
 
 
 # ------------------------------------------------------------------ pictures
 def pictures(rep: Report) -> dict[str, QImage]:
     """The map of the whole country and the Farmer chart, in the light colours of the paper."""
+    # of the report, not of the program: it decides where the unit of the scale stands
+    way = Qt.LayoutDirection.RightToLeft if is_rtl() else Qt.LayoutDirection.LeftToRight
     with theme.forced("light"):
         view = RiskMapView()
+        view.setLayoutDirection(way)
         view.resize(780, 650)
         for name in ("population", "sites"):  # nothing of them is seen at this size, only their long legend
             view.set_layer(name, False)
@@ -156,6 +206,7 @@ def pictures(rep: Report) -> dict[str, QImage]:
         for b in (view.home_button, view.zoom_in_button, view.zoom_out_button):
             b.hide()  # they do nothing on paper
         chart = FarmerChart(numbers=True)
+        chart.setLayoutDirection(way)
         chart.resize(780, 420)
         chart.set_data(rep.items, rep.cfg)
         return {"logo": QImage(str(ASSETS / "icon.png")), "map": paper.picture(view),
@@ -223,7 +274,10 @@ def _numbers(rep: Report) -> str:
         "unranked": sum(not is_ranked(f) for f, _ in rep.items),
         **rep.now,
     }
-    columns = [[(t(k), known[k]) for k in keys if k in known] for keys in NUMBERS]
+    if not rep.choice.shows("incidents"):
+        known.pop("incidents_open", None)
+    names = {"facilities": "facilities_part"} if rep.choice.selection.used else {}
+    columns = [[(t(names.get(k, k)), known[k]) for k in keys if k in known] for keys in NUMBERS]
     columns = [c for c in columns if c]
     rows = []
     for line in zip_longest(*columns):
@@ -251,32 +305,39 @@ def _cities(rep: Report) -> str:
     return paper.grid([escape(n) for n in names], rows) + more
 
 
+def masthead(rep) -> str:
+    """The head of the first page: the title, what kind of report it is, and which part of the register
+    it is about."""
+    return (f"{rep.head}<table width='100%'><tr><td width='76'><img src='logo' width='64'></td>"
+            f"<td align='{_side()}'><h1>{escape(rep.name)}</h1><div>{escape(tr('app_subtitle'))}</div>"
+            f"<div><b>{escape(rep.about)}</b></div></td></tr></table>")
+
+
 def front(rep: Report) -> str:
-    """The summary for the leadership; also the preview on the report page."""
+    """Sections 1 to 4: the summary for the leadership; also the preview on the report page."""
     order = ranked(rep.items)
     sources = sum(len(held(f.sources)) for f, _ in rep.items)
+    intro = "intro_part" if rep.choice.selection.used else "intro"
     out = [
-        rep.head,
-        "<table width='100%'><tr><td width='76'><img src='logo' width='64'></td>"
-        f"<td align='{_side()}'><h1>{escape(tr('rep_title'))}</h1><div>{escape(tr('app_subtitle'))}</div>"
-        f"<div><b>{t('full' if rep.full else 'short')}</b></div></td></tr></table>",
+        masthead(rep),
         f"<h2>1. {escape(tr('rep_summary'))}</h2>",
-        f"<p>{t('intro', f=counted(len(rep.items), 'facility'), s=counted(sources, 'source'), date=date.today())}</p>",
+        f"<p>{t(intro, f=counted(len(rep.items), 'facility'), s=counted(sources, 'source'), date=date.today())}</p>",
         f"<h4>{t('levels')}</h4>{_levels(order)}",
         f"<h4>{t('numbers')}</h4>{_numbers(rep)}",
         f"<h4>{t('cities')}</h4>{_cities(rep)}" if rep.items else "",
         f"<h2 style='page-break-before:always'>2. {t('top')}</h2>",
     ]
     if len(order) > TOP:
-        where = t("in_section", n=5) if rep.full else t("in_full")
+        where = t("in_section", n=rep.details) if rep.full else t("in_full")
         note = t("top_note", n=counted(TOP, "facility"), m=counted(len(order), "facility"))
         out.append(f"<p>{note} {where}</p>")
     out += [
         _ranking(order[:TOP]) if order else f"<p>{escape(tr('farmer_empty'))}</p>",
         f"<h2>3. {escape(tr('tab_farmer'))}</h2><p align='center'><img src='farmer' width='{PICTURE}'><br>"
         f"<span class='small'>{t('farmer_note')}</span></p>",
-        f"<h2>4. {escape(tr('tab_map'))}</h2><p align='center'><img src='map' width='{PICTURE}'></p>",
     ]
+    if rep.has_map:
+        out.append(f"<h2>4. {escape(tr('tab_map'))}</h2><p align='center'><img src='map' width='{PICTURE}'></p>")
     return "".join(out)
 
 
@@ -288,24 +349,32 @@ SOURCE_COLUMNS = ("s_nuclide", "rep_act_ref", "s_ref_date", "rep_act_now", "rep_
 def _facility(rep: Report, number: int, f: Facility, r: FacilityRisk) -> str:
     color, name = (LEVEL_COLORS[r.level], level(r.level)) if is_ranked(f) else ("#ced4da", tr("no_sources"))
     digits = 5 if rep.decimals is None else rep.decimals
-    place = tr("rep_fac_line", city=isolated(f.city) or "—", type=enum(f.type), lat=f"{f.lat:.{digits}f}",
+    show = rep.choice.shows
+    gone = [key for box, key in (("location", "{lat}"), ("security", "{security}"), ("threat", "{threat}"),
+                                 ("incidents", "{incidents}")) if not show(box)]
+    line = " · ".join(p for p in tr("rep_fac_line").split(" · ") if not any(key in p for key in gone))
+    place = line.format(city=isolated(f.city) or "—", type=enum(f.type), lat=f"{f.lat:.{digits}f}",
                lon=f"{f.lon:.{digits}f}", setting=enum(f.setting), security=enum(f.security), threat=enum(f.threat),
                incidents=tr("yes") if f.incidents else tr("no"))
     score = tr("rep_fac_scores", ad=fmt_ad(r.aggregate_ad), cat=r.category or "—", c=r.consequence, l=r.likelihood,
                s=r.score) if is_ranked(f) else tr("empty_unranked")
     out = [f"<h3>{number}. {escape(isolated(f.name))} &nbsp;<span style='background:{color};color:#111111'>&nbsp;{escape(name)}"
            f"&nbsp;</span></h3><p style='font-size:8pt'>{escape(place)}<br>{escape(score)}</p>"]
-    if f.sources:
+    sources = f.sources if show("incidents") else held(f.sources)
+    if sources:
         rows = []
-        for s in f.sources:
+        last = None if show("serials") else -1  # the serial number is the last column
+        for s in sources:
             ad = source_ad(s)
-            rows.append(_row(
+            rows.append(_row(*(
                 _cell(s.nuclide), _cell(f"⁦{s.activity:g} {s.unit}⁩"), _cell(s.ref_date.isoformat()),
                 _cell(f"{source_activity_tbq(s):.4g}"), _cell(f"{get_nuclide(s.nuclide).d_value_tbq:g}"),
                 _cell(fmt_ad(ad)), _cell(category_for(ad)), _cell(escape(enum(s.form))),
                 _cell(tr("yes") if s.mobile else tr("no")), _cell(escape(enum(s.status))),
-                _cell(escape(s.serial or "—"))))
-        out.append(paper.grid([escape(tr(k)) for k in SOURCE_COLUMNS], rows, fine=True))
+                _cell(escape(s.serial or "—")))[:last]))
+        out.append(paper.grid([escape(tr(k)) for k in SOURCE_COLUMNS[:last]], rows, fine=True))
+    if not show("location"):  # who and what lies around it would give the place away
+        return "".join(out)
     people = " · ".join(f"{escape(pop_label(m))}: {escape(fmt_pop(population_within(f.lat, f.lon, m)))}"
                         for m in POP_RADII)
     sites, near = sites_summary(f.lat, f.lon)
@@ -347,46 +416,82 @@ def parts(rep: Report, step: Step | None = None) -> list[str]:
     """The report in pieces of HTML, one after the other."""
     out = [front(rep)]
     if not rep.full:
-        out.append(f"<h2>5. {t('notes')}</h2>{_approval(rep)}<p>{t('nothing_secret')}</p>"
-                   f"<p class='small'>{escape(tr('rep_disclaimer'))}</p>")
+        out.append(_notes(rep))
         return out
     order = ranked(rep.items)
-    number = 5
+    number = rep.details
     if len(order) > TOP:
         out.append(f"<h2>{number}. {t('ranked')}</h2>{_ranking(order)}")
         number += 1
-    # the same numbers as in the ranking; those without sources come last
-    everything = order + [item for item in rep.items if not is_ranked(item[0])]
+    everything = _in_order(rep)
     texts = []
     for i, (f, r) in enumerate(everything, 1):
         texts.append(_facility(rep, i, f, r))
         if step:
             step(i, len(everything))
-    note = f"<p>{t('rounded', n=counted(rep.decimals, 'place'))}</p>" if rep.decimals is not None else ""
-    title = f"<h2>{number}. {escape(tr('rep_details'))}</h2>{note}"
+    title = _details_title(rep, number)
     for i in range(0, len(texts), TOGETHER):
         out.append((title if i == 0 else "") + "".join(texts[i : i + TOGETHER]))
     number += 1
-    if rep.overlays:
+    if rep.overlays and rep.choice.shows("location"):  # they name the facilities inside them
         out.append(f"<h2>{number}. {escape(tr('rep_overlays'))}</h2>{_layers(rep)}")
         number += 1
-    out.append(f"<h2>{number}. {escape(tr('act_method').replace('&', ''))}</h2>{_method(rep)}")
+    out.append(f"<h2>{number}. {escape(tr('act_method').replace('&', ''))}</h2>{_method(rep)}{left_out(rep.choice)}")
     return out
 
 
+def _notes(rep: Report) -> str:
+    """The last section of the summary."""
+    return (f"<h2>5. {t('notes')}</h2>{_approval(rep)}<p>{t('nothing_secret')}</p>{left_out(rep.choice)}"
+            f"<p class='small'>{escape(tr('rep_disclaimer'))}</p>")
+
+
+def _in_order(rep: Report) -> Items:
+    """With the same numbers as in the ranking; those without sources come last."""
+    return ranked(rep.items) + [item for item in rep.items if not is_ranked(item[0])]
+
+
+def _details_title(rep: Report, number: int) -> str:
+    rounded = rep.decimals is not None and rep.choice.shows("location")
+    note = f"<p>{t('rounded', n=counted(rep.decimals, 'place'))}</p>" if rounded else ""
+    return f"<h2>{number}. {escape(tr('rep_details'))}</h2>{note}"
+
+
+def _sample(rep: Report) -> str:
+    """What the preview shows after the summary."""
+    if not rep.full:
+        return _notes(rep)
+    order = _in_order(rep)
+    note = t("sample", n=counted(SAMPLE, "facility")) if len(order) > SAMPLE else ""
+    number = rep.details + (len(ranked(rep.items)) > TOP)
+    return (_details_title(rep, number) + f"<p>{note}</p>"
+            + "".join(_facility(rep, i, f, r) for i, (f, r) in enumerate(order[:SAMPLE], 1)) + left_out(rep.choice))
+
+
 # ------------------------------------------------------------------ on paper and on screen
-def save_pdf(path: Path, rep: Report, step: Step | None = None) -> None:
+def documents(rep: Report, step: Step | None = None) -> list[QTextDocument]:
     images = pictures(rep)
-    docs = [paper.document(html, images=images if i == 0 else None)
-            for i, html in enumerate(parts(rep, part(step, 0, 0.5)))]
+    return [paper.document(html, images=images if i == 0 else None) for i, html in enumerate(parts(rep, step))]
+
+
+def save_pdf(path: Path, rep: Report, step: Step | None = None) -> None:
+    docs = documents(rep, part(step, 0, 0.5))
     paper.write_pdf(path, docs, rep.title, marking=tr("rep_marking"), step=part(step, 0.5, 1))
 
 
 def fill_preview(doc: QTextDocument, rep: Report, width: int) -> None:
-    """Sections 1 to 4 on screen, with pictures at most ``width`` wide."""
+    """Sections 1 to 4 on screen and a sample of what follows, with pictures at most ``width`` wide."""
+    html = (front(rep) + _sample(rep)).replace(f"width='{PICTURE}'", f"width='{min(PICTURE, width)}'")
+    on_screen(doc, html, pictures(rep))
+
+
+def on_screen(doc: QTextDocument, html: str, images: dict[str, QImage]) -> None:
+    """The first pages of a report as they will be printed, with the marking on top."""
     doc.setDefaultStyleSheet(paper.CSS)
-    for name, image in pictures(rep).items():
+    for name, image in images.items():
         doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), image)
-    html = front(rep).replace(f"width='{PICTURE}'", f"width='{min(PICTURE, width)}'")
     with theme.forced("light"):
         doc.setHtml(f"<html><body><p class='mark' align='center'>{escape(tr('rep_marking'))}</p>{rtl_html(html)}</body></html>")
+
+
+chosen = Report.chosen

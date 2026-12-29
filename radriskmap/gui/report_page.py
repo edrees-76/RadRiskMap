@@ -1,77 +1,110 @@
-"""Report page: the first sections as they will be printed, what the report holds, and the exports."""
+"""Reports page: which report, about which part of the register, what it leaves out and in which
+language, with a preview that follows every choice; saving, printing and the exports."""
 
 from __future__ import annotations
 
+from types import ModuleType
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import QApplication, QPushButton, QTextBrowser
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QMenu,
+    QPushButton,
+    QScrollArea,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ..core.model import held
-from . import facility_panel
-from .i18n import language, rtl_html
-from .pages import Page, SidePanel, heading_label, muted_label, section
+from ..core.selection import Selection
+from .forms import Field
+from .i18n import LANGUAGES, counted, language, speaking, tr
+from .pages import Page, Segments, heading_label, muted_label, scaled, section
+from .report_choice import BOXES, Choice
+from .report_choice import t as box_name
+from .report_filter import PartFields
 from .widgets import allow
+
+KINDS = ("national", "inventory")  # in the order of the bar
+SOON = 250  # ms after a choice: a few ticks in a row are drawn once
 
 _T = {
     "en": {
-        "title": "Register report",
-        "preview": "Preview of the first sections",
+        "kind": "Kind of report",
+        "national": "National report", "inventory": "Source inventory",
+        "national_tip": "Risk assessment of the register: the summary for the leadership or the full report",
+        "inventory_tip": "All sources with their activity today, by city and facility, and the totals",
         "preview_name": "Report preview",
-        "holds": "In the PDF",
-        "facilities": "Facilities",
-        "sources": "Sources",
-        "layers": "Imported map layers shown",
-        "method": "Weights",
-        "approved": "approved ({ref})",
-        "not_approved": "not yet approved",
-        "sections": "Sections",
-        "s1": "Summary: key numbers, risk levels and cities",
-        "s2": "Facilities with the highest risk",
-        "s3": "Farmer chart",
-        "s4": "Risk map",
-        "s5": "Full report only: all facilities in order, a section for each with its sources, and the method",
-        "warning": "You choose when saving: the summary for the leadership, without coordinates or serial numbers, "
-                   "or the full report. Both are for official use only.",
-        "save": "Save Report as PDF...",
-        "data": "Export the data",
+        "version": "Content", "short": "Summary", "full": "Full",
+        "part": "Part of the register", "reset": "Whole register",
+        "count": "In the report: {n} of {all}", "none": "No facility meets all of these conditions.",
+        "shown": "Shown in the report", "shown_hint": "Clear a box to leave the item out. The last line of the report "
+                                                       "names what was left out.",
+        "place": "Location", "exact": "Exact", "rounded": "Rounded to 0.01°", "hidden": "Not shown (city only)",
+        "language": "Language of the report",
+        "save": "Save PDF...", "print": "Print...",
+        "other": "Other printouts", "other_tip": "Opens the page that prints it",
+        "plan": "Inspection plan", "actions": "List of corrective actions", "review": "Minutes of the quarterly review",
+        "incident": "Incident sheet", "card": "Facility card",
+        "data": "Export the data", "data_tip": "The whole register, whatever part is chosen for the report",
         "xlsx": "Excel",
     },
     "ar": {
-        "title": "تقرير السجل",
-        "preview": "معاينة الأقسام الأولى",
+        "kind": "نوع التقرير",
+        "national": "التقرير الوطني", "inventory": "جرد المصادر",
+        "national_tip": "تقييم مخاطر السجل: ملخص للقيادة أو التقرير الكامل",
+        "inventory_tip": "كل المصادر ونشاطها اليوم حسب المدينة والمنشأة، مع المجاميع",
         "preview_name": "معاينة التقرير",
-        "holds": "محتوى ملف PDF",
-        "facilities": "المنشآت",
-        "sources": "المصادر",
-        "layers": "طبقات مستوردة ظاهرة",
-        "method": "أوزان التقييم",
-        "approved": "معتمدة ({ref})",
-        "not_approved": "لم تُعتمد بعد",
-        "sections": "الأقسام",
-        "s1": "الملخص: الأرقام الرئيسية ومستويات الخطر والمدن",
-        "s2": "المنشآت الأعلى خطراً",
-        "s3": "منحنى Farmer",
-        "s4": "خريطة المخاطر",
-        "s5": "في التقرير الكامل فقط: ترتيب كل المنشآت، وقسم لكل منشأة بمصادرها، والمنهجية",
-        "warning": "تختار عند الحفظ: ملخصاً للقيادة بلا إحداثيات وبلا أرقام تسلسلية، أو التقرير الكامل. "
-                   "وكلاهما للاستخدام الرسمي فقط.",
-        "save": "حفظ التقرير PDF...",
-        "data": "تصدير البيانات",
+        "version": "المحتوى", "short": "ملخص للقيادة", "full": "كامل",
+        "part": "أي جزء من السجل؟", "reset": "السجل كله",
+        "count": "في التقرير: {n} من {all}", "none": "لا توجد منشأة تحقق كل هذه الشروط.",
+        "shown": "البنود الظاهرة", "shown_hint": "أزل العلامة لإخفاء البند. يذكر آخر سطر في التقرير ما أُخفي.",
+        "place": "الموقع", "exact": "دقيق", "rounded": "مقرّب إلى 0.01°", "hidden": "مخفي (المدينة فقط)",
+        "language": "لغة التقرير",
+        "save": "حفظ PDF...", "print": "طباعة...",
+        "other": "مطبوعات أخرى", "other_tip": "يفتح الصفحة التي تطبعه",
+        "plan": "خطة التفتيش", "actions": "قائمة الإجراءات", "review": "محضر المراجعة الربعية",
+        "incident": "ورقة الحادث", "card": "بطاقة المنشأة",
+        "data": "تصدير البيانات", "data_tip": "السجل كله، مهما كان الجزء المختار للتقرير",
         "xlsx": "Excel",
     },
 }
 
 
 def t(key: str, **kw) -> str:
-    v = _T.get(language(), _T["en"]).get(key, _T["en"][key])
+    v = _T.get(language(), _T["en"])[key]
     return v.format(**kw) if kw else v
+
+
+def kind_name(kind: str) -> str:
+    return t(kind) if kind in KINDS else kind
+
+
+def report_module(kind: str) -> ModuleType:
+    """Every report is a module with ``boxes``, ``DECIMALS``, ``chosen``, ``documents``, ``save_pdf``
+    and ``fill_preview``; loaded when it is first needed."""
+    from . import inventory_report, report
+
+    return {"national": report, "inventory": inventory_report}[kind]
 
 
 class ReportPage(Page):
     def __init__(self, window):
         super().__init__(window)
-        self.head.addWidget(heading_label(t("title")))
-        self.head.addWidget(muted_label(t("preview")), 1)
+        self.kinds = Segments(t("kind"))
+        for kind in KINDS:
+            self.kinds.add(t(kind), f"{t(kind)}: {t(f'{kind}_tip')}", kind)
+        self.head.addWidget(self.kinds)
+        self.head.addStretch(1)
+        self.count = muted_label()
+        self.count.setWordWrap(False)
+        self.head.addWidget(self.count)
+
         card, lay = section()
         self.view = QTextBrowser()
         self.view.setObjectName("Paper")  # white in both themes, like the printed sheet
@@ -82,71 +115,229 @@ class ReportPage(Page):
         self.view.setPalette(paper)
         lay.addWidget(self.view)
         self.body.addWidget(card, 3)
+        self.body.addWidget(self._build_side(), 0)
 
-        self.side = SidePanel()
-        self.b_save = QPushButton(t("save"))
-        self.b_save.setObjectName("PrimaryCommand")
-        self.b_save.clicked.connect(window.make_report)
-        self.side.add_commands(self.b_save)
-        self.side.commands.addSpacing(6)
-        self.side.commands.addWidget(muted_label(t("data")))
-        self.exports = [QPushButton(text) for text in (t("xlsx"), "CSV", "GeoJSON", "KML")]
-        self.exports[0].clicked.connect(window.export_excel)
-        for b, kind in zip(self.exports[1:], ("csv", "geojson", "kml"), strict=True):
-            b.clicked.connect(lambda _=False, k=kind: window.export(k))
-        self.side.add_commands(*self.exports[:2])
-        self.side.add_commands(*self.exports[2:])
-        self.body.addWidget(self.side, 1)
-        self._shown: tuple | None = None  # the register list and layers the preview was made from
+        self._shown: tuple | None = None  # what the preview was made from
         self._timer = QTimer(self)  # draws after the page itself is on screen
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._preview)
+        self.kinds.currentIndexChanged.connect(self._kind_changed)
+        self.versions.currentIndexChanged.connect(self._changed)
+        self.languages.currentIndexChanged.connect(self._changed)
+        self.part.changed.connect(self._changed)
+        self.place.currentIndexChanged.connect(self._changed)
+        for box in self.boxes.values():
+            box.toggled.connect(self._changed)
+        self._kind_changed()
+
+    # ------------------------------------------------------------ the side card
+    def _build_side(self) -> QFrame:
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(12, 4, 12, 4)
+        lay.setSpacing(10)
+        self.versions = Segments(t("version"))
+        self.versions.add(t("short"), tr("report_short"), False)
+        self.versions.add(t("full"), tr("report_full"), True)
+        self.version_field = Field(t("version"), self.versions)
+        lay.addWidget(self.version_field)
+
+        self.reset = QPushButton(t("reset"))
+        self.reset.setObjectName("Chip")
+        self.reset.clicked.connect(self._whole)
+        keep = self.reset.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)  # the fields below stay where they are
+        self.reset.setSizePolicy(keep)
+        self.part = PartFields()
+        lay.addLayout(self._title(t("part"), self.reset))
+        lay.addWidget(self.part)
+
+        lay.addLayout(self._title(t("shown")))
+        self.place = QComboBox()
+        for key, value in (("exact", None), ("rounded", 2), ("hidden", "hidden")):
+            self.place.addItem(t(key), value)
+        self.place_field = Field(t("place"), self.place)
+        lay.addWidget(self.place_field)
+        ticks = QVBoxLayout()
+        ticks.setSpacing(2)
+        self.boxes = {name: QCheckBox(box_name(name)) for name in BOXES if name != "location"}
+        for box in self.boxes.values():
+            box.setChecked(True)
+            ticks.addWidget(box)
+        lay.addLayout(ticks)
+        lay.addWidget(muted_label(t("shown_hint")))
+
+        lay.addStretch(1)
+
+        side = QFrame()
+        side.setObjectName("Card")
+        side.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        side.setFixedWidth(scaled(330))
+        outer = QVBoxLayout(side)
+        outer.setContentsMargins(4, 8, 4, 12)
+        outer.setSpacing(8)
+        scroll = QScrollArea()
+        scroll.setObjectName("PanelScroll")
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(inner)
+        outer.addWidget(scroll, 1)
+        self.languages = Segments(t("language"))
+        for code, name in LANGUAGES.items():
+            self.languages.add(name, name, code)
+        self.languages.setCurrentIndex(list(LANGUAGES).index(language()))
+        field = Field(t("language"), self.languages)  # always in sight, like the buttons
+        field.setContentsMargins(12, 0, 12, 4)
+        outer.addWidget(field)
+
+        self.b_save = QPushButton(t("save"))
+        self.b_save.setObjectName("PrimaryCommand")
+        self.b_save.clicked.connect(lambda: self.win.save_chosen_report(self.kind, self.choice()))
+        self.b_print = QPushButton(t("print"))
+        self.b_print.clicked.connect(lambda: self.win.print_chosen_report(self.kind, self.choice()))
+        self.b_other = QPushButton(t("other"))
+        self.b_other.setToolTip(t("other_tip"))
+        self.b_other.setMenu(self._other_menu())
+        self.b_export = QPushButton(t("data"))
+        self.b_export.setMenu(self._export_menu())
+        for b in (self.b_other, self.b_export):
+            b.setObjectName("MenuButton")
+        for pair in ((self.b_save, self.b_print), (self.b_other, self.b_export)):
+            row = QHBoxLayout()
+            row.setContentsMargins(12, 0, 12, 0)
+            row.setSpacing(6)
+            for b in pair:
+                b.setMinimumWidth(1)
+                row.addWidget(b, 1)
+            outer.addLayout(row)
+        return side
+
+    @staticmethod
+    def _title(text: str, button: QPushButton | None = None) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 6, 0, 0)
+        row.addWidget(heading_label(text), 1)
+        if button is not None:
+            row.addWidget(button)
+        return row
+
+    def _other_menu(self) -> QMenu:
+        """What is printed on its own page."""
+        menu, win = QMenu(self), self.win
+        for key, show in (("plan", win.show_plan), ("actions", win.show_actions), ("review", win.show_review),
+                          ("incident", win.show_incidents), ("card", self._facility_card)):
+            menu.addAction(t(key)).triggered.connect(lambda _=False, go=show: go())
+        return menu
+
+    def _facility_card(self) -> None:
+        """The card of the facility selected in the list; without one, the list is where to choose it."""
+        if self.win.selected_id() is None:
+            self.win.tabs.setCurrentWidget(self.win.map)
+            self.win.flash(tr("select_facility_first"))
+        else:
+            self.win.show_facility_details()
+
+    def _export_menu(self) -> QMenu:
+        menu = QMenu(self)
+        menu.addAction(t("xlsx")).triggered.connect(lambda: self.win.export_excel())
+        for text, kind in (("CSV", "csv"), ("GeoJSON", "geojson"), ("KML", "kml")):
+            menu.addAction(text).triggered.connect(lambda _=False, k=kind: self.win.export(k))
+        return menu
+
+    # ------------------------------------------------------------ the choices
+    @property
+    def kind(self) -> str:
+        return self.kinds.currentData()
+
+    def choice(self) -> Choice:
+        """What is chosen, as far as it concerns this report."""
+        full = self.kind == "national" and self.versions.currentData()
+        concerns = report_module(self.kind).boxes(full)
+        hidden = {name for name, box in self.boxes.items() if name in concerns and not box.isChecked()}
+        place = self.place.currentData()
+        if place == "hidden":
+            place = None
+            if "location" in concerns:
+                hidden.add("location")
+        return Choice(self.languages.currentData(), self.part.selection(), frozenset(hidden), place, full)
+
+    def _kind_changed(self, _=None) -> None:
+        """Another report starts with everything shown; the part and the language stay."""
+        for box in self.boxes.values():
+            box.setChecked(True)
+        self.place.setCurrentIndex(self.place.findData(report_module(self.kind).DECIMALS))
+        self.version_field.setVisible(self.kind == "national")
+        self.view.verticalScrollBar().setValue(0)
         self.refresh()
 
+    def _whole(self) -> None:
+        self.part.set_selection(Selection())
+        self._changed()
+
+    def _changed(self, _=None) -> None:
+        self._follow()
+        self._timer.start(SOON)
+
+    def _follow(self) -> None:
+        """The boxes of this report, the values on offer and the number of facilities."""
+        concerns = report_module(self.kind).boxes(self.choice().full)
+        for name, box in self.boxes.items():
+            box.setVisible(name in concerns)
+        self.place_field.setVisible("location" in concerns)
+        choice, items = self.choice(), self.win.items
+        self.part.fill(items, choice.hidden)
+        selection = self.part.selection()
+        self.reset.setVisible(bool(selection.used))
+        found = len(selection.of(items))
+        self.count.setText(t("none") if items and not found else
+                           t("count", n=counted(found, "facility"), all=f"{len(items):,}"))
+
+    # ------------------------------------------------------------ the preview
     def refresh(self) -> None:
+        why = self.win.why_not("export")  # what leaves the program needs the same permission
+        for b in (self.b_save, self.b_print):
+            allow(b, why)
+        allow(self.b_export, why, t("data_tip"))
+        self._follow()
+        now = self._source()
+        if self._shown is None or self._shown[0] is not now[0] or self._shown[1:] != now[1:]:
+            self._timer.start(0)
+
+    def _source(self) -> tuple:
+        """What the preview is made from: the register, the layers, the approval and the choices."""
         from .settings_dialog import load_approval
 
         win = self.win
-        for b in (self.b_save, *self.exports):  # what leaves the program needs the same permission
-            allow(b, win.why_not("export"))
-        self.approval = load_approval(win.db)
-        ref = self.approval.get("ref", "")
-        rows = (
-            (t("facilities"), str(len(win.items))),
-            (t("sources"), str(sum(len(held(f.sources)) for f, _ in win.items))),
-            (t("layers"), str(sum(ov.visible for ov in win.overlays))),
-            (t("method"), t("approved", ref=ref) if ref else t("not_approved")),
-        )
-        parts = "".join(f"<li style='margin-bottom:3px'>{t(f's{n}')}</li>" for n in range(1, 6))
-        self.side.text.setText(
-            rtl_html(
-                facility_panel.heading(t("holds"), 13)
-                + facility_panel.rows(rows, 60)
-                + facility_panel.heading(t("sections"))
-                + f"<ol style='margin-top:0'>{parts}</ol><p>{facility_panel.muted(t('warning'))}</p>"
-            )
-        )
-        if (
-            self._shown is None
-            or self._shown[0] is not win.items
-            or self._shown[1] != self._extras()
-        ):
-            self._timer.start(0)
-
-    def _extras(self) -> tuple:
-        """What the preview shows besides the register."""
-        return tuple(ov.name for ov in self.win.overlays if ov.visible), self.approval.get(
-            "ref", ""
-        )
+        layers = tuple(ov.name for ov in win.overlays if ov.visible)
+        return win.items, layers, load_approval(win.db).get("ref", ""), self.kind, self.choice()
 
     def _preview(self) -> None:
-        from .report import Report, fill_preview
-
-        win = self.win
-        self._shown = (win.items, self._extras())
+        before, self._shown = self._shown, self._source()
+        module, choice = report_module(self.kind), self.choice()
+        bar = self.view.verticalScrollBar()
+        spot = bar.value() if before and before[3] == self.kind else 0
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            width = self.view.viewport().width() - 40
-            fill_preview(self.view.document(), Report.of(win, full=False), width)
+            with speaking(choice.lang):
+                width = self.view.viewport().width() - 40
+                module.fill_preview(self.view.document(), module.chosen(self.win, choice), width)
         finally:
             QApplication.restoreOverrideCursor()
+        bar.setValue(spot)  # a tick at the side does not lose the place in the text
+
+    # ------------------------------------------------------------ rebuilt window (theme, text size, language)
+    def draft(self) -> dict | None:
+        choice = self.choice()
+        state = {"kind": self.kind, "choice": choice}
+        return None if state == {"kind": KINDS[0], "choice": Choice(language(), decimals=choice.decimals)} else state
+
+    def set_draft(self, draft: dict) -> None:
+        choice = draft["choice"]
+        self.kinds.setCurrentIndex(KINDS.index(draft["kind"]))
+        self.versions.setCurrentIndex(int(choice.full))
+        self.languages.setCurrentIndex(list(LANGUAGES).index(choice.lang))
+        for name, box in self.boxes.items():
+            box.setChecked(choice.shows(name))
+        self.place.setCurrentIndex(self.place.findData(choice.decimals if choice.shows("location") else "hidden"))
+        self.part.set_selection(choice.selection)
+        self._changed()

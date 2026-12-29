@@ -269,6 +269,13 @@ QStatusBar QLabel {{ color: {text2}; }}
 #MiniMap:hover, #MiniMap:focus {{ border-color: {primary}; }}
 #qt_toolbar_ext_button {{ image: url("{assets}/chevron_down.png"); background: {surface2}; border: 1px solid {line};
                           border-radius: 6px; padding: 2px; }}
+#MultiChoice {{ text-align: left; padding: 5px 8px; font-weight: 400; }}
+#MultiChoice[chosen="true"] {{ border-color: {primary}; color: {primary}; font-weight: 600; }}
+#MenuButton::menu-indicator {{ image: url("{assets}/chevron_down.png"); width: 12px; height: 12px;
+                               subcontrol-origin: padding; subcontrol-position: center right; right: 8px; }}
+#MultiChoice:disabled {{ color: {text2}; background: {surface2}; }}
+#ChoiceList {{ background: {surface}; border: 1px solid {line}; }}
+#ChoiceList QListWidget {{ border: none; }}
 #Segments {{ background: {surface}; border: 1px solid {line}; border-radius: 8px; }}
 #Segment {{ background: transparent; color: {text2}; border: 1px solid transparent; border-radius: 6px;
             padding: 3px 10px; }}

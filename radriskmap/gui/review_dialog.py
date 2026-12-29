@@ -128,15 +128,23 @@ def t(key: str, **kw) -> str:
     return v.format(**kw) if kw else v
 
 
-def register_now(window, today: date | None = None, plan=None, acts=None) -> dict:
-    """The figures of the register and of its follow-up today (review and national report)."""
+def register_now(window, today: date | None = None, plan=None, acts=None, items=None) -> dict:
+    """The figures of the register and of its follow-up today (review and national report); ``items``:
+    only for this part of the register."""
     from .actions_dialogs import is_overdue
     from .plan_dialog import current_plan
     from .settings_dialog import load_approval
     today = today or date.today()
-    db, items = window.db, window.items
+    db = window.db
     plan = current_plan(window, today) if plan is None else plan
     acts = db.actions() if acts is None else acts
+    incidents = db.incidents(open_only=True)
+    if items is None:
+        items = window.items
+    else:
+        ids = {f.id for f, _ in items}
+        plan = [p for p in plan if p.facility_id in ids]
+        acts, incidents = ([row for row in rows if row["facility_id"] in ids] for rows in (acts, incidents))
     ranked = [(f, r) for f, r in items if is_ranked(f)]
     appr = load_approval(db)
     return {
@@ -144,7 +152,7 @@ def register_now(window, today: date | None = None, plan=None, acts=None) -> dic
         "unranked": len(items) - len(ranked),
         "levels": {lv: sum(r.level == lv for _, r in ranked) for lv in LEVELS},
         "due_now": sum(p.due <= today for p in plan), "never": sum(p.last is None for p in plan),
-        "incidents_open": len(db.incidents(open_only=True)),
+        "incidents_open": len(incidents),
         "actions_pending": sum(a["status"] in PENDING_ACTION for a in acts),
         "actions_overdue": sum(is_overdue(a, today) for a in acts),
         "actions_waiting": sum(a["status"] == "done" for a in acts),

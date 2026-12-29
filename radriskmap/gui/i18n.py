@@ -7,6 +7,8 @@ keys fall back to the key itself.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 LANGUAGES = {"ar": "العربية", "en": "English"}
 DEFAULT_LANGUAGE = "ar"
@@ -26,6 +28,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "export_exact": "Exact coordinates",
         "export_coordinates": "Coordinates:",
         "export_failed": "The export could not be written: {err}",
+        "report_making": "Preparing the report…",
         "export_writing": "Writing the file… the old one stays as it is until the new one is complete.",
         "export_cancelled": "Cancelled: no file was written.",
         "report_guard_title": "Save the national report",
@@ -173,7 +176,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "feedback_button": "✉ Note / suggestion",
         "feedback_tip": "Send a note or suggestion about the program (F8)",
         "rail_toggle_tip": "Fold / unfold the side bar",
-        "act_report_page": "Report: preview, PDF and data export",
+        "act_report_page": "Reports: preview, PDF, printing and data export",
         "due_rings": "Inspection plan (rings on the map): {n}", "due_clear": "Remove the Rings",
         "filter_shown": "The list and the map show {n} of {m}.", "filter_clear": "Show All",
         "why_read_only": "The database is open read-only now.",
@@ -184,7 +187,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "why_close_incident": "Only an administrator can close an incident.",
         "why_row": "Select a row in the list first.", "why_empty": "The list is empty.",
         "nav_home": "Home", "nav_map": "Map", "nav_farmer": "Farmer", "nav_actions": "Actions",
-        "nav_plan": "Plan", "nav_emergency": "Incidents", "nav_review": "Review", "nav_report": "Report",
+        "nav_plan": "Plan", "nav_emergency": "Incidents", "nav_review": "Review", "nav_report": "Reports",
         "nav_rais": "RAIS+",
         "nav_admin": "Admin", "nav_help": "Help",
         "nav_home_tip": "Dashboard: figures and what needs follow-up",
@@ -697,6 +700,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "audit_export_kml": "KML export",
         "audit_export_xlsx": "Excel export",
         "audit_report_pdf": "PDF report",
+        "audit_report_print": "Report printed",
         "audit_audit_export": "Audit log exported",
         "audit_password_change": "Password changed",
         "audit_user_add": "User added",
@@ -832,6 +836,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "export_exact": "الإحداثيات الدقيقة",
         "export_coordinates": "الإحداثيات:",
         "export_failed": "تعذرت كتابة ملف التصدير: {err}",
+        "report_making": "جارٍ إعداد التقرير…",
         "export_writing": "جارٍ كتابة الملف… يبقى الملف القديم كما هو حتى يكتمل الجديد.",
         "export_cancelled": "أُلغي الحفظ، ولم يُكتب أي ملف.",
         "report_guard_title": "حفظ التقرير الوطني",
@@ -978,7 +983,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "feedback_button": "✉ ملاحظة / اقتراح",
         "feedback_tip": "أرسل ملاحظة أو اقتراحاً عن البرنامج (F8)",
         "rail_toggle_tip": "طيّ الشريط الجانبي / إظهاره",
-        "act_report_page": "التقرير: معاينة وحفظ PDF وتصدير البيانات",
+        "act_report_page": "التقارير: معاينة وحفظ PDF وطباعة وتصدير البيانات",
         "due_rings": "خطة التفتيش (دوائر على الخريطة): {n}", "due_clear": "إزالة الدوائر",
         "filter_shown": "تعرض القائمة والخريطة {n} من أصل {m}.", "filter_clear": "عرض الكل",
         "why_read_only": "قاعدة البيانات مفتوحة للعرض فقط الآن.",
@@ -989,7 +994,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "why_close_incident": "إغلاق الحادثة للمدير فقط.",
         "why_row": "اختر سطراً من القائمة أولاً.", "why_empty": "القائمة فارغة.",
         "nav_home": "الرئيسية", "nav_map": "الخريطة", "nav_farmer": "المنحنى", "nav_actions": "الإجراءات",
-        "nav_plan": "خطة التفتيش", "nav_emergency": "الطوارئ", "nav_review": "المراجعة", "nav_report": "التقرير",
+        "nav_plan": "خطة التفتيش", "nav_emergency": "الطوارئ", "nav_review": "المراجعة", "nav_report": "التقارير",
         "nav_rais": "RAIS+\u200e",
         "nav_admin": "الإدارة", "nav_help": "المساعدة",
         "nav_home_tip": "لوحة المتابعة: الأرقام وما يحتاج متابعة",
@@ -1502,6 +1507,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "audit_export_kml": "تصدير KML",
         "audit_export_xlsx": "تصدير Excel",
         "audit_report_pdf": "تقرير PDF",
+        "audit_report_print": "طباعة تقرير",
         "audit_audit_export": "تصدير سجل التدقيق",
         "audit_password_change": "تغيير كلمة المرور",
         "audit_user_add": "إضافة مستخدم",
@@ -1657,6 +1663,17 @@ def set_language(lang: str) -> None:
 
 def language() -> str:
     return _lang
+
+
+@contextmanager
+def speaking(lang: str) -> Iterator[None]:
+    """Everything written inside is in ``lang``: a report in another language than the program's."""
+    old = _lang
+    set_language(lang)
+    try:
+        yield
+    finally:
+        set_language(old)
 
 
 def is_rtl() -> bool:

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
+from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from .. import backup, secure
+from ..core.months import month_figures
 from .auth_dialogs import (
     AuditDialog,
     ChangePasswordDialog,
@@ -27,6 +31,7 @@ class SessionCommands:
 
     def set_session(self, session: Session) -> None:
         if self.session and self.session is not session:
+            self._keep_month(save=False)  # the entry below writes the file
             self.session.db.log("logout")
             if not self._allow_leave():
                 session.close()
@@ -54,6 +59,14 @@ class SessionCommands:
         self.refresh()
         self._auto_backup()
         self.idle.restart()
+
+    def _keep_month(self, save: bool = True) -> None:
+        """The figures of this month, for the comparison in later reports: taken when a session starts,
+        every hour and when it ends, so the last ones of a month stay."""
+        if self.session.read_only:
+            return
+        weights = json.dumps(asdict(self.cfg), sort_keys=True)
+        self.db.keep_month(f"{date.today():%Y-%m}", month_figures(self.items), weights, save)
 
     def can(self, permission: str) -> bool:
         return self.session is not None and self.session.can(permission)
@@ -260,6 +273,7 @@ class SessionCommands:
             return
         self.idle.stop()
         self._closing_for = "logout"
+        self._keep_month(save=False)
         self.session.db.log("logout")
         if not self._allow_leave():
             self._closing_for = None
@@ -309,9 +323,10 @@ class SessionCommands:
             self.logoutRequested.emit()
 
     def _auto_backup(self) -> None:
-        """Scheduled backup, checked at log-in and then every hour."""
+        """The figures of the month and the scheduled backup, at log-in and then every hour."""
         if self._closing_for is not None or not self.session or self.session.read_only:
             return
+        self._keep_month()
         if os.environ.get("RADRISKMAP_NO_AUTOBACKUP"):
             return  # the variable is set by test and screenshot scripts
         pol = load_policy(self.session.db)
@@ -338,6 +353,7 @@ class SessionCommands:
         if self._closing_for != "logout":
             self.idle.stop()
         if self.session and self._closing_for is None:
+            self._keep_month(save=False)  # the entry below writes the file
             self.session.db.log("logout")
             if not self._allow_leave():
                 self.idle.restart()
