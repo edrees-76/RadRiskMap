@@ -30,15 +30,16 @@ from .report_choice import t as box_name
 from .report_filter import PartFields
 from .widgets import allow
 
-KINDS = ("national", "inventory")  # in the order of the bar
+KINDS = ("national", "inventory", "facility")  # in the order of the bar
 SOON = 250  # ms after a choice: a few ticks in a row are drawn once
 
 _T = {
     "en": {
         "kind": "Kind of report",
-        "national": "National report", "inventory": "Source inventory",
+        "national": "National report", "inventory": "Source inventory", "facility": "Facility file",
         "national_tip": "Risk assessment of the register: the summary for the leadership or the full report",
         "inventory_tip": "All sources with their activity today, by city and facility, and the totals",
+        "facility_tip": "Everything recorded about a facility; a PDF of its own for every facility",
         "preview_name": "Report preview",
         "version": "Content", "short": "Summary", "full": "Full",
         "part": "Part of the register", "reset": "Whole register",
@@ -48,6 +49,7 @@ _T = {
         "place": "Location", "exact": "Exact", "rounded": "Rounded to 0.01°", "hidden": "Not shown (city only)",
         "language": "Language of the report",
         "save": "Save PDF...", "print": "Print...",
+        "one_only": "Choose one facility to print its file. For several, save the PDF files.",
         "other": "Other printouts", "other_tip": "Opens the page that prints it",
         "plan": "Inspection plan", "actions": "List of corrective actions", "review": "Minutes of the quarterly review",
         "incident": "Incident sheet", "card": "Facility card",
@@ -56,9 +58,10 @@ _T = {
     },
     "ar": {
         "kind": "نوع التقرير",
-        "national": "التقرير الوطني", "inventory": "جرد المصادر",
+        "national": "التقرير الوطني", "inventory": "جرد المصادر", "facility": "ملف المنشأة",
         "national_tip": "تقييم مخاطر السجل: ملخص للقيادة أو التقرير الكامل",
         "inventory_tip": "كل المصادر ونشاطها اليوم حسب المدينة والمنشأة، مع المجاميع",
+        "facility_tip": "كل ما هو مسجّل عن المنشأة، ولكل منشأة ملف PDF مستقل",
         "preview_name": "معاينة التقرير",
         "version": "المحتوى", "short": "ملخص للقيادة", "full": "كامل",
         "part": "أي جزء من السجل؟", "reset": "السجل كله",
@@ -67,6 +70,7 @@ _T = {
         "place": "الموقع", "exact": "دقيق", "rounded": "مقرّب إلى 0.01°", "hidden": "مخفي (المدينة فقط)",
         "language": "لغة التقرير",
         "save": "حفظ PDF...", "print": "طباعة...",
+        "one_only": "اختر منشأة واحدة لطباعة ملفها. ولعدة منشآت احفظ ملفات PDF.",
         "other": "مطبوعات أخرى", "other_tip": "يفتح الصفحة التي تطبعه",
         "plan": "خطة التفتيش", "actions": "قائمة الإجراءات", "review": "محضر المراجعة الربعية",
         "incident": "ورقة الحادث", "card": "بطاقة المنشأة",
@@ -87,10 +91,15 @@ def kind_name(kind: str) -> str:
 
 def report_module(kind: str) -> ModuleType:
     """Every report is a module with ``boxes``, ``DECIMALS``, ``chosen``, ``documents``, ``save_pdf``
-    and ``fill_preview``; loaded when it is first needed."""
-    from . import inventory_report, report
+    and ``fill_preview``; loaded when it is first needed.  One with ``ONE_EACH`` makes a PDF for every
+    facility, with ``save_one``."""
+    from . import facility_report, inventory_report, report
 
-    return {"national": report, "inventory": inventory_report}[kind]
+    return {"national": report, "inventory": inventory_report, "facility": facility_report}[kind]
+
+
+def one_each(kind: str) -> bool:
+    return getattr(report_module(kind), "ONE_EACH", False)
 
 
 class ReportPage(Page):
@@ -291,13 +300,14 @@ class ReportPage(Page):
         found = len(selection.of(items))
         self.count.setText(t("none") if items and not found else
                            t("count", n=counted(found, "facility"), all=f"{len(items):,}"))
+        why = self.win.why_not("export")  # what leaves the program needs the same permission
+        each = one_each(self.kind)
+        allow(self.b_save, why or (t("none") if each and not found else ""))
+        allow(self.b_print, why or (t("one_only") if each and found != 1 else ""))
 
     # ------------------------------------------------------------ the preview
     def refresh(self) -> None:
-        why = self.win.why_not("export")  # what leaves the program needs the same permission
-        for b in (self.b_save, self.b_print):
-            allow(b, why)
-        allow(self.b_export, why, t("data_tip"))
+        allow(self.b_export, self.win.why_not("export"), t("data_tip"))
         self._follow()
         now = self._source()
         if self._shown is None or self._shown[0] is not now[0] or self._shown[1:] != now[1:]:

@@ -199,7 +199,7 @@ def _report(d: dict) -> list[str]:
         kind_name(d["report"]),
         {"summary": tr("report_short"), "full": tr("report_full")}.get(d.get("part"), ""),
         LANGUAGES.get(d["language"], ""),
-        counted(d["facilities"], "facility"),
+        isolated(d["facility"]) if "facility" in d else counted(d["facilities"], "facility"),
         part_text(chosen) if chosen.used else "",
         _coordinates(d) if d.get("coordinates") in ("exact", "rounded") else "",
         t("left_out", what=hidden_names(d["hidden"])) if d["hidden"] else "",

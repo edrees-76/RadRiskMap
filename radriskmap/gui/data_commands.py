@@ -16,6 +16,8 @@ from .progress import Cancelled, Step, progress
 from .reasons import reason
 from .report_choice import Choice
 
+MANY = 20  # files: more than that are written only after a question
+
 
 def _in_language(step: Step) -> Step:
     """The progress bar lets the window live on: that happens in the language of the program, not in
@@ -27,6 +29,26 @@ def _in_language(step: Step) -> Step:
             step(done, of)
 
     return own
+
+
+def file_stem(name: str) -> str:
+    """The name of a facility as the name of a file."""
+    return "".join(c if c.isalnum() or c in "-_ " else "_" for c in name).strip()[:80].strip() or "facility"
+
+
+def file_names(names: list[str], lang: str) -> list[str]:
+    """A file name for each, all different: Windows does not tell "A" from "a"."""
+    out: list[str] = []
+    used: set[str] = set()
+    for name in names:
+        stem = file_stem(name)
+        n, own = 1, stem
+        while own.casefold() in used:
+            n += 1
+            own = f"{stem} ({n})"
+        used.add(own.casefold())
+        out.append(f"{own}_{lang}.pdf")
+    return out
 
 
 class DataCommands:
@@ -133,9 +155,17 @@ class DataCommands:
         """A report as it was put together on the reports page, as PDF."""
         if not self.can("export"):
             return
-        from .report_page import kind_name, report_module
+        from .report_page import kind_name, one_each, report_module
 
         title, module, made = kind_name(kind), report_module(kind), []
+        name = f"radriskmap_{self._report_name(kind, choice)}_{choice.lang}.pdf"
+        if one_each(kind):
+            with speaking(choice.lang):
+                rep = module.chosen(self, choice)
+            if len(rep.items) != 1:
+                self._save_each(title, kind, choice, rep)
+                return
+            name = f"{file_stem(rep.items[0][0].name)}_{choice.lang}.pdf"
 
         def write(path: Path, step: Step) -> None:
             step = _in_language(step)
@@ -143,11 +173,53 @@ class DataCommands:
                 made.append(module.chosen(self, choice))
                 module.save_pdf(path, made[0], step)
 
-        path = self._write(title, f"radriskmap_{self._report_name(kind, choice)}_{choice.lang}.pdf", "PDF (*.pdf)", write)
+        path = self._write(title, name, "PDF (*.pdf)", write)
         if path is None:
             return
-        self._log_report("report_pdf", path.name, kind, choice, len(made[0].items))
+        self._log_report("report_pdf", path.name, kind, choice, made[0].items)
         QMessageBox.information(self, title, tr("file_saved", path=shown_path(path)))
+
+    def _save_each(self, title: str, kind: str, choice: Choice, rep) -> None:
+        """A PDF for every facility, in a folder.  What was written before a stop stays there and is
+        in the audit log, too."""
+        from .report_page import report_module
+
+        def sure(text: str) -> bool:
+            yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+            return QMessageBox.question(self, title, text, yes | no, no) == yes
+
+        items = rep.items
+        if not items or (len(items) > MANY and not sure(tr("each_many", n=counted(len(items), "file")))):
+            return
+        chosen = QFileDialog.getExistingDirectory(self, tr("each_folder"), str(self.db.path.parent))
+        if not chosen:
+            return
+        folder, names = Path(chosen), file_names([f.name for f, _ in items], choice.lang)
+        there = sum((folder / name).exists() for name in names)
+        if there and not sure(tr("each_replace", n=counted(there, "file"))):
+            return
+        done, problem = 0, None
+        try:
+            with progress(self, title, tr("report_making")) as bar:
+                step = _in_language(bar)
+                for i, name in enumerate(names):
+                    with speaking(choice.lang):
+                        report_module(kind).save_one(folder / name, rep, i)
+                    done += 1
+                    step(done, len(names))
+        except Cancelled:
+            pass
+        except OSError as e:
+            problem = tr("export_failed", err=reason(e))
+        if done:
+            self._log_report("report_pdf", folder.name, kind, choice, items[:done])
+        n, where = counted(done, "file"), shown_path(folder)
+        if problem:
+            QMessageBox.critical(self, title, f"{problem}\n\n{tr('each_stopped', n=n, path=where)}" if done else problem)
+        elif done < len(items):
+            QMessageBox.information(self, title, tr("each_stopped", n=n, path=where) if done else tr("export_cancelled"))
+        else:
+            QMessageBox.information(self, title, tr("each_saved", n=n, path=where))
 
     def print_chosen_report(self, kind: str, choice: Choice) -> None:
         if not self.can("export"):
@@ -167,22 +239,24 @@ class DataCommands:
             return
         printer = paper.preview(self, title, heading, docs, marking=marking, lang=choice.lang)
         if printer:
-            self._log_report("report_print", printer, kind, choice, len(rep.items))
+            self._log_report("report_print", printer, kind, choice, rep.items)
 
     @staticmethod
     def _report_name(kind: str, choice: Choice) -> str:
         return kind if kind != "national" else "report" if choice.full else "summary"
 
-    def _log_report(self, action: str, target: str, kind: str, choice: Choice, facilities: int) -> None:
-        from .report_page import report_module
+    def _log_report(self, action: str, target: str, kind: str, choice: Choice, items: list) -> None:
+        from .report_page import one_each, report_module
 
         details = {
             "report": kind,
             "language": choice.lang,
-            "facilities": facilities,
+            "facilities": len(items),
             "selection": {k: sorted(getattr(choice.selection, k)) for k in choice.selection.used},
             "hidden": sorted(choice.hidden),
         }
+        if one_each(kind) and len(items) == 1:
+            details["facility"] = items[0][0].name
         if kind == "national":
             details["part"] = "full" if choice.full else "summary"
         if "location" in report_module(kind).boxes(choice.full):

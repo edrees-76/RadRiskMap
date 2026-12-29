@@ -181,9 +181,16 @@ def _level_range(i: int, th: tuple[int, int, int]) -> str:
 
 # ------------------------------------------------------------------ "why this level?"
 def breakdown_html(fac: Facility, cfg: RiskConfig, on: date | None = None, tips: bool = True) -> str:
+    return _wrap(breakdown_body(fac, cfg, on, tips))
+
+
+def breakdown_body(
+    fac: Facility, cfg: RiskConfig, on: date | None = None, tips: bool = True, table: str = TABLE
+) -> str:
+    """How the risk was calculated, as a part of a longer document."""
     b = explain(fac, cfg, on)
     if not fac.sources:
-        return _wrap(f"<p>{t('w_none')}</p>")
+        return f"<p>{t('w_none')}</p>"
     head = (t("m_item"), t("m_points"))
     c_rows = [(t("m_catp", v=b.category), str(b.category_points)),
               (t("m_setting", v=enum(b.setting)), _signed(b.setting_points)),
@@ -198,8 +205,8 @@ def breakdown_html(fac: Facility, cfg: RiskConfig, on: date | None = None, tips:
     badge = gauge_html(b.level)
     out = (f"<h3>{t('w_title', level=level(b.level))}</h3>"
            f"<p><b>{t('m_s1')}</b></p><p>{t('w_ad', ad=fmt_ad(b.ad), cat=b.category)}</p>"
-           f"<p><b>{t('m_s2')}</b></p>{_rows(head, c_rows)}<p>{t('w_kept', v=b.consequence)}</p>"
-           f"<p><b>{t('m_s3')}</b></p>{_rows(head, l_rows)}<p>{t('w_kept', v=b.likelihood)}</p>"
+           f"<p><b>{t('m_s2')}</b></p>{_rows(head, c_rows, table)}<p>{t('w_kept', v=b.consequence)}</p>"
+           f"<p><b>{t('m_s3')}</b></p>{_rows(head, l_rows, table)}<p>{t('w_kept', v=b.likelihood)}</p>"
            f"<p><b>{t('m_s4')}</b></p>"
            f"<p>{t('w_result', c=b.consequence, l=b.likelihood, s=b.score, level=badge, range=_level_range(i, b.thresholds))}</p>")
     if tips:
@@ -214,7 +221,7 @@ def breakdown_html(fac: Facility, cfg: RiskConfig, on: date | None = None, tips:
             if r.score < b.score:
                 lines.append(t("w_disused", s=b.score, n=r.score, level=level(r.level)))
         out += f"<p><b>{t('w_lower')}</b><br>" + ("<br>".join(lines) or t("w_nothing")) + "</p>"
-    return _wrap(out)
+    return out
 
 
 # ------------------------------------------------------------------ methodology

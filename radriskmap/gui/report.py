@@ -17,7 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QTextDocument
 
-from ..core.model import Facility, held, is_ranked
+from ..core.model import Facility, Source, held, is_ranked
 from ..core.nuclides import get_nuclide
 from ..core.risk import (
     CORDONS,
@@ -362,26 +362,34 @@ def _facility(rep: Report, number: int, f: Facility, r: FacilityRisk) -> str:
            f"&nbsp;</span></h3><p style='font-size:8pt'>{escape(place)}<br>{escape(score)}</p>"]
     sources = f.sources if show("incidents") else held(f.sources)
     if sources:
-        rows = []
-        last = None if show("serials") else -1  # the serial number is the last column
-        for s in sources:
-            ad = source_ad(s)
-            rows.append(_row(*(
-                _cell(s.nuclide), _cell(f"⁦{s.activity:g} {s.unit}⁩"), _cell(s.ref_date.isoformat()),
-                _cell(f"{source_activity_tbq(s):.4g}"), _cell(f"{get_nuclide(s.nuclide).d_value_tbq:g}"),
-                _cell(fmt_ad(ad)), _cell(category_for(ad)), _cell(escape(enum(s.form))),
-                _cell(tr("yes") if s.mobile else tr("no")), _cell(escape(enum(s.status))),
-                _cell(escape(s.serial or "—")))[:last]))
-        out.append(paper.grid([escape(tr(k)) for k in SOURCE_COLUMNS[:last]], rows, fine=True))
-    if not show("location"):  # who and what lies around it would give the place away
-        return "".join(out)
+        out.append(sources_table(sources, show("serials")))
+    if show("location"):  # who and what lies around it would give the place away
+        out.append(surroundings(f))
+    return "".join(out)
+
+
+def sources_table(sources: list[Source], serials: bool) -> str:
+    rows = []
+    last = None if serials else -1  # the serial number is the last column
+    for s in sources:
+        ad = source_ad(s)
+        rows.append(_row(*(
+            _cell(s.nuclide), _cell(f"\u2066{s.activity:g} {s.unit}\u2069"), _cell(s.ref_date.isoformat()),
+            _cell(f"{source_activity_tbq(s):.4g}"), _cell(f"{get_nuclide(s.nuclide).d_value_tbq:g}"),
+            _cell(fmt_ad(ad)), _cell(category_for(ad)), _cell(escape(enum(s.form))),
+            _cell(tr("yes") if s.mobile else tr("no")), _cell(escape(enum(s.status))),
+            _cell(escape(s.serial or "—")))[:last]))
+    return paper.grid([escape(tr(k)) for k in SOURCE_COLUMNS[:last]], rows, fine=True)
+
+
+def surroundings(f: Facility) -> str:
+    """The people, the sensitive sites and the nearest responders around a facility."""
     people = " · ".join(f"{escape(pop_label(m))}: {escape(fmt_pop(population_within(f.lat, f.lon, m)))}"
                         for m in POP_RADII)
     sites, near = sites_summary(f.lat, f.lon)
-    out.append(f"<p class='small'>{escape(tr('rep_pop'))} {people}<br>"
-               f"{escape(tr('rep_sites'))} {escape(' · '.join(sites))}<br>"
-               f"{escape(tr('rep_responders'))} {escape(' · '.join(near))}</p>")
-    return "".join(out)
+    return (f"<p class='small'>{escape(tr('rep_pop'))} {people}<br>"
+            f"{escape(tr('rep_sites'))} {escape(' · '.join(sites))}<br>"
+            f"{escape(tr('rep_responders'))} {escape(' · '.join(near))}</p>")
 
 
 def _layers(rep: Report) -> str:
@@ -399,16 +407,17 @@ def _layers(rep: Report) -> str:
     return "".join(out)
 
 
-def _approval(rep: Report) -> str:
-    a = rep.approval
+def approval_line(a: dict, person: bool = True) -> str:
+    """Whether the weights of the calculation are approved, and by whom."""
     if a.get("ref"):
-        return f"<p><b>{escape(tr('rep_approved', ref=a['ref'], date=a.get('date', ''), by=a.get('by', '')))}</b></p>"
+        text = tr("rep_approved", ref=a["ref"], date=a.get("date", ""), by=a.get("by", "") if person else "\0")
+        return f"<p><b>{escape(text.replace(' — \0', ''))}</b></p>"
     return f"<p class='mark'>{escape(tr('rep_not_approved'))}</p>"
 
 
 def _method(rep: Report) -> str:
     cordons = " · ".join(escape(tr(f"cordon_{k}")) for k in CORDONS)
-    return (f"{_approval(rep)}{method_steps(rep.cfg, paper.GRID)}<p>{escape(tr('rep_cordons'))} {cordons}</p>"
+    return (f"{approval_line(rep.approval)}{method_steps(rep.cfg, paper.GRID)}<p>{escape(tr('rep_cordons'))} {cordons}</p>"
             f"<p class='small'>{escape(tr('rep_disclaimer'))} {escape(tr('sites_osm_note'))}</p>")
 
 
@@ -442,7 +451,7 @@ def parts(rep: Report, step: Step | None = None) -> list[str]:
 
 def _notes(rep: Report) -> str:
     """The last section of the summary."""
-    return (f"<h2>5. {t('notes')}</h2>{_approval(rep)}<p>{t('nothing_secret')}</p>{left_out(rep.choice)}"
+    return (f"<h2>5. {t('notes')}</h2>{approval_line(rep.approval)}<p>{t('nothing_secret')}</p>{left_out(rep.choice)}"
             f"<p class='small'>{escape(tr('rep_disclaimer'))}</p>")
 
 

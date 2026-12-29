@@ -61,10 +61,12 @@ Documents = QTextDocument | Sequence[QTextDocument]
 
 
 # ------------------------------------------------------------------ making a document
-def head(window) -> str:
-    """The first line of a document: who printed it, when and from which database."""
+def head(window, person: bool = True) -> str:
+    """The first line of a document: who printed it (unless no ``person`` is to be named), when and
+    from which database."""
     user = window.session.user
-    by = tr("print_by", name=escape(user.display or user.username), when=f"{datetime.now():%Y-%m-%d %H:%M}")
+    when = f"{datetime.now():%Y-%m-%d %H:%M}"
+    by = tr("print_by", name=escape(user.display or user.username), when=when) if person else tr("print_on", when=when)
     return f"<p class='small'>{by} · {escape(window.db.path.name)} · RadRiskMap {__version__}</p><hr>"
 
 
