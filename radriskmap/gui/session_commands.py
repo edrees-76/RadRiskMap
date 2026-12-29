@@ -75,17 +75,14 @@ class SessionCommands:
         self.session, self.db = session, session.db
         if not session.read_only:
             session.db.on_change = self._guarded_save
-        path = session.path
         from .settings_dialog import load_config
 
         self.cfg = load_config(session.db, self.config_path())
-        self.settings.setValue("db/path", str(path))
-        self.count_label.setToolTip(tr("status_db", path=shown_path(path)))
+        self.show_place()
         u = session.user
         self.user_label.setText(tr("status_user", name=u.display, role=role_name(u.role)))
         if hasattr(self, "top_bar"):
             self.top_bar.set_user(f"{u.display} · {role_name(u.role)}")
-        self._update_title()
         self._apply_permissions()
         self.overlays = self.db.overlays()
         self.map.set_overlays(self.overlays)
@@ -93,6 +90,13 @@ class SessionCommands:
         self.refresh()
         self._auto_backup()
         self.idle.restart()
+
+    def show_place(self) -> None:
+        """The file of the session: for the next start, in the title and on the status line."""
+        path = self.session.path
+        self.settings.setValue("db/path", str(path))
+        self.count_label.setToolTip(tr("status_db", path=shown_path(path)))
+        self._update_title()
 
     def _keep_month(self, save: bool = True) -> None:
         """The figures of this month, for the comparison in later reports: taken when a session starts,

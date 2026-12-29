@@ -90,6 +90,7 @@ CAPTIONS = {
     "whatif": ("What-if analysis of one facility", "تحليل ماذا لو لمنشأة واحدة"),
     "whatif_ranking": ("Facilities ranked by the gain of each improvement", "ترتيب المنشآت حسب فائدة كل تحسين"),
     "settings_weights": ("Assessment weights and the committee approval", "أوزان التقييم واعتماد اللجنة"),
+    "settings_place": ("Settings: the place of the database", "الإعدادات: مكان قاعدة البيانات"),
     "settings_security": ("Security settings: automatic lock", "إعدادات الأمان: القفل التلقائي"),
     "settings_calls": ("Telephone numbers for the incident sheet (fictional numbers)",
                        "أرقام الاتصال التي تُطبع في ورقة الحادث (أرقام وهمية)"),

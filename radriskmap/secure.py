@@ -389,6 +389,10 @@ class SecureStore:
         except (OSError, ValueError, KeyError):
             return b"?"
 
+    def is_current(self) -> bool:
+        """The file on disk is there and is the version that this store read or last wrote."""
+        return bool(self._nonce) and self._disk_nonce() == self._nonce
+
     def _refuse_newer(self) -> None:
         if self._nonce:
             on_disk = self._disk_nonce()

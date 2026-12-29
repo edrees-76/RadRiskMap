@@ -27,6 +27,7 @@ from ..geo.population import population_within
 from . import facility_panel, risk_gauge, theme
 from .i18n import (POP_RADII, counted, enum, fmt_ad, fmt_pop, is_rtl, isolated, language, rtl_html, level, pop_label,
                    responders, sensitive_sites, set_language, tr)
+from .database_place import find_lost
 from .map_view import RiskMapView
 from .pages import Page
 from .shell import plain
@@ -992,9 +993,14 @@ def main(argv=None) -> int:
     pending = {"path": args[0] if args else None}
 
     def start_session() -> bool:
-        path = pending.pop("path", None) or Path(settings.value("db/path", str(default_db_path())))
+        given, saved = pending.pop("path", None), settings.value("db/path")
+        path = given or Path(str(saved or default_db_path()))
         if path.suffix == ".db" and not path.exists():
             path = default_db_path()  # an old plain database that is gone
+        elif saved and not given:
+            path = find_lost(path, default_db_path())
+            if path is None:
+                return False
         while True:
             session = open_session(path)
             if session:
