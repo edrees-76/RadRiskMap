@@ -42,3 +42,4 @@ build_exe/references/
 
 # emblem of the IAEA: third-party material, only in the builds (the program works without it)
 radriskmap/gui/assets/iaea_emblem.png
+installer/images/rais_*.bmp

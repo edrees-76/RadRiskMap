@@ -1,5 +1,22 @@
-RadRiskMap 0.7.1 - Release Notes
+RadRiskMap 0.7.2 - Release Notes
 ================================
+
+New in 0.7.2
+------------
+- This version corrects a fault that could mix the records of two facilities. Install it on every computer
+  that shares a database. From 0.6.0 or 0.7 the database does not change its version. From 0.5.2 or
+  earlier read the first points under 0.6.0 below, too.
+- Before you install: make a backup (Administration > Backups).
+- When the last facility was deleted, the next new one took over its inspections, actions and history. This
+  cannot happen any more. Records that were mixed before are not separated: if you deleted a facility and
+  then added another, check the inspections of the new one.
+- Passwords such as libya2026 or Admin@1234 and passwords of only digits are refused. A new answer to the
+  recovery question needs 12 characters. Your present password and answer keep working.
+- An exported file replaces the old one only when it is complete. A restored backup is checked first.
+- A database that is open on another computer is not taken for abandoned when the clocks differ.
+- Import from Excel: facilities with one name and place but different RAIS+ numbers stay separate.
+- The installer shows that the program supports RAIS, and explains it on a page of its own.
+- No change to the risk calculation.
 
 New in 0.7.1
 ------------

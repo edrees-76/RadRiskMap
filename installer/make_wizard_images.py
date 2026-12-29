@@ -5,6 +5,9 @@ python installer/make_wizard_images.py      (run from the project root)
 Output (24-bit BMP, one file per DPI step; Inno Setup picks the best match):
   installer/images/wizard_<w>x<h>.bmp         WizardImageFile   (Welcome / Finished pages)
   installer/images/wizard_small_<w>x<h>.bmp   WizardSmallImageFile (top-right of inner pages)
+  installer/images/rais_<w>.bmp               the sign of RAIS (Welcome page and the page about RAIS+)
+
+The sign of RAIS holds the emblem of the IAEA, third-party material: its pictures are not in the repository.
 """
 from __future__ import annotations
 
@@ -16,16 +19,19 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "radriskmap" / "gui" / "assets"
 OUT = ROOT / "installer" / "images"
 FONTS = Path("C:/Windows/Fonts")
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 
 # sizes recommended by the Inno Setup 6 help for 100/125/150/175/200/225/250 % DPI
 LARGE = [(164, 314), (192, 386), (246, 459), (273, 556), (328, 604), (355, 700), (410, 797)]
 SMALL = [(55, 55), (64, 68), (83, 80), (92, 97), (110, 106), (119, 123), (138, 140)]
 
+RAIS = [240, 280, 320, 360, 400, 460, 520, 600, 680, 760]  # widths; the installer takes the one that fits
+
 NAVY = (11, 61, 99)
 SLATE = (84, 104, 128)
 ORANGE = (242, 140, 40)
 CYAN = (58, 166, 85)
+RAIS_BLUE = (52, 107, 203)   # of the title in RAIS, as in radriskmap/gui/rais_badge.py
 TOP = (232, 242, 236)        # gradient: light cyan at the top -> white at the bottom
 SS = 3                       # supersampling factor
 
@@ -101,6 +107,31 @@ def small(w: int, h: int, icon: Image.Image) -> Image.Image:
     return img.resize((w, h), Image.LANCZOS)
 
 
+def rais_sign(w: int) -> Image.Image:
+    """The sign of the program (radriskmap/gui/rais_badge.py): emblem, "RAIS" and its full name on a white card."""
+    k = 4
+    W = w * k
+    H = round(W * 84 / 508)
+    img = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([k // 2, k // 2, W - k, H - k], radius=round(H * 0.13), outline=(200, 210, 222), width=k)
+    x = H * 0.2
+    emblem = ASSETS / "iaea_emblem.png"
+    if emblem.exists():  # a copy of the source code does not have it: the names stand alone
+        im = Image.open(emblem).convert("RGBA")
+        tall = round(H * 0.8)
+        im = im.resize((round(im.width * tall / im.height), tall), Image.LANCZOS)
+        img.paste(im, (round(x), round(H * 0.1)), im)
+        x += im.width + H * 0.2
+        d.line([(x, H * 0.16), (x, H * 0.84)], fill=(200, 210, 222), width=k)
+        x += H * 0.2
+    d.text((x, H * 0.55), "RAIS", font=font("segoeuib.ttf", H * 0.44), fill=RAIS_BLUE, anchor="ls")
+    full = "Regulatory Authority Information System"
+    f = fit_font(d, full, "segoeui.ttf", H * 0.25, W - x - H * 0.2)
+    d.text((x, H * 0.82), full, font=f, fill=RAIS_BLUE, anchor="ls")
+    return img.resize((w, round(H / k)), Image.LANCZOS)
+
+
 def main() -> list[Path]:
     OUT.mkdir(parents=True, exist_ok=True)
     icon = Image.open(ASSETS / "icon.png").convert("RGBA")
@@ -113,6 +144,10 @@ def main() -> list[Path]:
     for w, h in SMALL:
         p = OUT / f"wizard_small_{w}x{h}.bmp"
         small(w, h, icon).save(p)
+        written.append(p)
+    for w in RAIS:
+        p = OUT / f"rais_{w}.bmp"
+        rais_sign(w).save(p)
         written.append(p)
     return written
 

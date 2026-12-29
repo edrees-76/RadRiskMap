@@ -1,11 +1,11 @@
-﻿; RadRiskMap 0.7.1 - Windows installer (Inno Setup 6.6+)
+﻿; RadRiskMap 0.7.2 - Windows installer (Inno Setup 6.6+)
 ; Designer / publisher: Edrees F. Hery
 ;
 ; Build:  bash build_exe/build_installer.sh          (PyInstaller one-folder build + this script)
 ;         "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\RadRiskMap.iss
 ;                                                    (only the installer, from an existing build)
 ; Input:  build_exe\dist_onedir\RadRiskMap\  (RadRiskMap.exe + _internal\)  -> {app}
-; Output: installer\Output\RadRiskMap_Setup_0.7.1.exe
+; Output: installer\Output\RadRiskMap_Setup_0.7.2.exe
 ;
 ; IAEA references: build_installer.sh copies the six PDFs from a local folder into
 ; build_exe\references\ and passes /DWithReferences; they are never kept in the repository.
@@ -16,7 +16,7 @@
 ; This file is UTF-8 with BOM (Arabic custom messages).
 
 #define AppName      "RadRiskMap"
-#define AppVersion   "0.7.1"
+#define AppVersion   "0.7.2"
 #define AppPublisher "Edrees F. Hery"
 #define AppExe       "RadRiskMap.exe"
 #define ProgID       "RadRiskMap.Database"
@@ -25,6 +25,11 @@
 
 #if !FileExists(AddBackslash(SourcePath) + DistGui + "\" + AppExe)
   #error "Build missing - run: bash build_exe/build_installer.sh"
+#endif
+
+; the sign of RAIS (make_wizard_images.py); its pictures are not in the repository
+#if FileExists(AddBackslash(SourcePath) + "images\rais_240.bmp")
+  #define WithRaisSign
 #endif
 
 [Setup]
@@ -102,6 +107,11 @@ english.Licenses=Licenses
 english.ViewReleaseNotes=View release notes
 english.AppDescription=National radiological risk map (Libya)
 english.DataKept=Your encrypted databases and backups were NOT removed:%n%n  %1%n  and your backup folder.%n%nDelete them yourself only if you are sure they are no longer needed.
+english.RaisSupports=Supports
+english.RaisTitle=Working with RAIS+
+english.RaisSubTitle=RadRiskMap supports RAIS+, the register program of the IAEA.
+english.RaisText=RAIS+ is the program of the International Atomic Energy Agency (IAEA) in which a regulatory authority keeps its official register.%n%n•  Enter the data where you like: in RAIS+, in RadRiskMap, or in both. Then make the two registers equal from the RAIS+ page of the program.%n•  What moves between them: facilities, sealed sources, and the state and place of each source.%n•  The data moves in Excel files that you save and choose. RadRiskMap does not connect to RAIS+ and writes nothing into it, and your register does not change before you agree.%n•  RadRiskMap also works without RAIS+. This installer does not install RAIS+.%n•  The steps are in chapter 8 of the user manual.
+english.RaisNote=RadRiskMap is not a product of the IAEA, and the IAEA has not endorsed it. The name and the emblem only say which program is meant.
 
 arabic.TypeFull=تثبيت كامل
 arabic.TypeCompact=تثبيت محدود (البرنامج فقط)
@@ -121,6 +131,11 @@ arabic.Licenses=التراخيص
 arabic.ViewReleaseNotes=عرض ملاحظات الإصدار
 arabic.AppDescription=الخريطة الوطنية للمخاطر الإشعاعية — ليبيا
 arabic.DataKept=لم يتم حذف قواعد البيانات المشفّرة ولا النسخ الاحتياطية:%n%n  %1%n  ومجلد النسخ الاحتياطية.%n%nلا تحذفها إلا إذا كنت متأكداً من عدم الحاجة إليها.
+arabic.RaisSupports=يدعم منظومة
+arabic.RaisTitle=العمل مع منظومة RAIS+‎
+arabic.RaisSubTitle=يدعم RadRiskMap منظومة RAIS+‎، وهي برنامج السجل الرقابي من الوكالة الدولية للطاقة الذرية.
+arabic.RaisText=منظومة RAIS+‎ من الوكالة الدولية للطاقة الذرية، تحفظ فيها الجهة الرقابية سجلها الرسمي.%n%n•  أدخل البيانات حيث تريد: في RAIS+‎، أو في RadRiskMap، أو في البرنامجين معاً. ثم اجعل السجلين متطابقين من صفحة RAIS+‎ في البرنامج.%n•  ما ينتقل بينهما: المنشآت، والمصادر المختومة، وحالة كل مصدر ومكانه.%n•  تنتقل البيانات في ملفات Excel تحفظها أنت وتختارها. لا يتصل RadRiskMap بمنظومة RAIS+‎ ولا يكتب فيها شيئاً، ولا يتغيّر سجلك قبل أن توافق.%n•  يعمل RadRiskMap دون RAIS+‎ أيضاً. وهذا المثبّت لا يثبّت RAIS+‎.%n•  الخطوات في الفصل 8 من دليل المستخدم.
+arabic.RaisNote=ليس RadRiskMap من منتجات الوكالة، ولم تعتمده الوكالة. الاسم والشعار للدلالة على البرنامج المقصود فقط.
 
 [Types]
 Name: "full";    Description: "{cm:TypeFull}"
@@ -139,6 +154,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "assoc";       Description: "{cm:TaskAssoc}";         GroupDescription: "{cm:GroupAssoc}"
 
 [Files]
+#ifdef WithRaisSign
+; shown by the wizard itself; first, so that it is unpacked without delay
+Source: "images\rais_*.bmp"; Flags: dontcopy
+#endif
 ; one-folder PyInstaller build (the LGPL Qt libraries stay replaceable files in _internal)
 Source: "{#DistGui}\*"; DestDir: "{app}"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE_en.txt";       DestDir: "{app}"; Components: main; Flags: ignoreversion
@@ -197,6 +216,89 @@ Filename: "{app}\RELEASE_NOTES_ar.txt"; Description: "{cm:ViewReleaseNotes}"; Fl
 Filename: "{app}\RELEASE_NOTES_en.txt"; Description: "{cm:ViewReleaseNotes}"; Flags: postinstall shellexec skipifsilent nowait unchecked; Languages: english
 
 [Code]
+{ the largest picture of the sign that fits }
+function RaisWidth(const Room: Integer): Integer;
+var
+  Widths: array of Integer;
+  I: Integer;
+begin
+  Widths := [240, 280, 320, 360, 400, 460, 520, 600, 680, 760];
+  Result := Widths[0];
+  for I := 0 to GetArrayLength(Widths) - 1 do
+    if Widths[I] <= Room then
+      Result := Widths[I];
+end;
+
+{ "Supports" and under it the sign of RAIS, in the middle of the given place; at most Room wide;
+  returns the height }
+function AddRaisSign(const Page: TWinControl; const Left, Top, Width, Room: Integer): Integer;
+var
+  Words: TNewStaticText;
+#ifdef WithRaisSign
+  Sign: TBitmapImage;
+  FileName: String;
+#endif
+begin
+  Words := TNewStaticText.Create(WizardForm);
+  Words.Parent := Page;
+  Words.Caption := CustomMessage('RaisSupports');
+#ifndef WithRaisSign
+  Words.Caption := Words.Caption + ' RAIS';
+#endif
+  Words.Left := Left + (Width - Words.Width) div 2;
+  Words.Top := Top;
+  Result := Words.Height;
+#ifdef WithRaisSign
+  FileName := 'rais_' + IntToStr(RaisWidth(Room)) + '.bmp';
+  if not FileExists(ExpandConstant('{tmp}\') + FileName) then
+    ExtractTemporaryFile(FileName);
+  Sign := TBitmapImage.Create(WizardForm);
+  Sign.Parent := Page;
+  Sign.AutoSize := True;
+  Sign.Bitmap.LoadFromFile(ExpandConstant('{tmp}\') + FileName);
+  Sign.Left := Left + (Width - Sign.Width) div 2;
+  Sign.Top := Top + Words.Height + ScaleY(4);
+  Result := Result + ScaleY(4) + Sign.Height;
+#endif
+end;
+
+{ words over the whole width of the page about RAIS+; returns where the next ones start }
+function AddRaisText(const Page: TWizardPage; const Top: Integer; const Text: String; const Grey: Boolean): Integer;
+var
+  Words: TNewStaticText;
+begin
+  Words := TNewStaticText.Create(Page);
+  Words.Parent := Page.Surface;
+  Words.AutoSize := False;
+  Words.WordWrap := True;
+  Words.Left := 0;
+  Words.Top := Top;
+  Words.Width := Page.SurfaceWidth;
+  Words.Caption := Text;
+  if Grey then
+    Words.Font.Color := clGrayText;
+  Words.AdjustHeight;
+  Result := Top + Words.Height + ScaleY(10);
+end;
+
+procedure InitializeWizard;
+var
+  Page: TWizardPage;
+  Room, High, Next: Integer;
+begin
+  { Welcome: the sign at the bottom, under the text }
+  Room := ScaleY(86);
+  WizardForm.WelcomeLabel2.Height := WizardForm.WelcomePage.ClientHeight - WizardForm.WelcomeLabel2.Top - Room - ScaleY(8);
+  AddRaisSign(WizardForm.WelcomePage, WizardForm.WelcomeLabel2.Left,
+    WizardForm.WelcomePage.ClientHeight - Room, WizardForm.WelcomeLabel2.Width, WizardForm.WelcomeLabel2.Width);
+
+  { after the licence: what the support of RAIS+ means }
+  Page := CreateCustomPage(wpLicense, CustomMessage('RaisTitle'), CustomMessage('RaisSubTitle'));
+  High := AddRaisSign(Page.Surface, 0, 0, Page.SurfaceWidth, Page.SurfaceWidth * 3 div 4);
+  Next := AddRaisText(Page, High + ScaleY(10), CustomMessage('RaisText'), False);
+  AddRaisText(Page, Next, CustomMessage('RaisNote'), True);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
