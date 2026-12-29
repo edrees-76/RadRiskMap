@@ -64,3 +64,43 @@ def told(monkeypatch):
 def isolated_login_state(tmp_path, monkeypatch):
     from radriskmap import login_state
     monkeypatch.setattr(login_state, "state_root", lambda: tmp_path / "auth-state")
+
+
+class Boxes:
+    """Message boxes with their own buttons: what each said, and the button to press in the next ones."""
+
+    def __init__(self):
+        self.seen = []      # (text, [button texts])
+        self.answers = []   # button texts, in the order of the boxes
+
+    @property
+    def texts(self):
+        return [text for text, _ in self.seen]
+
+
+@pytest.fixture
+def boxes(monkeypatch):
+    """No box waits for a click: the test says beforehand which button is pressed in each."""
+    from PySide6.QtWidgets import QMessageBox
+    script = Boxes()
+
+    def run(box):
+        buttons = {b.text().replace("&", ""): b for b in box.buttons()}
+        script.seen.append((box.text(), list(buttons)))
+        assert script.answers, f"a box that the test does not expect: {box.text()}"
+        buttons[script.answers.pop(0).replace("&", "")].click()
+
+    monkeypatch.setattr(QMessageBox, "exec", run)
+    yield script
+    assert not script.answers, f"never asked: {script.answers}"
+
+
+@pytest.fixture
+def settings_file(tmp_path, monkeypatch):
+    """The log-in window remembers the user name here, not in the settings of the real user."""
+    from PySide6.QtCore import QSettings
+
+    from radriskmap.gui import auth_dialogs
+    path = str(tmp_path / "login.ini")
+    monkeypatch.setattr(auth_dialogs, "QSettings", lambda *a: QSettings(path, QSettings.IniFormat))
+    return path

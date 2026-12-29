@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFile
 from .. import export
 from ..core.model import PENDING_ACTION, Facility, held, is_ranked
 from ..core.risk import CORDONS, LEVEL_COLORS, FacilityRisk, assess, source_ad
-from .. import secure
 from ..db import Database
 from ..excel_io import APPROX_MARK
 from . import qt_ar
@@ -990,7 +989,7 @@ def main(argv=None) -> int:
 
     def start_session() -> bool:
         path = pending.pop("path", None) or Path(settings.value("db/path", str(default_db_path())))
-        if secure.kind(path) == "missing" and path.suffix == ".db":
+        if path.suffix == ".db" and not path.exists():
             path = default_db_path()  # an old plain database that is gone
         while True:
             session = open_session(path)

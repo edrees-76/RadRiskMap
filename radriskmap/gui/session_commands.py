@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QWidget
 from .. import backup, secure
 from ..core.months import month_figures
 from .auth_dialogs import (
@@ -23,6 +24,40 @@ from .idle_lock import UnlockDialog
 from .i18n import shown_path, tr
 from .reasons import reason
 from .shell import plain
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Also through another spelling, a mapped drive or a network name."""
+    try:
+        return a.samefile(b)
+    except OSError:  # one of them is gone
+        return False
+
+
+def _out_of_sight(w: QWidget) -> Callable[[], None]:
+    """Take an open window off the screen; the function returned brings it back.
+
+    A form that waits for its answer (exec) must not be hidden: Qt takes that for Cancel, and after
+    the unlock its OK would save nothing.  It becomes transparent, with a sheet over its contents."""
+    if not (isinstance(w, QDialog) and w.isModal()):
+        w.hide()
+        return w.show
+    opacity = w.windowOpacity()
+    sheet = QWidget(w)
+    sheet.setAutoFillBackground(True)
+    sheet.resize(w.size())
+    sheet.show()
+    sheet.raise_()
+    w.setWindowOpacity(0)
+
+    def back() -> None:
+        sheet.hide()
+        sheet.deleteLater()
+        w.setWindowOpacity(opacity)
+        w.raise_()
+        w.activateWindow()
+
+    return back
 
 
 class SessionCommands:
@@ -109,6 +144,14 @@ class SessionCommands:
             self._recover_save(True)
         self._update_title()
 
+    def _save_while_locked(self, con) -> None:
+        """No message and no question on a locked screen: the edits stay marked as unsaved, and the
+        next save, right after the unlock, says what is wrong to the user who is back."""
+        try:
+            self.session.store.save(con)
+        except (OSError, secure.ConcurrentModificationError):
+            pass
+
     def _recover_save(self, retry: bool, leaving: bool = False) -> None:
         """Unsaved edits: retry, save an encrypted copy, or (when leaving) discard them."""
         self._update_title()
@@ -168,26 +211,33 @@ class SessionCommands:
 
     def lock_screen(self, manual: bool = False) -> None:
         """Hide the data and ask for the password again."""
-        self.db.log("screen_lock", "", "manual" if manual else "auto")
-        hidden = [
+        windows = [
             w
             for w in QApplication.topLevelWidgets()  # open dialogs too
             if w is not self and w.isVisible() and w.isWindow()
         ]
-        for w in hidden:
-            w.hide()
+        bring_back = [_out_of_sight(w) for w in windows]
         self.hide()
-        dlg = UnlockDialog(self.session)
-        dlg.exec()
-        if dlg.logout:
-            for w in hidden:
-                w.close()
-            self.logout(ask=False)  # never show the data again to answer a question
-            return
-        self.db.log("screen_unlock")
+        # only now, for the save of this entry can fail
+        self._questions_while_locked(False)
+        self.db.log("screen_lock", "", "manual" if manual else "auto")
+        while True:
+            dlg = UnlockDialog(self.session)
+            dlg.exec()
+            self._questions_while_locked(True)
+            if not dlg.logout:
+                break
+            if self.logout(ask=False, windows=windows):  # never show the data to answer a question
+                return
+            self._questions_while_locked(False)  # the log-out was cancelled: still locked
         self.show()
-        for w in hidden:  # a dialog that was open goes on where it was
-            w.show()
+        for back in bring_back:  # a dialog that was open goes on where it was
+            back()
+        self.db.log("screen_unlock")
+
+    def _questions_while_locked(self, on: bool) -> None:
+        if self.db.on_change is not None:  # read-only: nothing is saved
+            self.db.on_change = self._guarded_save if on else self._save_while_locked
 
     def security_settings(self) -> None:
         from .settings_dialog import SettingsDialog
@@ -245,7 +295,14 @@ class SessionCommands:
             str(self.db.path.parent),
             "RadRiskMap (*.rrm);;" + tr("filter_old_db") + " (*.db)",
         )
-        if p:
+        if p and _same_file(Path(p), self.session.path):
+            # its lock is our own: it would be called open elsewhere, and offered as read-only
+            QMessageBox.information(
+                self,
+                tr("act_open_db").replace("&", "").rstrip("."),
+                tr("db_open_already", path=shown_path(self.session.path)),
+            )
+        elif p:
             self._switch(Path(p))
 
     def _ask(self, title_key: str, text_key: str, yes_key: str) -> bool:
@@ -265,12 +322,12 @@ class SessionCommands:
         if self._ask("act_logout", "confirm_logout", "act_logout"):
             self.logout()
 
-    def logout(self, ask: bool = True) -> None:
+    def logout(self, ask: bool = True, windows: list[QWidget] | None = None) -> bool:
+        """End the session, with the ``windows`` still open; False when the user stays after all."""
         if ask and not self._leave_pages():
-            return
+            return False
         if not self._allow_leave(discard=True):
-            self.show()
-            return
+            return False
         self.idle.stop()
         self._closing_for = "logout"
         self._keep_month(save=False)
@@ -278,15 +335,28 @@ class SessionCommands:
         if not self._allow_leave():
             self._closing_for = None
             self.idle.restart()
-            return
+            return False
+        for w in windows or ():
+            if isinstance(w, QDialog):
+                QDialog.done(w, QDialog.Rejected)  # not its own done(), which may ask about typed text
+            else:
+                w.close()
         self.logoutRequested.emit()
+        return True
+
+    def _written(self, version: bytes) -> bool:
+        """The file on disk is newer than ``version`` (the store's nonce) and holds every edit."""
+        store = self.session.store
+        return not store.dirty and store._nonce != version
 
     def change_password(self) -> None:
         title = tr("act_password").replace("&", "").rstrip(".")
         if self.session.read_only:  # the new password would stay in memory, never in the file
             QMessageBox.information(self, title, tr("err_password_read_only"))
             return
-        if ChangePasswordDialog(self.session, self).exec():
+        version = self.session.store._nonce
+        # after a failed save the user has been told so already
+        if ChangePasswordDialog(self.session, self).exec() and self._written(version):
             QMessageBox.information(self, title, tr("password_changed"))
 
     def recovery_question(self) -> None:
@@ -296,8 +366,9 @@ class SessionCommands:
         if self.session.read_only:
             QMessageBox.information(self, title, tr("err_password_read_only"))
             return
+        version = self.session.store._nonce
         dlg = RecoveryQuestionDialog(self.session, self)
-        if dlg.exec():
+        if dlg.exec() and self._written(version):
             QMessageBox.information(self, title, dlg.message)
 
     def manage_users(self) -> None:
