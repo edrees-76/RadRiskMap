@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Fixes after an outside review
+## v0.7.2 — Records of deleted facilities, passwords and exports (2026-12-29)
 
 ### English
 
@@ -13,6 +13,7 @@
 - A file that another user saved while this program was saving is not overwritten.
 - **Import:** two facilities with one name at one place but two RAIS+ numbers stay two, and a number given only in a later row is kept. A text such as "amount to be measured" is no longer read as Am-241/Be.
 - Lost and stolen sources no longer count as sources with an old reference date.
+- **Installer:** the Welcome page shows that the program supports RAIS, and a new page after the licence explains how RadRiskMap and RAIS+ work together.
 - The database stays at version 6. The risk calculation is unchanged.
 
 ### العربية
@@ -26,6 +27,7 @@
 - لا يُكتب فوق ملف حفظه مستخدم آخر أثناء الحفظ.
 - **الاستيراد:** منشأتان باسم واحد ومكان واحد ورقمين مختلفين في RAIS+ تبقيان اثنتين، ويُحفظ الرقم المكتوب في صف لاحق فقط. ولا يُقرأ نص مثل "amount to be measured" على أنه Am-241/Be.
 - لا تُحسب المصادر المفقودة والمسروقة ضمن المصادر ذات التاريخ المرجعي القديم.
+- **برنامج التثبيت:** تبيّن صفحة الترحيب أن البرنامج يدعم منظومة RAIS، وتشرح صفحة جديدة بعد الترخيص كيف يعمل RadRiskMap مع RAIS+.
 - تبقى قاعدة البيانات في الإصدار 6، وحساب الخطر لم يتغير.
 
 ## v0.7.1 — Lock screen and saving (2026-12-29)
