@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout,
                                QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                QSplitter, QTableWidgetItem)
 
+from ..files import replacing
 from ..geo.overlay import area_stats
 from . import theme
 from .forms import close_button, form_card, form_layout
@@ -168,7 +169,7 @@ class OverlayDialog(ResizableDialog):
         if not p:
             return
         try:
-            with open(p, "w", newline="", encoding="utf-8-sig") as fh:
+            with replacing(p) as part, open(part, "w", newline="", encoding="utf-8-sig") as fh:
                 from ..safe_cells import csv_row
                 w = csv.writer(fh)
                 w.writerow([tr(c) for c in COLS])

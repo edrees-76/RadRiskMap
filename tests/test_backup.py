@@ -74,3 +74,37 @@ def test_policy_json_roundtrip():
     pol = BackupPolicy("monthly", r"E:\نسخ", 12)
     assert BackupPolicy.from_json(pol.to_json()) == pol
     assert BackupPolicy.from_json(None) == BackupPolicy()
+
+
+def test_a_restored_copy_that_differs_is_refused(db, tmp_path, monkeypatch):
+    path, _, _ = db
+    copy = backup.make_backup(path, tmp_path / "b")
+    before = path.read_bytes()
+    real = backup.shutil.copyfile
+
+    def torn(src, dst):
+        real(src, dst)
+        if str(dst).endswith(".restore-part"):
+            with open(dst, "r+b") as fh:
+                fh.truncate(100)
+
+    monkeypatch.setattr(backup.shutil, "copyfile", torn)
+    with pytest.raises(backup.CopyDiffersError):
+        backup.restore(copy, path, tmp_path / "b")
+    assert path.read_bytes() == before and not list(path.parent.glob("*.restore-part"))
+
+
+def test_a_backup_that_goes_away_while_the_folder_is_read_is_left_out(db, tmp_path, monkeypatch):
+    path, _, _ = db
+    kept = backup.make_backup(path, tmp_path / "b", datetime(2026, 1, 1))
+    gone = backup.make_backup(path, tmp_path / "b", datetime(2026, 1, 2))
+    real = backup.Path.stat
+
+    def stat(self, **kw):
+        if self == gone:
+            raise FileNotFoundError(2, "gone")
+        return real(self, **kw)
+
+    monkeypatch.setattr(backup.Path, "stat", stat)
+    monkeypatch.setattr(backup.Path, "is_file", lambda self: True)
+    assert [b.path for b in backup.list_backups(tmp_path / "b", path.stem)] == [kept]

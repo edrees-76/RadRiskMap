@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — Fixes after an outside review
+
+### English
+
+- **A new facility no longer takes over the records of a deleted one.** When the last facility was deleted, the next new one got its number, and with it its inspections, actions and history. A number is now never given twice. The same holds for sources and their incidents. Records mixed before this version are not separated.
+- A restored backup is compared with the original before it replaces the database.
+- Exports (CSV, GeoJSON, KML, Excel, RAIS+ and PDF) are written completely before they replace an old file. A full disk leaves the old file as it was.
+- The source history and the improvements table explain when the file is open in Excel.
+- **Passwords:** a common word with a year or signs (libya2026, Admin@1234) and short numbers are refused. The answer to the recovery question needs 12 characters and not only digits. Present passwords and answers keep working.
+- A database in use on another computer is no longer taken for abandoned when the clocks of the two computers differ.
+- A file that another user saved while this program was saving is not overwritten.
+- **Import:** two facilities with one name at one place but two RAIS+ numbers stay two, and a number given only in a later row is kept. A text such as "amount to be measured" is no longer read as Am-241/Be.
+- Lost and stolen sources no longer count as sources with an old reference date.
+- The database stays at version 6. The risk calculation is unchanged.
+
+### العربية
+
+- **لا ترث المنشأة الجديدة سجلات منشأة محذوفة.** عند حذف آخر منشأة كانت المنشأة التالية تأخذ رقمها، ومعه تفتيشاتها وإجراءاتها وتاريخها. الآن لا يُعطى الرقم مرتين أبداً، وكذلك المصادر وحوادثها. السجلات التي اختلطت قبل هذا الإصدار لا تُفصل.
+- تُقارن النسخة الاحتياطية المستعادة بالأصل قبل أن تحل محل قاعدة البيانات.
+- تُكتب ملفات التصدير (CSV وGeoJSON وKML وExcel وRAIS+ وPDF) كاملة قبل أن تحل محل الملف القديم. وعند امتلاء القرص يبقى الملف القديم كما كان.
+- يوضح سجل المصادر وجدول التحسينات أن الملف مفتوح في Excel.
+- **كلمات المرور:** تُرفض الكلمة الشائعة مع سنة أو رموز (libya2026 وAdmin@1234) والأرقام القصيرة. وتحتاج إجابة سؤال الاسترجاع إلى 12 حرفاً، وليست أرقاماً فقط. كلمات المرور والإجابات الحالية تبقى صالحة.
+- لا تُعد القاعدة المفتوحة على جهاز آخر متروكة بسبب اختلاف ساعتي الجهازين.
+- لا يُكتب فوق ملف حفظه مستخدم آخر أثناء الحفظ.
+- **الاستيراد:** منشأتان باسم واحد ومكان واحد ورقمين مختلفين في RAIS+ تبقيان اثنتين، ويُحفظ الرقم المكتوب في صف لاحق فقط. ولا يُقرأ نص مثل "amount to be measured" على أنه Am-241/Be.
+- لا تُحسب المصادر المفقودة والمسروقة ضمن المصادر ذات التاريخ المرجعي القديم.
+- تبقى قاعدة البيانات في الإصدار 6، وحساب الخطر لم يتغير.
+
 ## v0.7.1 — Lock screen and saving (2026-12-29)
 
 ### English

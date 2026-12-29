@@ -9,7 +9,7 @@ from test_gui_smoke import window  # noqa: F401  (fixture)
 
 from radriskmap.core.model import Facility, Source
 from radriskmap.db import Database
-from radriskmap.excel_io import build_facilities
+from radriskmap.excel_io import build_facilities, nuclide_code
 from radriskmap.gui import i18n
 from radriskmap.gui.import_dialog import ImportReviewDialog
 from radriskmap.import_plan import make_plan, serial_of
@@ -250,3 +250,23 @@ def test_the_main_window_saves_what_was_approved(window, monkeypatch):  # noqa: 
     assert [r["action"] for r in window.db.audit(2)] == ["import_repeats", "import_excel"]
     window._confirm_import(build_facilities([]), "Import", "import_excel", "empty.xlsx")
     assert told[-1] == i18n.tr("xlsx_nothing")
+
+
+# ---------------------------------------------------------------- one name at one place
+def test_two_numbers_of_rais_are_two_facilities_even_with_one_name_and_place():
+    p = plan(row(serial="SIM-1", rais_facility="FAC/0001"), row(serial="SIM-2", rais_facility="FAC/0002"),
+             row(serial="SIM-3", rais_facility="fac/0001"))
+    assert [(f.rais_no, [s.serial for s in f.sources]) for f in p.result.facilities] == [
+        ("FAC/0001", ["SIM-1", "SIM-3"]), ("FAC/0002", ["SIM-2"])]
+
+
+def test_a_number_given_only_in_a_later_row_is_kept():
+    [f] = plan(row(serial="SIM-1"), row(serial="SIM-2", rais_facility="FAC/0001")).result.facilities
+    assert f.rais_no == "FAC/0001" and len(f.sources) == 2
+
+
+@pytest.mark.parametrize("text, code", [
+    ("AmBe", "Am-241/Be"), ("Am/Be source", "Am-241/Be"), ("Americium-Beryllium", "Am-241/Be"),
+    ("Am-241/Be", "Am-241/Be"), ("amount to be measured", None), ("ambient, to be named", None)])
+def test_only_a_name_of_americium_beryllium_is_read_as_one(text, code):
+    assert nuclide_code(text) == code

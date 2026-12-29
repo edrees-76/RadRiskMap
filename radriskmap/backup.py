@@ -65,8 +65,9 @@ def list_backups(folder: Path, stem: str) -> list[BackupFile]:
     pat, out = _pattern(stem), []
     for p in folder.iterdir():
         m = pat.match(p.name)
-        if m and p.is_file():
-            out.append(BackupFile(p, datetime.strptime(m.group(1), _STAMP), p.stat().st_size))
+        with contextlib.suppress(OSError):  # OneDrive or another computer removed it just now
+            if m and p.is_file():
+                out.append(BackupFile(p, datetime.strptime(m.group(1), _STAMP), p.stat().st_size))
     return sorted(out, key=lambda b: b.time, reverse=True)
 
 
@@ -147,7 +148,10 @@ def restore(backup: Path, db_path: Path, folder: Path) -> Path:
     tmp = db_path.with_suffix(".restore-part")
     try:
         shutil.copyfile(backup, tmp)
+        if _sha256(tmp) != _sha256(backup):
+            raise CopyDiffersError("restored copy differs from the backup")
         replace_retrying(tmp, db_path)
     finally:
-        tmp.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
     return safety

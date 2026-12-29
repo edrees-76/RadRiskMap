@@ -50,3 +50,9 @@ def test_old_reference_strict_twenty_half_life_boundary(days, half_life, old, mo
 
 def test_empty_register_has_zero_counts():
     assert data_quality.summarize([], {}, date(2026, 11, 10)) == data_quality.DataQualityCounts()
+
+
+def test_a_lost_source_is_not_an_old_one_to_measure_again():
+    today = date(2026, 11, 10)
+    sources = [Source("Co-60", 1, ref_date=date(1900, 1, 1), status=s) for s in ("in_use", "disused", "lost", "stolen")]
+    assert data_quality.summarize([Facility("Fictional A", 32, 13, sources=sources)], {}, today).old_sources == 2

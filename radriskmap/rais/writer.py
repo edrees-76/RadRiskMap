@@ -20,6 +20,7 @@ from openpyxl.styles import Font
 
 from ..core.model import Facility, Source
 from ..db import RaisRecord
+from ..files import replacing
 from ..import_plan import rais_key
 from ..register_import import locate_city
 from ..safe_cells import xlsx_as_text
@@ -116,7 +117,8 @@ def _book(path: Path, sheets: Sequence[tuple[str, Sequence[str], list[dict]]]) -
     book.remove(book.active)
     for title, fields, rows in sheets:
         _sheet(book, title, fields, rows)
-    book.save(path)
+    with replacing(path) as part:
+        book.save(part)
 
 
 def _district(city: str, ids: Ids) -> str | None:
@@ -233,4 +235,5 @@ def write_table(
     sheet.freeze_panes = "A2"
     sheet.sheet_view.rightToLeft = rtl
     xlsx_as_text(sheet, min_row=2)
-    book.save(path)
+    with replacing(path) as part:
+        book.save(part)

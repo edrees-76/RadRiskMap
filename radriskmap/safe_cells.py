@@ -5,7 +5,7 @@ imported external register) would run as a formula when the exported file is ope
 
 - xlsx: the cell keeps the exact text but is stored as text, never as a formula, so a re-import
   gives back the same value;
-- CSV: a text starting with = + - @ (or a tab / carriage return) gets a leading apostrophe, the
+- CSV: a text starting with = + - @ (or a tab / carriage return), after any spaces, gets a leading apostrophe, the
   usual guard (OWASP "CSV injection"), since a CSV file cannot mark a field as text.
 """
 
@@ -17,7 +17,8 @@ TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
 
 
 def risky(v: object) -> bool:
-    return isinstance(v, str) and v.startswith(TRIGGERS)
+    """Spaces in front do not count: some spreadsheet programs drop them and run the rest."""
+    return isinstance(v, str) and (v.startswith(TRIGGERS) or v.lstrip().startswith(TRIGGERS))
 
 
 def csv_value(v: Any) -> Any:

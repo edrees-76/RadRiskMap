@@ -10,9 +10,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QFileDial
                                QVBoxLayout, QWidget)
 
 from ..core.model import SECURITY_STATUS
+from ..files import replacing
 from .forms import Field, FormScroll, close_button, field_grid, form_card, form_layout, plain_number
 from .i18n import counted, enum, ltr_dates, tr
 from .pages import heading_label, muted_label, plain_table, scaled
+from .reasons import reason
 from .widgets import (DateField, DoubleSpinBox, ResizableDialog, align_text, allow, ask_unsaved, bulk_fill,
                       inputs_ok)
 
@@ -136,13 +138,16 @@ class HistoryDialog(ResizableDialog):
                                            "CSV (*.csv)")
         if not p:
             return
-        with open(p, "w", newline="", encoding="utf-8-sig") as fh:
-            from ..safe_cells import csv_row
-            w = csv.writer(fh)
-            w.writerow(["ts", "user", "event", "nuclide", "serial", "facility", "old", "new", "lat", "lon", "note"])
-            for e in self.rows:
-                w.writerow(csv_row([e["ts"], e["user"], e["event"], e["nuclide"], e["serial"], e["facility"],
-                                    e["old"], e["new"], e["lat"], e["lon"], e["note"]]))
+        columns = ["ts", "user", "event", "nuclide", "serial", "facility", "old", "new", "lat", "lon", "note"]
+        try:
+            with replacing(p) as part, open(part, "w", newline="", encoding="utf-8-sig") as fh:
+                from ..safe_cells import csv_row
+                w = csv.writer(fh)
+                w.writerow(columns)
+                w.writerows(csv_row([row[c] for c in columns]) for row in self.rows)
+        except OSError as e:  # the file is open in Excel, the disk is full ...
+            QMessageBox.critical(self, self.windowTitle(), tr("export_failed", err=reason(e)))
+            return
         self.window.db.log("history_export", Path(p).name, str(len(self.rows)))
 
 

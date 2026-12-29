@@ -275,6 +275,7 @@ class Database:
         install_writer(self.con)
         self.on_change = on_change
         self.user = user
+        self._last_facility: int | None = None  # highest number ever given, once it was looked up
 
     def close(self) -> None:
         self.con.close()
@@ -315,7 +316,7 @@ class Database:
         ]
 
     def save_overlay(self, ov: Overlay, details: str = "") -> None:
-        with self.con:
+        with self._transaction():
             if ov.id is None:
                 cur = self.con.execute(
                     "INSERT INTO overlays (name, source, visible, data, created) VALUES (?,?,?,?,?)",
@@ -346,7 +347,7 @@ class Database:
         self._changed()
 
     def delete_overlay(self, overlay_id: int, name: str = "") -> None:
-        with self.con:
+        with self._transaction():
             self.con.execute("DELETE FROM overlays WHERE id=?", (overlay_id,))
             self.con.execute(
                 "INSERT INTO audit (ts, user, action, target, details) VALUES (?,?,?,?,?)",
@@ -365,7 +366,7 @@ class Database:
         return row["value"] if row else default
 
     def set_setting(self, key: str, value: str) -> None:
-        with self.con:
+        with self._transaction():
             self.con.execute(
                 "INSERT INTO settings (key, value) VALUES (?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -500,7 +501,7 @@ class Database:
         self, s: Source, fac: Facility, lat: float, lon: float, note: str = ""
     ) -> None:
         """Where a mobile source is being used (field report)."""
-        with self.con:
+        with self._transaction():
             self._event(
                 "location", s, fac.id, fac.name, "", f"{lat:.5f}, {lon:.5f}", lat, lon, note
             )
@@ -1189,6 +1190,39 @@ class Database:
             )
         }
 
+    def _new_facility_id(self) -> int:
+        """A number no facility had before.  SQLite gives the number of a deleted last facility to the
+        next one, which would then show the inspections, actions and history of the deleted one."""
+        if self._last_facility is None:
+            used = [
+                "SELECT max(id) AS n FROM facilities",
+                # "12: name": the only trace of a deleted facility without sources or inspections
+                "SELECT max(CAST(target AS INTEGER)) FROM audit WHERE action='facility_delete'",
+                *(
+                    f"SELECT max(facility_id) FROM {table}"
+                    for table in (
+                        "inspections",
+                        "actions",
+                        "incidents",
+                        "source_events",
+                        "month_figures",
+                    )
+                ),
+            ]
+            row = self.con.execute(f"SELECT max(n) FROM ({' UNION ALL '.join(used)})").fetchone()
+            self._last_facility = int(row[0] or 0)
+        self._last_facility += 1
+        return self._last_facility
+
+    def _new_source_id(self) -> int:
+        """A number that no source and no incident has: an incident keeps the number of its source, and
+        closing it changes the source with that number."""
+        row = self.con.execute(
+            "SELECT max(coalesce((SELECT max(id) FROM sources), 0),"
+            " coalesce((SELECT max(source_id) FROM incidents), 0))"
+        ).fetchone()
+        return int(row[0]) + 1
+
     def save(self, fac: Facility, log: bool = True) -> Facility:
         """Insert or update a facility together with its full source list."""
         validate_facility(fac)
@@ -1198,11 +1232,11 @@ class Database:
         vals[_FAC_COLS.index("incidents")] = int(fac.incidents)
         with self._transaction():
             if fac.id is None:
-                cur = self.con.execute(
-                    f"INSERT INTO facilities ({','.join(_FAC_COLS)}) VALUES ({','.join('?' * len(_FAC_COLS))})",
-                    vals,
+                fac.id = self._new_facility_id()
+                self.con.execute(
+                    f"INSERT INTO facilities (id,{','.join(_FAC_COLS)}) VALUES (?,{','.join('?' * len(_FAC_COLS))})",
+                    [fac.id, *vals],
                 )
-                fac.id = cur.lastrowid
             else:
                 self.con.execute(
                     f"UPDATE facilities SET {','.join(k + '=?' for k in _FAC_COLS)} WHERE id=?",
@@ -1235,12 +1269,12 @@ class Database:
                         (*values, s.id),
                     )
                 else:
-                    cur = self.con.execute(
-                        f"INSERT INTO sources (facility_id,{','.join(_SRC_COLS)}) "
-                        f"VALUES (?,{','.join('?' * len(_SRC_COLS))})",
-                        (fac.id, *values),
+                    s.id = self._new_source_id()
+                    self.con.execute(
+                        f"INSERT INTO sources (id,facility_id,{','.join(_SRC_COLS)}) "
+                        f"VALUES (?,?,{','.join('?' * len(_SRC_COLS))})",
+                        (s.id, fac.id, *values),
                     )
-                    s.id = cur.lastrowid
                 s.facility_id = fac.id
             for sid in remaining:
                 self.con.execute("DELETE FROM sources WHERE id=?", (sid,))
@@ -1295,7 +1329,7 @@ class Database:
     def delete(self, facility_id: int) -> None:
         row = self.con.execute("SELECT name FROM facilities WHERE id=?", (facility_id,)).fetchone()
         gone = self._old_sources(facility_id)
-        with self.con:
+        with self._transaction():
             for src in gone:
                 self._event(
                     "removed",

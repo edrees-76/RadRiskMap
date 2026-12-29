@@ -57,7 +57,7 @@ MAGIC = b"RRM1\n"
 SQLITE_MAGIC = b"SQLite format 3\x00"
 ROLES = ("admin", "analyst", "viewer")
 MIN_PASSWORD = 8
-MIN_ANSWER = 8
+MIN_ANSWER = 12  # it can be tried without limit on a copy of the file, like a password
 COMMON_PASSWORDS = frozenset(
     {
         "password",
@@ -75,6 +75,15 @@ COMMON_PASSWORDS = frozenset(
         "letmein123",
     }
 )
+# too easy with a year, a few digits or signs around them: Admin@1234, libya2026, P@ssw0rd!
+COMMON_WORDS = frozenset(
+    "password passwort pass admin administrator administrateur user guest root test demo secret welcome"
+    " letmein login changeme qwerty qwertyuiop azerty asdfghjkl zxcvbnm abc abcd abcdef abcdefgh"
+    " iloveyou dragon monkey football master hello radriskmap radrisk riskmap radiation nuclear"
+    " libya tripoli benghazi misrata sabha tajoura mohamed mohammed muhammad ahmed"
+    " ليبيا طرابلس بنغازي مصراته سبها تاجوراء محمد احمد مرحبا الله".split()
+)
+_LOOKALIKES = str.maketrans({"@": "a", "4": "a", "0": "o", "$": "s", "5": "s", "3": "e", "1": "i"})
 LEGACY_SCRYPT_N = 2**15
 SCRYPT_N = 2**17
 
@@ -380,6 +389,12 @@ class SecureStore:
         except (OSError, ValueError, KeyError):
             return b"?"
 
+    def _refuse_newer(self) -> None:
+        if self._nonce:
+            on_disk = self._disk_nonce()
+            if on_disk is not None and on_disk != self._nonce:
+                raise ConcurrentModificationError(str(self.path))
+
     def save(self, con: sqlite3.Connection) -> None:
         """Encrypt the in-memory database and replace the file atomically.
 
@@ -389,10 +404,7 @@ class SecureStore:
         self.dirty = True
         if self._key is None:
             raise AuthError("not logged in")
-        if self._nonce:
-            on_disk = self._disk_nonce()
-            if on_disk is not None and on_disk != self._nonce:
-                raise ConcurrentModificationError(str(self.path))
+        self._refuse_newer()
         nonce = os.urandom(12)
         users = [asdict(u) for u in self.users]
         recovery = {u["username"]: r for u in users if (r := u.pop("recovery"))}
@@ -415,6 +427,7 @@ class SecureStore:
                 fh.write(MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes + ct)
                 fh.flush()
                 os.fsync(fh.fileno())
+            self._refuse_newer()  # again: encrypting and writing took a moment
             replace_retrying(tmp, self.path)
         except BaseException:
             if os.path.exists(tmp):
@@ -600,13 +613,33 @@ class SecureStore:
         return self.rotate_key()
 
 
+def _easily_guessed(text: str) -> bool:
+    """Whether a list of common passwords would find it: a common word with a few digits or signs, the
+    same few characters again and again, or a short number (a date, a telephone number)."""
+
+    def letters(t: str) -> str:
+        return "".join(c for c in t if c.isalpha())
+
+    text = normalize_answer(text)
+    if text in COMMON_PASSWORDS or len(set(text)) < 4:
+        return True
+    digits = sum(c.isdecimal() for c in text)
+    if not letters(text):
+        return len(text) < 15
+    return digits <= 6 and (
+        letters(text) in COMMON_WORDS
+        or letters(text.translate(_LOOKALIKES)) in COMMON_WORDS
+        or letters(text.rstrip("0123456789!.?*#-_ ").translate(_LOOKALIKES)) in COMMON_WORDS
+    )
+
+
 def check_password(password: str, username: str = "") -> None:
     if len(password) < MIN_PASSWORD:
         raise ValueError("short_password")
     normalized = password.strip().casefold()
     if username and normalized == username.strip().casefold():
         raise ValueError("password_username")
-    if normalized in COMMON_PASSWORDS:
+    if _easily_guessed(normalized):
         raise ValueError("common_password")
 
 
@@ -632,8 +665,8 @@ def check_answer(answer: str, question: str, username: str = "") -> None:
     if (
         normalized in normalize_answer(question)
         or normalized == normalize_answer(username)
-        or normalized in COMMON_PASSWORDS
-        or len(set(normalized)) < 4
+        or _easily_guessed(normalized)
+        or not any(c.isalpha() for c in normalized)  # a date or a telephone number
     ):
         raise ValueError("weak_answer")
 

@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
-from .core.model import Facility
+from .core.model import Facility, held
 from .core.nuclides import get_nuclide
 from .excel_io import APPROX_MARK
 from .gui.i18n import STRINGS
@@ -58,7 +58,7 @@ def summarize(
         # Never/invalid/future inspection records do not establish a completed
         # visit within the preceding twelve calendar months.
         stale += inspected is None or inspected < cutoff or inspected > today
-        for source in facility.sources:
+        for source in held(facility.sources):  # nobody can measure a lost source again
             elapsed = (today - source.ref_date).days
             old_sources += elapsed > 20 * get_nuclide(source.nuclide).half_life_days
     return DataQualityCounts(approximate, assumed, stale, old_sources)
