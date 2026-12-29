@@ -1,5 +1,21 @@
-RadRiskMap 0.7.0 - Release Notes
+RadRiskMap 0.7.1 - Release Notes
 ================================
+
+New in 0.7.1
+------------
+- This version corrects faults of the lock screen. Install it on every computer. From 0.6.0 or 0.7.0 the
+  database does not change its version. From 0.5.2 or earlier read the first points under 0.6.0 below, too.
+- Before you install: make a backup (Administration > Backups).
+- "Log Out" and then "Cancel" on the lock screen showed the data without a password if there were unsaved
+  changes. The program now asks for the password again.
+- With a full disk or a lost network folder the data stayed in view until a message was answered. Now the
+  screen is locked first.
+- A form that was open when the program locked can be saved after the unlock.
+- "Your password has been changed." appears only when the file was really saved.
+- If you choose the database that is open already, the program says so.
+- Facilities shown on the map from the inspection plan stay in view when the window changes its size.
+- Files that cannot be read or written are explained in a message.
+- No change to the risk calculation.
 
 New in 0.7.0
 ------------
