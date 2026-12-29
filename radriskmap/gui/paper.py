@@ -34,6 +34,7 @@ from PySide6.QtPrintSupport import QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QWidget
 
 from .. import __version__
+from ..files import replacing
 from . import theme
 from .i18n import is_rtl, language, rtl_html, shown_path, speaking, tr
 from .progress import Step
@@ -346,7 +347,8 @@ def write_pdf(
     writer.setCreator(f"RadRiskMap {__version__}")
     draw(writer, docs, heading, marking, step)
     memory.close()
-    path.write_bytes(memory.data().data())
+    with replacing(path) as part:
+        part.write_bytes(memory.data().data())
 
 
 def preview(

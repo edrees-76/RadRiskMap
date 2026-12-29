@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from .. import secure
 from ..backup import before_upgrade
 from ..db import Database
-from ..lock import FileLock
+from ..files import replacing
+from ..lock import FileLock, is_stale
 from ..secure import ROLES, AuthError, FileFormatError, SecureStore
 from ..login_state import flush_login_failures
 from ..migrations import SchemaVersionError, outdated
@@ -115,7 +116,7 @@ def _acquire_lock(path: Path, user: secure.User, parent) -> tuple[FileLock | Non
         return lk, False
     who = ltr_dates(tr("lock_holder", name=holder.display or holder.user, host=holder.host,
                        since=holder.since.replace("T", " ")))
-    if holder.stale:
+    if is_stale(path, holder):
         ans = QMessageBox.question(parent, tr("lock_title"), tr("lock_stale", who=who),
                                    QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel, QMessageBox.No)
         if ans == QMessageBox.Cancel:
@@ -138,7 +139,8 @@ def role_name(role: str) -> str:
 
 
 def password_error(e: ValueError) -> str:
-    return tr(f"err_{e}", n=secure.MIN_ANSWER) if str(e) in ("short_password", "exists", "last_admin", "username",
+    n = secure.MIN_ANSWER if str(e) == "short_answer" else secure.MIN_PASSWORD
+    return tr(f"err_{e}", n=n) if str(e) in ("short_password", "exists", "last_admin", "username",
                                        "password_username", "common_password", "question",
                                        "short_answer", "weak_answer") else str(e)
 
@@ -728,7 +730,7 @@ class AuditDialog(ResizableDialog):
         if not p:
             return
         try:
-            with open(p, "w", newline="", encoding="utf-8-sig") as fh:
+            with replacing(p) as part, open(part, "w", newline="", encoding="utf-8-sig") as fh:
                 from ..safe_cells import csv_row
                 w = csv.writer(fh)
                 # in words first, then exactly as stored

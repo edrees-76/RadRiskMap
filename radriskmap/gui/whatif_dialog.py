@@ -9,15 +9,17 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QListWidget,
-                               QListWidgetItem, QPushButton, QTableWidgetItem, QTabWidget,
+                               QListWidgetItem, QMessageBox, QPushButton, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
 
 from ..core.model import SECURITY_STATUS, is_ranked, SETTINGS, THREAT_LEVELS
 from ..core.risk import improvements, source_ad, what_if
+from ..files import replacing
 from . import risk_gauge, theme
 from .forms import Field, close_button, field_grid, form_card, form_layout
 from .i18n import enum, fmt_ad, level, tr
 from .pages import heading_label, muted_label, plain_table, scaled, strong
+from .reasons import reason
 from .widgets import ResizableDialog, allow
 
 
@@ -204,12 +206,16 @@ class WhatIfDialog(ResizableDialog):
                                            "CSV (*.csv)")
         if not p:
             return
-        with open(p, "w", newline="", encoding="utf-8-sig") as fh:
-            from ..safe_cells import csv_row
-            w = csv.writer(fh)
-            w.writerow(["rank", "facility", "level_now", "score_now", "score_secured", "score_disused_removed",
-                        "score_both", "gain"])
-            for i, m in enumerate(self.ranked, 1):
-                w.writerow(csv_row([i, m.facility.name, m.now.level, m.now.score, m.secured.score,
-                                    m.disused_removed.score, m.both.score, m.best_gain]))
+        try:
+            with replacing(p) as part, open(part, "w", newline="", encoding="utf-8-sig") as fh:
+                from ..safe_cells import csv_row
+                w = csv.writer(fh)
+                w.writerow(["rank", "facility", "level_now", "score_now", "score_secured", "score_disused_removed",
+                            "score_both", "gain"])
+                for i, m in enumerate(self.ranked, 1):
+                    w.writerow(csv_row([i, m.facility.name, m.now.level, m.now.score, m.secured.score,
+                                        m.disused_removed.score, m.both.score, m.best_gain]))
+        except OSError as e:  # the file is open in Excel, the disk is full ...
+            QMessageBox.critical(self, self.windowTitle(), tr("export_failed", err=reason(e)))
+            return
         self.window.db.log("whatif_export", Path(p).name, str(len(self.ranked)))

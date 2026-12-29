@@ -83,6 +83,23 @@ def read_lock(db_path: Path) -> LockInfo | None:
     raise OSError(f"unreadable lock: {p}")
 
 
+def is_stale(db_path: Path, info: LockInfo) -> bool:
+    """Whether the lock has not been refreshed for ``STALE_S`` seconds.
+
+    Both times come from the disk that holds the lock, because the clocks of two computers may be
+    minutes apart; the time written inside the lock is used only when the folder takes no file."""
+    p = lock_path(db_path)
+    try:
+        with tempfile.TemporaryFile(prefix=".rrm-lock-", dir=p.parent) as fh:
+            fh.write(b"now")
+            fh.flush()
+            os.fsync(fh.fileno())
+            now = os.fstat(fh.fileno()).st_mtime
+        return now - p.stat().st_mtime > STALE_S
+    except OSError:
+        return info.stale
+
+
 class FileLock:
     def __init__(self, db_path: Path, user: str, display: str):
         self.path = lock_path(db_path)

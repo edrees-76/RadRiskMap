@@ -45,3 +45,8 @@ def test_csv_export_neutralises_formulas(tmp_path):
         rows = list(csv.DictReader(fh))
     for v in rows[0].values():
         assert not v.startswith(("=", "+", "@")), v
+
+
+def test_spaces_in_front_of_a_formula_do_not_hide_it():
+    assert csv_value(" =1+1") == "' =1+1" and csv_value("\u00a0@SUM(A1)") == "'\u00a0@SUM(A1)"
+    assert csv_value(" plain text") == " plain text" and csv_value("") == ""

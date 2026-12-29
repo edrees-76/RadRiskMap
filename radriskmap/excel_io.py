@@ -31,6 +31,7 @@ from .core.model import (
 )
 from .core.nuclides import NUCLIDES, UNITS, unit_code
 from .core.validate import ValidationError, validate_facility
+from .files import replacing
 from .gui.i18n import ENUMS, language, tr
 from .typed import plain_decimal, read_moment, unclear_number
 
@@ -244,7 +245,7 @@ def nuclide_code(raw: object) -> str | None:
         r"(\d{1,3})(m?)\s*-?\s*([a-z\u0600-\u06ff]+)", t
     )
     if not m:
-        if be and t.startswith("am"):
+        if re.match(r"am(ericium)?[\s/()+-]*be(ryllium)?\b", t):  # not "amount to be measured"
             return "Am-241/Be"
         return None
     if m.group(1).isdigit():
@@ -313,7 +314,7 @@ def build_facilities(
     """
     res = ImportResult()
     allowed = {k: a for k, _, _, a in COLUMNS if a is not None and k != "nuclide"}
-    groups: dict[tuple, Facility] = {}
+    groups: dict[tuple, list[Facility]] = {}
     approx_note = f"{APPROX_MARK} (city centre) - check the coordinates."
     for r, rec in records:
         if all(v in (None, "") for v in rec.values()):
@@ -419,7 +420,12 @@ def build_facilities(
         if assumed:
             res.assumptions.append((r, assumed))
         key = (_norm(name), round(lat, 4), round(lon, 4))
-        fac = groups.get(key)
+        number = str(rec.get("rais_facility") or "").strip()
+        same = groups.setdefault(key, [])
+        # two numbers of RAIS+ are two facilities, even with one name at one place (a city centre)
+        fac = next((f for f in same if _norm(f.rais_no) == _norm(number)), None) or next(
+            (f for f in same if not (f.rais_no and number)), None
+        )
         if fac is None:
             notes = str(rec.get("notes") or "").strip()
             if approx:
@@ -437,9 +443,11 @@ def build_facilities(
                 threat=vals.get("threat") or "low",
                 incidents=vals.get("incidents") == "yes",
                 notes=notes,
-                rais_no=str(rec.get("rais_facility") or "").strip(),
+                rais_no=number,
             )
-            groups[key] = fac
+            same.append(fac)
+        elif not fac.rais_no:
+            fac.rais_no = number
         for k in ("type", "setting", "security", "threat"):
             if k in assumed:
                 assumed[k] = getattr(fac, k)
@@ -449,7 +457,7 @@ def build_facilities(
             fac.notes = (fac.notes + "\n" if fac.notes else "") + assumption_note(r, assumed)
         fac.sources.extend(candidate.sources)
         res.origin.extend((r, fac, s) for s in candidate.sources)
-    res.facilities = list(groups.values())
+    res.facilities = [f for same in groups.values() for f in same]
     return res
 
 
@@ -575,4 +583,5 @@ def write_workbook(
         dv.add(f"{target}2:{target}{last}")
         col += 1
     lists.sheet_view.rightToLeft = lang == "ar"
-    wb.save(path)
+    with replacing(path) as part:
+        wb.save(part)

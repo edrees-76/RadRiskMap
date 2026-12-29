@@ -35,3 +35,16 @@ def test_policy_covers_create_add_reset_and_keeps_old_password_login(tmp_path, m
         patch.setattr(secure, "check_password", lambda *args: None)
         old, oldcon, _ = SecureStore.create(tmp_path / "old.rrm", "legacy", "", "password")
     assert old.login("legacy", "password")[1].username == "legacy"
+
+
+@pytest.mark.parametrize("password", [
+    "admin1234", "Admin@1234", "libya2026", "radriskmap", "P@ssw0rd!", "12121980", "0912345678", "abababab",
+    "\u0644\u064a\u0628\u064a\u0627 2026", "\u0623\u062d\u0645\u062f1234"])
+def test_a_common_word_with_a_year_or_signs_is_common(password):
+    with pytest.raises(ValueError, match="common_password"):
+        check_password(password, "someone")
+
+
+@pytest.mark.parametrize("password", ["strong pass 2026", "nuclear 83719264", "Zliten7x9q", "libya-desert-road"])
+def test_a_longer_phrase_or_number_is_accepted(password):
+    check_password(password, "someone")

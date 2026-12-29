@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape
 
 from .core.model import Facility, held, is_ranked
 from .core.risk import CORDONS, LEVEL_COLORS, FacilityRisk
+from .files import replacing
 from .geo import sites
 from .geo.population import population_within
 from .safe_cells import csv_row
@@ -138,7 +139,8 @@ def to_csv(
     for _f, _r, row in _rows(items, step):
         w.writerow(csv_row(row))
     # utf-8-sig so Excel shows Arabic names correctly
-    path.write_bytes(text.getvalue().encode("utf-8-sig"))
+    with replacing(path) as part:
+        part.write_bytes(text.getvalue().encode("utf-8-sig"))
 
 
 def to_geojson(
@@ -161,10 +163,11 @@ def to_geojson(
         }
         for f, r, row in _rows(items, step)
     ]
-    path.write_text(
-        json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, indent=1),
-        encoding="utf-8",
+    text = json.dumps(
+        {"type": "FeatureCollection", "features": feats}, ensure_ascii=False, indent=1
     )
+    with replacing(path) as part:
+        part.write_text(text, encoding="utf-8")
 
 
 def _kml_color(hex_rgb: str) -> str:
@@ -190,8 +193,9 @@ def to_kml(
         f"<Point><coordinates>{f.lon},{f.lat},0</coordinates></Point></Placemark>"
         for f, r in items
     )
-    path.write_text(
+    text = (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<kml xmlns="http://www.opengis.net/kml/2.2"><Document>{styles}{marks}</Document></kml>',
-        encoding="utf-8",
+        f'<kml xmlns="http://www.opengis.net/kml/2.2"><Document>{styles}{marks}</Document></kml>'
     )
+    with replacing(path) as part:
+        part.write_text(text, encoding="utf-8")

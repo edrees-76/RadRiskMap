@@ -76,10 +76,12 @@ def test_answers_share_the_login_attempt_limit(path):
 @pytest.mark.parametrize("answer,question,error", [
     ("طرابلس", QUESTION, "short_answer"),
     ("a     b     c", QUESTION, "short_answer"),
-    ("password123", QUESTION, "weak_answer"),
-    ("aaaaaaaaaa", QUESTION, "weak_answer"),
+    ("مدرسة الأم", QUESTION, "short_answer"),
+    ("password 2026", QUESTION, "weak_answer"),
+    ("aaaaaaaaaaaaaa", QUESTION, "weak_answer"),
+    ("12/05/1980 2020", QUESTION, "weak_answer"),
     ("Administrator", QUESTION, "weak_answer"),
-    ("مدرسة الأمل", "هل هي مدرسة الامل؟", "weak_answer"),
+    ("مدرسة الأمل حي", "هل هي مدرسة الامل حي النور؟", "weak_answer"),
     (ANSWER, "  ", "question"),
 ])
 def test_weak_answers_are_refused(answer, question, error):
